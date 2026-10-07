@@ -36,7 +36,7 @@ def main():
             raise RuntimeError(f"{name} failed:\n{text[-12000:]}")
         print(f"PASS {name}", flush=True)
         for line in text.splitlines():
-            if line.startswith(("BENCHMARK:", "CORE_RESULT:", "GENERATION_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
+            if line.startswith(("BENCHMARK:", "CORE_RESULT:", "GENERATION_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
                 print(line, flush=True)
 
     run("import", ["--import"])
@@ -52,6 +52,7 @@ def main():
         run("terrain-pixels", ["--resolution", "1040x1040", "--script", "tests/terrain_render_test.gd", "--", str(logs / "terrain-pixels")], True)
         run("environment-animation", ["--resolution", "600x600", "--script", "tests/environment_animation_test.gd", "--", str(logs / "animation-pixels")], True)
         run("foliage-lighting", ["--resolution", "600x600", "--script", "tests/foliage_lighting_test.gd", "--", str(logs / "foliage-pixels")], True)
+        run("object-shadows", ["--resolution", "600x600", "--script", "tests/object_shadow_test.gd", "--", str(logs / "object-shadows")], True)
         run("visual", ["--resolution", "1280x800", "--script", "tests/smoke_test.gd", "--", "--visual"], True)
         run("streaming-stress", ["--resolution", "1280x800", "--disable-vsync", "--script", "tests/streaming_stress.gd"], True)
 
@@ -73,6 +74,7 @@ def main():
             run("packed-mods", ["--main-pack", str(pack), "--script", str(ROOT / "tests" / "packed_mods_check.gd"), "--", f"res://mods/{fixture_name}"], packed=True)
             if args.visual:
                 run("packed-foliage", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "foliage_lighting_test.gd"), "--", str(logs / "packed-foliage")], graphical=True, packed=True)
+                run("packed-object-shadows", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "object_shadow_test.gd"), "--", str(logs / "packed-object-shadows")], graphical=True, packed=True)
         finally:
             shutil.rmtree(fixture)
 

@@ -16,7 +16,7 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 	var grass = PackedFloat32Array()
 	grass.resize(SIZE * SIZE * 2 * INSTANCE_FLOATS)
 	var count = 0
-	var casters = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	var objects = ObjectShadowBuilder.build(cells, coords, visuals, seed_value)
 	var noise = FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = 0.0055
@@ -40,13 +40,6 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 			for layer in range(1, 5):
 				if cells[layer][index] >= 0:
 					density = 0.0
-			var profile = visuals.shadow_profile(cells[4][index] if cells[4][index] >= 0 else cells[5][index])
-			if profile.x > 0 and profile.y > 0:
-				var height = profile.y * HEIGHT_SCALE
-				var scale_value = Vector3(8.0, height, 8.0 * GROUND_SCALE) if profile.x == 1 else Vector3(5.8, height * 0.72, 5.0 * GROUND_SCALE)
-				var root_y = y * 8 + (4 if profile.x == 1 else 7)
-				var center = Vector3(x * 8 + 4, height * (0.5 if profile.x == 1 else 0.6), root_y * GROUND_SCALE)
-				_append_instance(casters[int(profile.x) - 1], center, scale_value, Vector4(origin.x + x * 8 + 4, origin.y + root_y, profile.x, height))
 			if density <= 0.0:
 				continue
 			var patch = noise.get_noise_2d(origin.x + x * 8, origin.y + y * 8) * 0.5 + 0.5
@@ -70,7 +63,7 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 				_write_instance(grass, offset, Vector3(px, 0.08, py * GROUND_SCALE), Vector3(width, height, GROUND_SCALE), Vector4(chance, patch, float((key >> 8) & 255) / 255.0, 0.0))
 				count += 1
 	grass.resize(count * INSTANCE_FLOATS)
-	return {"grass": grass, "count": count, "casters": casters}
+	return {"grass": grass, "count": count, "casters": objects.casters, "sprite_casters": objects.sprites, "bushes": objects.bushes}
 
 static func ground_arrays(source: Array) -> Array:
 	if source.is_empty():

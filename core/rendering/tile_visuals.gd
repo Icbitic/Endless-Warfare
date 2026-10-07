@@ -7,6 +7,7 @@ const TERRAIN_CORNERS = [0, 2, 6, 8]
 const PLANTS = {11: Rect2(80, 24, 8, 16), 12: Rect2(88, 24, 8, 16), 13: Rect2(96, 24, 8, 8)}
 const FARM_TILES = [WorldTypes.Tile.TILLED_SOIL, WorldTypes.Tile.YOUNG_CROPS, WorldTypes.Tile.RIPE_CROPS]
 enum TerrainStyle { STANDALONE, GRASS, WATER, MUD }
+enum ShadowShape { NONE, BOX, CANOPY, BUSH, FOOTPRINT, SPRITE }
 var layers: Array[Dictionary] = []
 var texture_size: Vector2
 var texture: Texture2D
@@ -31,6 +32,8 @@ var water_color: Color
 var _render_profiles = PackedVector3Array()
 var _grass_masks: Dictionary = {}
 var grass_surface_mask: Texture2D
+var _spatial_bushes = PackedByteArray()
+var _shadow_footprints: Dictionary = {}
 
 func _init(registry: ContentRegistry = null) -> void:
 	if registry == null:
@@ -84,6 +87,7 @@ func _init(registry: ContentRegistry = null) -> void:
 	_compile_animation_frames()
 	texture_size = texture.get_size()
 	_compile_receiver_masks()
+	_compile_shadow_footprints()
 	for region in plant_regions.values():
 		foliage_halo.x = maxi(foliage_halo.x, ceili(region.size.x / WorldTypes.CELL_SIZE) - 1)
 		foliage_halo.y = maxi(foliage_halo.y, ceili(region.size.y / WorldTypes.CELL_SIZE) - 1)
@@ -245,25 +249,38 @@ func _compile_content(registry: ContentRegistry) -> void:
 	_bridge_tiles.resize(registry.count())
 	_farm_stages.resize(registry.count())
 	_render_profiles.resize(registry.count())
+	_spatial_bushes.resize(registry.count())
 	for tile in range(registry.count()):
 		var definition = registry.definition(tile)
 		var layer = int(definition.layer)
 		var visual: Dictionary = definition.visual
 		var profile = Vector3(1, 5, 0) if layer == WorldTypes.Layer.WALL else Vector3.ZERO
+		if layer == WorldTypes.Layer.FENCE:
+			profile = Vector3(ShadowShape.FOOTPRINT, 3, 0)
+		elif layer == WorldTypes.Layer.PLANT:
+			var sprite_height = float(visual.region[3]) if visual.has("region") else 8.0
+			profile = Vector3(ShadowShape.SPRITE, clampf(sprite_height - 2.0, 2.0, 24.0), 0)
 		var base_id = registry.resolve(visual.get("base", ""))
 		if base_id == WorldTypes.Tile.LAND:
 			profile.z = 0.9
 		elif base_id == WorldTypes.Tile.TREE:
 			profile = Vector3(2, 12, 0)
 		elif base_id == WorldTypes.Tile.BUSH:
-			profile = Vector3(3, 4, 0)
+			profile = Vector3(ShadowShape.BUSH, 7, 0)
+			_spatial_bushes[tile] = 1
+		elif base_id == WorldTypes.Tile.DEAD_TREE:
+			profile = Vector3(ShadowShape.SPRITE, 12, 0)
+		elif base_id == WorldTypes.Tile.YOUNG_CROPS:
+			profile = Vector3(ShadowShape.SPRITE, 2, 0)
+		elif base_id == WorldTypes.Tile.RIPE_CROPS:
+			profile = Vector3(ShadowShape.SPRITE, 3, 0)
 		var settings: Dictionary = definition.get("rendering", {})
 		if settings.has("grass_density"):
 			profile.z = float(settings.grass_density)
 		if settings.has("shadow_height"):
 			profile.y = float(settings.shadow_height)
 		if settings.has("shadow_shape"):
-			profile.x = ["none", "box", "canopy", "bush"].find(settings.shadow_shape)
+			profile.x = ["none", "box", "canopy", "bush", "footprint", "sprite"].find(settings.shadow_shape)
 		_render_profiles[tile] = profile
 		if visual.has("base"):
 			_sources[tile] = TileCatalog.source_for(base_id)
@@ -311,6 +328,60 @@ func shadow_profile(tile: int) -> Vector2:
 
 func grass_density(tile: int) -> float:
 	return _render_profiles[tile].z if has_tile(tile) else 0.0
+
+func spatial_bush(tile: int) -> bool:
+	return has_tile(tile) and _spatial_bushes[tile] != 0
+
+func shadow_footprint(region: Rect2) -> Array:
+	return _shadow_footprints.get(region, [])
+
+func _compile_shadow_footprints() -> void:
+	# Merge solid atlas texels into rectangles once. Fence rails/posts retain
+	# their actual footprint instead of casting a solid eight-pixel wall.
+	var regions = {}
+	for layer in [WorldTypes.Layer.FENCE, WorldTypes.Layer.WALL]:
+		for definition in layers[layer].values():
+			for options in definition.lookup:
+				for region in options:
+					regions[region] = true
+	for tile in _regions:
+		regions[_regions[tile]] = true
+	for region in plant_regions.values():
+		regions[region] = true
+	for sections in _farm_lookup:
+		for region in sections:
+			regions[region] = true
+	var image = texture.get_image()
+	var ground = image.get_pixel(0, 0)
+	for region: Rect2 in regions:
+		var rectangles: Array[Rect2i] = []
+		var previous = {}
+		for y in range(int(region.size.y)):
+			var row = {}
+			var x = 0
+			while x < int(region.size.x):
+				var pixel = image.get_pixel(int(region.position.x) + x, int(region.position.y) + y)
+				if pixel.a < 0.5 or pixel == ground:
+					x += 1
+					continue
+				var start = x
+				while x < int(region.size.x):
+					pixel = image.get_pixel(int(region.position.x) + x, int(region.position.y) + y)
+					if pixel.a < 0.5 or pixel == ground:
+						break
+					x += 1
+				var key = Vector2i(start, x - start)
+				if previous.has(key):
+					var index: int = previous[key]
+					var rect = rectangles[index]
+					rect.size.y += 1
+					rectangles[index] = rect
+					row[key] = index
+				else:
+					row[key] = rectangles.size()
+					rectangles.append(Rect2i(start, y, x - start, 1))
+			previous = row
+		_shadow_footprints[region] = rectangles
 
 func _compile_receiver_masks() -> void:
 	var regions: Array[Rect2] = []

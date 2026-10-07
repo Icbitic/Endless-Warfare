@@ -86,14 +86,14 @@ static func _valid_rendering(value: Variant, layer: int) -> bool:
 		if key not in ["grass_density", "shadow_height", "shadow_shape"]:
 			return false
 		if key == "shadow_shape":
-			if value[key] not in ["none", "box", "canopy", "bush"] or layer not in [4, 5]:
+			if value[key] not in ["none", "box", "canopy", "bush", "footprint", "sprite"] or layer not in [3, 4, 5]:
 				return false
 		else:
 			if not (value[key] is float or value[key] is int) or not is_finite(float(value[key])):
 				return false
 			if key == "grass_density" and (layer != 0 or value[key] < 0 or value[key] > 1):
 				return false
-			if key == "shadow_height" and (layer not in [4, 5] or value[key] < 0 or value[key] > 24):
+			if key == "shadow_height" and (layer not in [3, 4, 5] or value[key] < 0 or value[key] > 24):
 				return false
 	return true
 

@@ -8,6 +8,11 @@ optional 2D fallback. Authored static shadows and small grass frame strips are
 used by that fallback; the default renderer uses directional shadow maps and
 procedural 3D grass instead.
 
+The default pass also uses rounded spatial shrubs with real lighting and matching
+wind-driven shadows. Bush sprite strips remain available in the 2D fallback and
+are unchanged on disk. Fence, dead-tree and crop shadows are generated from their
+profiles; see [foliage rendering](FOLIAGE_RENDERING.md) for current coverage.
+
 Water ripples, a wet shoreline shimmer, living tree/bush crowns, small wild
 grass blades and young/ripe crop tips move in native pixel steps. Original PNGs
 and TileSets are unchanged. Separate eight-frame strips are in

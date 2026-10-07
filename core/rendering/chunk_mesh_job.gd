@@ -94,6 +94,10 @@ func _build_plants(builder: MeshBuilder, origin: Vector2i) -> void:
 			var tile = snapshot.get_cell(pos.x, pos.y, WorldTypes.Layer.PLANT)
 			if not visuals.plant_regions.has(tile):
 				continue
+			if build_foliage and visuals.spatial_bush(tile):
+				if x >= 0 and x < SIZE and y < SIZE:
+					plant_count += 1
+				continue # The spatial pass renders this shrub and receives shadows.
 			var source: Rect2 = visuals.plant_regions[tile]
 			if visuals.is_farm_row(tile):
 				var mask = int(visuals.is_farm_row(snapshot.get_cell(pos.x - 1, pos.y, WorldTypes.Layer.FLOOR))) * 8

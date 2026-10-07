@@ -35,8 +35,8 @@ func _run() -> void:
 	background.color = Color("19212a")
 	canvas.add_child(background)
 	var farm: Dictionary = generator.report.farms.sites[0]
-	_panel(canvas, Vector2(8, 32), world, _woodland_focus(world), 4.0, "Water and woodland")
-	_panel(canvas, Vector2(528, 32), world, Vector2(farm.bounds.get_center()) + Vector2(0.5, 0.5), 3.0, "Fields in the wind")
+	_panel(canvas, Vector2(8, 32), world, _woodland_focus(world), 4.0, "Shrubs and woodland shadows")
+	_panel(canvas, Vector2(528, 32), world, Vector2(farm.bounds.get_center()) + Vector2(0.5, 0.5), 3.0, "Fences and crop shadows")
 	var display = TextureRect.new()
 	display.texture = canvas.get_texture()
 	display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

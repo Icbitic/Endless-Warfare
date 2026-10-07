@@ -12,10 +12,15 @@ var chunks: Dictionary = {}
 var terrain_material: ShaderMaterial
 var grass_material: ShaderMaterial
 var caster_material: ShaderMaterial
+var shrub_material: ShaderMaterial
+var sprite_shadow_materials: Array[ShaderMaterial] = []
 var grass_mesh: ArrayMesh
+var shrub_mesh: ArrayMesh
+var sprite_shadow_mesh: ArrayMesh
 var caster_meshes: Array[Mesh] = []
 var grass_enabled = true
 var _last_rect = Rect2()
+var _sun_slope = Vector2(-0.7, -0.8)
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -62,7 +67,16 @@ func _ready() -> void:
 	grass_material.shader = preload("res://core/rendering/volumetric_grass.gdshader")
 	caster_material = ShaderMaterial.new()
 	caster_material.shader = preload("res://core/rendering/foliage_caster.gdshader")
+	shrub_material = ShaderMaterial.new()
+	shrub_material.shader = preload("res://core/rendering/shrub.gdshader")
+	for animated in [false, true]:
+		var material = ShaderMaterial.new()
+		material.shader = preload("res://core/rendering/sprite_shadow.gdshader")
+		material.set_shader_parameter("animated_sprite", animated)
+		sprite_shadow_materials.append(material)
 	grass_mesh = _make_tuft()
+	shrub_mesh = ShrubMeshBuilder.make_mesh()
+	sprite_shadow_mesh = _make_shadow_card()
 	var wall = BoxMesh.new()
 	wall.size = Vector3.ONE
 	var canopy = SphereMesh.new()
@@ -70,7 +84,8 @@ func _ready() -> void:
 	canopy.height = 1.0
 	canopy.radial_segments = 8
 	canopy.rings = 5
-	caster_meshes = [wall, canopy, canopy]
+	caster_meshes = [wall, canopy, shrub_mesh]
+	set_sun(_sun_slope)
 	sync_camera()
 
 func configure(visuals: TileVisuals) -> void:
@@ -78,19 +93,27 @@ func configure(visuals: TileVisuals) -> void:
 	terrain_material.set_shader_parameter("grass_surface_mask", visuals.grass_surface_mask)
 	terrain_material.set_shader_parameter("water_frames", visuals.water_frames)
 	terrain_material.set_shader_parameter("water_color", visuals.water_color)
+	for material in sprite_shadow_materials:
+		material.set_shader_parameter("atlas", visuals.texture)
 
 func set_parameter(key: String, value: Variant) -> void:
-	for material in [terrain_material, grass_material, caster_material]:
+	for material in [terrain_material, grass_material, caster_material, shrub_material] + sprite_shadow_materials:
 		if material:
 			material.set_shader_parameter(key, value)
 
 func set_sun(slope: Vector2) -> void:
+	_sun_slope = slope
 	if sun:
 		# Rays move away from the sun in +map X/Y. An actual directional shadow
 		# map therefore intersects moving leaf geometry at its rendered height.
 		var direction = Vector3(-slope.x, -1.0, -slope.y * FoliageChunkBuilder.GROUND_SCALE).normalized()
 		var up = Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.99 else Vector3.UP
 		sun.quaternion = Basis.looking_at(direction, up).get_rotation_quaternion()
+		var right = Vector2(-direction.z, direction.x).normalized()
+		if right.is_zero_approx():
+			right = Vector2.RIGHT
+		for material in sprite_shadow_materials:
+			material.set_shader_parameter("shadow_right", right)
 
 func install(coords: Vector2i, ground: Array, foliage: Dictionary) -> void:
 	remove_chunk(coords)
@@ -106,12 +129,21 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary) -> void:
 	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.visible = grass_enabled
 	holder.add_child(grass)
+	if not foliage.bushes.is_empty():
+		var shrubs = _instances(shrub_mesh, foliage.bushes, shrub_material)
+		shrubs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(shrubs)
 	for kind in range(3):
 		if foliage.casters[kind].is_empty():
 			continue
-		var caster = _instances(caster_meshes[kind], foliage.casters[kind], caster_material)
+		var caster = _instances(caster_meshes[kind], foliage.casters[kind], shrub_material if kind == 2 else caster_material)
 		caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		holder.add_child(caster)
+	for kind in range(2):
+		if not foliage.sprite_casters[kind].is_empty():
+			var caster = _instances(sprite_shadow_mesh, foliage.sprite_casters[kind], sprite_shadow_materials[kind])
+			caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			holder.add_child(caster)
 	chunks[coords] = {"node": holder, "grass": grass, "count": foliage.count}
 
 func set_chunk_visible(coords: Vector2i, value: bool) -> void:
@@ -161,7 +193,8 @@ func _instances(mesh: Mesh, buffer: PackedFloat32Array, material: Material) -> M
 	instances.mesh = mesh
 	instances.instance_count = buffer.size() / FoliageChunkBuilder.INSTANCE_FLOATS
 	instances.buffer = buffer
-	instances.custom_aabb = AABB(Vector3(-20, -10, -20), Vector3(296, 80, 353))
+	# Mod foliage may be 64 pixels wide, including an overhang beyond its cell.
+	instances.custom_aabb = AABB(Vector3(-72, -10, -72 * FoliageChunkBuilder.GROUND_SCALE), Vector3(400, 96, 400 * FoliageChunkBuilder.GROUND_SCALE))
 	var view = MultiMeshInstance3D.new()
 	view.multimesh = instances
 	view.material_override = material
@@ -206,6 +239,17 @@ func _make_tuft() -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _make_shadow_card() -> ArrayMesh:
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 1, 0), Vector3(0.5, 1, 0), Vector3(0.5, 0, 0), Vector3(-0.5, 0, 0)])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
 	var mesh = ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh

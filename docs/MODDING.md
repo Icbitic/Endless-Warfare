@@ -137,8 +137,8 @@ Optional presentation profiles are data-only and also patchable:
 
 `grass_density` is a finite number from 0 to 1 on terrain definitions. It
 controls procedural tufts and inherits the core land default when omitted.
-Walls and plants accept `shadow_height` from 0 to 24 native pixels and
-`shadow_shape` of `none`, `box`, `canopy` or `bush`, for example:
+Fences, walls and plants accept `shadow_height` from 0 to 24 native pixels and
+`shadow_shape` of `none`, `box`, `canopy`, `bush`, `footprint` or `sprite`, for example:
 
 ```json
 "rendering": {"shadow_height": 10, "shadow_shape": "canopy"}
@@ -147,6 +147,14 @@ Walls and plants accept `shadow_height` from 0 to 24 native pixels and
 These profiles feed the [3D foliage presentation pass](FOLIAGE_RENDERING.md),
 not collision or simulation. Unspecified fields retain the renderer's visual
 inheritance defaults; missing profiles preserve older definition fingerprints.
+
+`footprint` extrudes merged solid atlas texels, suitable for fence rails/posts;
+`sprite` casts an alpha-clipped silhouette, suitable for branches and crop tips.
+Custom plant sprites get a bounded silhouette profile by default. Definitions
+inheriting `core:bush` use the spatial shrub renderer; assigning custom sprite
+artwork preserves that artwork. `shadow_shape: "none"` or a zero `shadow_height`
+disables casting without removing the visible object. These are presentation
+settings, with no extra simulation entities or network messages.
 
 Patches change names, visuals, behaviors and flags, never identity or layer.
 Missing targets fail; later patches win in load order. One frozen registry owns
