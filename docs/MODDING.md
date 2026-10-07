@@ -144,6 +144,10 @@ Fences, walls and plants accept `shadow_height` from 0 to 24 native pixels and
 "rendering": {"shadow_height": 10, "shadow_shape": "canopy"}
 ```
 
+The `canopy` profile combines a swaying rounded crown with a fixed grounded
+trunk, keeping its shadow connected to the foot. Both heights scale with
+`shadow_height`; the trunk reuses the chunk's box batch.
+
 These profiles feed the [3D foliage presentation pass](FOLIAGE_RENDERING.md),
 not collision or simulation. Unspecified fields retain the renderer's visual
 inheritance defaults; missing profiles preserve older definition fingerprints.

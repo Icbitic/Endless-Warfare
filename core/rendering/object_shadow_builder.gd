@@ -56,6 +56,15 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 					var root_y = y * 8 + (4 if box else 7)
 					var center = Vector3(root.x, height * (0.5 if box else 0.6), root_y * FoliageChunkBuilder.GROUND_SCALE)
 					FoliageChunkBuilder._append_instance(casters[shape - 1], center, scale_value, Vector4(origin.x + root.x, origin.y + root_y, shape, height))
+					if shape == TileVisuals.ShadowShape.CANOPY:
+						# The raised crown needs a grounded trunk. Reuse the box
+						# batch with its fixed-shape flag so wind only moves leaves.
+						# A small overlap below the surface keeps contact on raised
+						# floors as well as bare ground, without a painted overlay.
+						var trunk_height = height * 0.6
+						var trunk_center = Vector3(root.x, trunk_height * 0.5 - 0.06, root_y * FoliageChunkBuilder.GROUND_SCALE)
+						var trunk_scale = Vector3(2.0, trunk_height + 0.12, 2.0 * FoliageChunkBuilder.GROUND_SCALE)
+						FoliageChunkBuilder._append_instance(casters[0], trunk_center, trunk_scale, Vector4(0, 0, 1, 0))
 	return {"casters": casters, "sprites": sprites, "bushes": bushes}
 
 static func _region(tile: int, layer: int, index: int, cells: Array[PackedInt32Array], visuals: TileVisuals, position: Vector2i) -> Rect2:

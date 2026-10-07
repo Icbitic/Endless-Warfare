@@ -28,7 +28,7 @@ and shaders; it does not import the demos' artwork.
 | `TileVisuals` | Compile frozen tile definitions, rendering profiles, root masks and a runtime grass surface mask |
 | `ChunkMeshJob` | Build terrain/foreground arrays and foliage buffers from an immutable world snapshot |
 | `FoliageChunkBuilder` | Seeded tuft distribution, clear roots, 3D ground coordinates and caster instance buffers |
-| `ObjectShadowBuilder` | Independent wall/fence/plant profiles, silhouette cards, footprint boxes and shrub buffers |
+| `ObjectShadowBuilder` | Independent wall/fence/plant profiles, grounded tree trunks, silhouette cards, footprint boxes and shrub buffers |
 | `ShrubMeshBuilder` | Shared leaf-cluster geometry with broad facets and an anchored woody centre |
 | `CloudMeshBuilder` | Three composed cloud families with broad crowns, scalloped edges and tapering tails |
 | `CloudLayer` | Seeded shadow-only sky fields, GPU drift and offscreen caster coverage |
@@ -94,6 +94,14 @@ proxies for the pixel sprites. Shrubs use five overlapping leaf masses, seeded
 width/orientation/colour variation, a fixed woody centre, a small toon palette
 and gentle crown movement. Their visible and shadow geometry match, and shrubs
 receive shadows from other nearby objects.
+
+Each tree canopy has a two-pixel-wide grounded trunk caster that reaches into
+the crown. It shares the existing box batch and remains fixed during wind;
+only the canopy sways. Its foot overlaps the ground slightly, so the directional
+shadow map produces contact on bare soil and raised floors and joins the trunk
+shadow to the canopy shadow. Grass receives this geometry at its actual leaf
+height. This adds no painted shadow or per-tree scene node. Content profiles
+using `canopy` get the same trunk, scaled with their configured shadow height.
 
 Fences extrude the solid rail/post texels into merged footprint boxes, excluding
 the atlas's flat grass backing. Dead trees and young/ripe crops use alpha-clipped
@@ -189,9 +197,12 @@ packs and real ENet clients.
 
 `object_shadow_test.gd` isolates real receivers from visible object pixels and
 checks coverage for fences, dead trees, crop stages, walls, living trees, shrubs
-and mod-inherited shrubs at two sun directions. It checks disabled shadows,
+and mod-inherited shrubs and trees at three sun directions. It checks disabled shadows,
 unchanged state during wind, exact animation loops/rebuilds and fence edits
-across a chunk boundary. It runs both natively and against the exported PCK.
+across a chunk boundary. Receiver-pixel flood fills verify the connection from
+tree feet to canopy shadows on floors and bare ground, including during wind;
+meadow captures verify contact and shaded leaves at their receiving height.
+It runs both natively and against the exported PCK.
 
 `cloud_render_test.gd` checks actual shadow-map casting, including exact removal
 of cloud effects when the sun's shadow map is disabled. It measures shadows on
@@ -207,8 +218,8 @@ The full validation includes a 512×512 world pan at 1280×800 and 2,400 world
 pixels/s, plus native and exported-pack foliage captures. These are prototype
 checks; timings are recorded with each local preview's validation log.
 With clouds enabled, the latest run retained 96 cached chunks with zero missing
-visible frames, 17.079 ms total frame time and 0.896 ms renderer CPU time at the
-95th percentile. Its largest renderer update was 1.425 ms; the upload budget is
+visible frames, 17.336 ms total frame time and 0.868 ms renderer CPU time at the
+95th percentile. Its largest renderer update was 1.119 ms; the upload budget is
 soft, so one mesh upload can exceed it.
 
 Capture the production meadow, woodland and farms with:
