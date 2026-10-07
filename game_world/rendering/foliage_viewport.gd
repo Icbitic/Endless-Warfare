@@ -75,6 +75,7 @@ func _ready() -> void:
 
 func configure(visuals: TileVisuals) -> void:
 	terrain_material.set_shader_parameter("atlas", visuals.texture)
+	terrain_material.set_shader_parameter("grass_surface_mask", visuals.grass_surface_mask)
 	terrain_material.set_shader_parameter("water_frames", visuals.water_frames)
 	terrain_material.set_shader_parameter("water_color", visuals.water_color)
 
@@ -119,6 +120,7 @@ func set_chunk_visible(coords: Vector2i, value: bool) -> void:
 
 func set_grass_enabled(value: bool) -> void:
 	grass_enabled = value
+	terrain_material.set_shader_parameter("meadow_enabled", value)
 	for entry in chunks.values():
 		entry.grass.visible = value
 
@@ -174,27 +176,28 @@ func _make_surface(arrays: Array) -> ArrayMesh:
 	return mesh
 
 func _make_tuft() -> ArrayMesh:
-	# Three tapered, curved ribbons form a small volume. Geometry, rather than
-	# a flat texture recolor, supplies silhouettes and depth under gusts.
+	# Broad almond leaves face the fixed presentation camera. One coherent
+	# silhouette replaces the old crossed needles, without importing new art.
 	var vertices = PackedVector3Array()
 	var normals = PackedVector3Array()
 	var uvs = PackedVector2Array()
 	var indices = PackedInt32Array()
+	var starts = [Vector2(0.0, 0.32), Vector2(0.0, 0.34), Vector2(-0.12, 0.0)]
+	var ends = [Vector2(-0.72, 0.82), Vector2(0.68, 1.0), Vector2(0.10, 0.49)]
 	for blade in range(3):
-		var angle = float(blade) * TAU / 3.0 + 0.3
-		var side = Vector3(cos(angle), 0, sin(angle))
-		var bend = Vector3(-sin(angle), 0, cos(angle))
+		var axis: Vector2 = ends[blade] - starts[blade]
+		var side = Vector2(axis.y, -axis.x).normalized()
 		var start = vertices.size()
-		for section in range(5):
-			var t = section / 4.0
-			var height = t * (1.0 - blade * 0.12)
-			var width = (1.0 - t * t) * 0.58
-			var center = bend * (t * t * (0.65 + blade * 0.12)) + side * (blade - 1) * 0.25 + Vector3.UP * height
+		for section in range(6):
+			var t = section / 5.0
+			var width = sin(t * PI) * 0.36
+			var center: Vector2 = starts[blade].lerp(ends[blade], t)
 			for sign_value in [-1.0, 1.0]:
-				vertices.append(center + side * width * sign_value)
+				var point = center + side * width * sign_value
+				vertices.append(Vector3(point.x, maxf(point.y, 0.0), 0.0))
 				normals.append(Vector3.UP)
-				uvs.append(Vector2((sign_value + 1.0) * 0.5, t))
-		for section in range(4):
+				uvs.append(Vector2((sign_value + 1.0) * 0.5, maxf(point.y, 0.0)))
+		for section in range(5):
 			var offset = start + section * 2
 			indices.append_array(PackedInt32Array([offset, offset + 1, offset + 2, offset + 1, offset + 3, offset + 2]))
 	var arrays = []

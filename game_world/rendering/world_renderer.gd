@@ -100,6 +100,7 @@ func bind_world(value: WorldData) -> void:
 		world.cells_changed.disconnect(_on_cells_changed)
 	_epoch += 1
 	world = value
+	_set_environment_parameter("meadow_seed", float(world.world_seed & 65535))
 	set_foliage_interactors([])
 	if _visuals == null or _visuals.registry_fingerprint != world.content.fingerprint():
 		_visuals = TileVisuals.new(world.content)

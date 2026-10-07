@@ -14,12 +14,12 @@ const INSTANCE_FLOATS = 16 # Transform3D (12) plus custom data (4).
 
 static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int) -> Dictionary:
 	var grass = PackedFloat32Array()
-	grass.resize(SIZE * SIZE * 9 * INSTANCE_FLOATS)
+	grass.resize(SIZE * SIZE * 2 * INSTANCE_FLOATS)
 	var count = 0
 	var casters = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 	var noise = FastNoiseLite.new()
 	noise.seed = seed_value
-	noise.frequency = 0.017
+	noise.frequency = 0.0055
 	var origin = coords * PIXELS
 	var masks: Array[PackedByteArray] = []
 	masks.resize((SIZE + 1) * (SIZE + 1))
@@ -50,23 +50,24 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 			if density <= 0.0:
 				continue
 			var patch = noise.get_noise_2d(origin.x + x * 8, origin.y + y * 8) * 0.5 + 0.5
-			for point in range(9):
+			for point in range(2):
 				var key = _hash(origin.x + x * 8, origin.y + y * 8, point + seed_value)
 				var chance = float(key & 65535) / 65535.0
 				# Broad contiguous meadows with short, open patches between them.
-				if chance > density * (0.65 + patch * 0.35):
+				if chance > density * (0.88 + patch * 0.12):
 					continue
-				var px = x * 8.0 + (point % 3 + 0.5) * (8.0 / 3.0) + (float((key >> 16) & 31) / 31.0 - 0.5) * 1.5
-				var py = y * 8.0 + (point / 3 + 0.5) * (8.0 / 3.0) + (float((key >> 21) & 31) / 31.0 - 0.5) * 1.5
+				var diagonal = _hash(origin.x + x * 8, origin.y + y * 8, seed_value) & 1
+				var px = x * 8.0 + (point + 0.5) * 4.0 + (float((key >> 16) & 31) / 31.0 - 0.5) * 2.4
+				var py = y * 8.0 + ((point ^ diagonal) + 0.5) * 4.0 + (float((key >> 21) & 31) / 31.0 - 0.5) * 2.4
 				var dx = floori((px - 4.0) / 8.0)
 				var dy = floori((py - 4.0) / 8.0)
 				var mask = masks[(dy + 1) * (SIZE + 1) + dx + 1]
 				if mask[(floori(py) - dy * 8 - 4) * 8 + floori(px) - dx * 8 - 4] == 0:
 					continue
-				var height = (4.5 + patch * 3.0 + chance * 1.5) * HEIGHT_SCALE
-				var width = 0.8 + chance * 0.45
+				var height = (4.5 + patch * 1.8 + chance * 0.65) * HEIGHT_SCALE
+				var width = 3.6 + chance * 0.6
 				var offset = count * INSTANCE_FLOATS
-				_write_instance(grass, offset, Vector3(px, 0.08, py * GROUND_SCALE), Vector3(width, height, width), Vector4(chance, patch, float((key >> 8) & 255) / 255.0, 0.0))
+				_write_instance(grass, offset, Vector3(px, 0.08, py * GROUND_SCALE), Vector3(width, height, GROUND_SCALE), Vector4(chance, patch, float((key >> 8) & 255) / 255.0, 0.0))
 				count += 1
 	grass.resize(count * INSTANCE_FLOATS)
 	return {"grass": grass, "count": count, "casters": casters}

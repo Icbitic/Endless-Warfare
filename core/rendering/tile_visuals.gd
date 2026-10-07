@@ -30,6 +30,7 @@ var water_frames: Texture2D
 var water_color: Color
 var _render_profiles = PackedVector3Array()
 var _grass_masks: Dictionary = {}
+var grass_surface_mask: Texture2D
 
 func _init(registry: ContentRegistry = null) -> void:
 	if registry == null:
@@ -318,6 +319,8 @@ func _compile_receiver_masks() -> void:
 	for options in _mud_terrain_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
+	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_R8)
+	surface.fill(Color.BLACK)
 	var grass = image.get_pixel(0, 0)
 	var blade_colors: Array[int] = []
 	var poses: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://asset/animations/foliage-poses.json"))
@@ -333,6 +336,14 @@ func _compile_receiver_masks() -> void:
 				var pixel = image.get_pixel(int(region.position.x) + x, int(region.position.y) + y)
 				mask[y * 8 + x] = 255 if pixel == grass or pixel.to_rgba32() in blade_colors else 0
 		_grass_masks[region] = mask
+		# The 3D terrain samples the resting runtime pose. Mark only authored
+		# grass pixels in that pose; the 2D fallback and source PNG stay intact.
+		var rest: Rect2 = animation_region(region).region
+		for y in range(8):
+			for x in range(8):
+				if mask[y * 8 + x] != 0:
+					surface.set_pixel(int(rest.position.x) + x, int(rest.position.y) + y, Color.WHITE)
+	grass_surface_mask = ImageTexture.create_from_image(surface)
 
 func grass_mask(region: Rect2) -> PackedByteArray:
 	return _grass_masks[region]

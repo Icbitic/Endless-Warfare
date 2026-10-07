@@ -1,33 +1,34 @@
-# Volumetric pixel grass
+# Pixel meadow rendering
 
 The default grass renderer is a dedicated 3D presentation pass, viewed through
 an orthographic camera at native pixel resolution. It replaces the flat grass
-animation with dense three-leaf tufts, depth, travelling wind, meadow colour
-patches, occasional gold tips and real directional shadow receiving. The world
+animation with broad three-leaf clusters, depth, travelling wind, coherent meadow
+colour patches and real directional shadow receiving. The world
 and its authoritative simulation remain 2D. Original asset files are unchanged.
 
 The visual references are Dylearn's [3D pixel grass walkthrough](https://www.youtube.com/watch?v=OxsuWDtjuGw)
 and [demo source](https://github.com/DylearnDev/Dylearn-3D-Pixel-Art-Grass-Demo),
 alongside t3ssel8r's [grass V2](https://www.youtube.com/watch?v=thUXblUXKeU)
 and [wind study](https://www.youtube.com/watch?v=JMhDEPIJths).
-World-space gusts, staggered stepped animation and coherent ground colouring
-follow those approaches. This implementation uses its own procedural geometry
+The leaf silhouettes and shared ground/grass colours follow Dylearn's approach.
+World-space gusts and staggered stepped animation follow both references.
+This implementation uses its own procedural geometry
 and shaders; it does not import the demos' artwork.
 
 ## Boundaries
 
 | Component | Responsibility |
 |---|---|
-| `TileVisuals` | Compile frozen tile definitions, inherited rendering profiles and original shore pixel masks |
+| `TileVisuals` | Compile frozen tile definitions, rendering profiles, root masks and a runtime grass surface mask |
 | `ChunkMeshJob` | Build terrain/foreground arrays and foliage buffers from an immutable world snapshot |
 | `FoliageChunkBuilder` | Seeded tuft distribution, clear roots, 3D ground coordinates and caster instance buffers |
 | `FoliageViewport` | Own the private 3D world, camera, light, shared geometry/materials and cached GPU instances |
 | `WorldRenderer` | Schedule jobs, reject stale results, enforce the cache, compose the pass with existing 2D foreground sprites |
-| Spatial shaders | Bend leaves/canopies, sample real shadow maps and select pixel-art colour bands |
+| Spatial shaders | Bend leaves/canopies, share meadow colours and receive real shadow maps |
 
 Workers create arrays, never scene nodes or rendering resources. Every chunk
 has one grass `MultiMeshInstance3D`, one terrain mesh and up to three caster
-groups. All grass shares one 30-vertex tuft mesh and one material. There is no
+groups. All grass shares one 36-vertex, 30-triangle leaf cluster and one material. There is no
 node, callback or simulation entity per blade. Original tree, bush and crop
 sprites remain in the foreground, using the same world-space wind as their
 invisible canopy shadow geometry.
@@ -36,9 +37,20 @@ The 55-degree camera's ground foreshortening is cancelled in presentation
 coordinates. A cell still covers 8×8 native pixels and mouse commands still
 refer to the same cell. The `SubViewport` resolution follows the visible world
 pixel rectangle, with nearest filtering, no antialiasing, and no temporal
-filtering. Its render grid snaps in world coordinates. Grass has three meadow
-palettes, three height bands and stepped light/shadow tones. Water and terrain
-sample the existing compiled atlas. Terrain layers use small depth offsets;
+filtering. Its render grid snaps in world coordinates. Grass has three closely
+related meadow colours and restrained, whole-cluster lighting. It has no
+per-blade colour randomness, vertical highlight bands or gold tips. A shared
+shader samples broad, seeded patches at the same map coordinates on the ground
+and leaves. Colour borders use a four-pixel grid; patches continue across chunks.
+
+The terrain shader replaces the authored grass speckles with that meadow colour
+through a mask compiled from the existing atlas. Only grass pixels in canonical
+terrain regions are marked, including their resting animation copies. Banks,
+mud, rocks, water and overlays keep their artwork. Hiding procedural grass also
+disables this replacement, restoring the original ground for atlas comparisons.
+No PNG is changed and no reference artwork is imported.
+
+Terrain layers use small depth offsets;
 fully transparent overlay pixels discard, and partial alpha retains the
 authored compositing. The terrain shader compensates Compatibility's sRGB
 round-trip approximation so dark bridge details retain their original colours.
@@ -46,6 +58,8 @@ round-trip approximation so dark bridge details retain their original colours.
 ## Wind, roots and shadows
 
 Tuft positions and patches depend only on world seed and absolute map position.
+Two candidate clusters per cell use jittered, alternating diagonals. Wider leaves
+and fewer clusters replace the previous nine candidates of thin crossed ribbons.
 Jittered roots sample the actual half-cell shore artwork: water, banks and
 pebbles do not grow blades. Paths, floors, fences and walls clear their cells.
 Blades can lean a short distance over an edge, while their roots stay fixed.
@@ -106,10 +120,10 @@ atlas pixel tests explicitly select the 2D fallback. The full suite
 also covers camera input, fast pans, saved worlds, content/code mods, exported
 packs and real ENet clients.
 
-On 2026-10-08, Godot 4.7.2 Compatibility on Apple M2 passed a 512×512
-world pan at 1280×800 and 2,400 world pixels/s with zero missing visible chunks
-and a 96-chunk cache. Renderer CPU time was 0.842 ms and total frame time
-17.349 ms at the 95th percentile. These are prototype measurements.
+The 2026-10-08 revision is verified on Godot 4.7.2 Compatibility on Apple M2.
+The full validation includes a 512×512 world pan at 1280×800 and 2,400 world
+pixels/s, plus native and exported-pack foliage captures. These are prototype
+checks; timings are recorded with each local preview's validation log.
 
 Capture the production meadow, woodland and farms with:
 

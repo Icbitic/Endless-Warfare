@@ -2,33 +2,24 @@ shader_type spatial;
 render_mode cull_disabled, specular_disabled, ambient_light_disabled, depth_prepass_alpha;
 
 #include "res://core/rendering/foliage_wind.gdshaderinc"
+#include "res://core/rendering/pixel_palette.gdshaderinc"
+#include "res://core/rendering/meadow.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_nearest, repeat_disable;
+uniform sampler2D grass_surface_mask : filter_nearest, repeat_disable;
 uniform sampler2D water_frames : source_color, filter_nearest, repeat_disable;
 uniform vec4 water_color = vec4(0.3254902, 0.4705882, 0.4352941, 1.0);
 uniform bool foliage_lighting = true;
 uniform int environment_debug = 0;
+uniform bool meadow_enabled = true;
 varying flat vec4 atlas_bounds;
 varying flat vec4 motion;
-
-vec3 preserve_atlas_palette(vec3 color) {
-	if (!OUTPUT_IS_SRGB) { return color; }
-	// Compatibility uses a cubic sRGB approximation before lighting, then a
-	// power curve on output (Godot's gles3/shaders/tonemap_inc.glsl). Their
-	// round trip loses several levels in dark bridge pixels. Invert the cubic
-	// so this native-resolution pass reproduces the original 2D atlas colours.
-	vec3 target = pow((color + vec3(0.055)) / 1.055, vec3(2.4));
-	vec3 value = max(color, vec3(0.03));
-	for (int i = 0; i < 4; i++) {
-		vec3 actual = value * (value * (value * 0.305306011 + 0.682171111) + 0.012522878);
-		vec3 derivative = value * (value * 0.915918033 + 1.364342222) + 0.012522878;
-		value -= (actual - target) / derivative;
-	}
-	return max(value, vec3(0.0));
-}
+varying vec2 world_point;
 
 void vertex() {
 	atlas_bounds = CUSTOM0;
 	motion = CUSTOM1;
+	vec3 point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_point = vec2(point.x, point.z / 1.2207745888);
 }
 
 void fragment() {
@@ -36,6 +27,11 @@ void fragment() {
 	vec2 texel_size = 1.0 / vec2(textureSize(atlas, 0));
 	vec2 safe_uv = clamp(UV, atlas_bounds.xy + texel_size * 0.5, atlas_bounds.zw - texel_size * 0.5);
 	vec4 pixel = texture(atlas, safe_uv);
+	if (meadow_enabled && motion.w < 3.5 && texture(grass_surface_mask, safe_uv).r > 0.5) {
+		// Replace the old grass speckles only while the meadow is active. The
+		// compiled mask protects shoreline, mud, rocks and every overlay texel.
+		pixel.rgb = meadow_color(world_point);
+	}
 	if (environmental_animation && motion.w > 0.5 && motion.w < 2.5 && distance(pixel.rgb, water_color.rgb) < 0.002) {
 		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / texel_size + vec2(0.001));
 		float phase = mod(dot(floor(point / 64.0), vec2(3.0, 5.0)), 8.0);
