@@ -8,8 +8,10 @@ A Godot **4.7.2** terrain/world prototype, migrated from the original Godot 3 pr
 
 Open `project.godot` in Godot 4.7.2 and press **F5**. The Compatibility renderer is used for the pixel artwork and the 3D foliage pass. Generation runs on a worker thread; nearby chunk geometry is built on the worker pool and uploaded within a per-frame budget. Recently visited chunks remain cached, and grass is batched into shared `MultiMesh` tufts.
 
-- Move: WASD / arrow keys.
-- Zoom: mouse wheel.
+- Move: physical WASD / arrow keys, with gentle acceleration and quick braking. Hold **Shift** to move faster; **Home** centers the map.
+- Pan: **Space + left-drag**, middle-button drag, or **Shift + scroll** (including two-finger trackpad scrolling).
+- Zoom: mouse wheel, vertical two-finger scrolling, or trackpad pinch. Zoom follows the pointer, with a 1–6× range; **+ / −** also zoom around the screen center.
+- macOS: **⌘W / ⌘Q** save and close, **⌘S** saves, **⌃⌘F** toggles fullscreen. **F11** also toggles fullscreen; Windows/Linux use **Ctrl** for save/close.
 - Console: **Ctrl + backtick**. Escape closes it.
 - Console commands: `help`, `commands`, `worldstats`.
 - Paint: `pent 0`, `pend`, then left-click; `penu` stops painting.
@@ -18,6 +20,8 @@ Open `project.godot` in Godot 4.7.2 and press **F5**. The Compatibility renderer
 - New map: `newworld 256 12345` replaces the current world; change the seed for another layout.
 
 Set `map_size` and `world_seed` in `settings.json` to configure a new world. Existing saves keep their own dimensions and seed.
+
+Movement speed stays consistent on screen as you zoom. Trackpad panning accounts for Retina scaling and window resizing. Command/Control/Option chords and focused UI fields never trigger world controls. Switching to another window clears held movement and drags. Closing through a shortcut follows the same autosave policy as the window's close button, including the safeguards for corrupt startup saves and retained multiplayer snapshots. Control-click keeps macOS secondary-click behavior.
 
 New worlds form separate islands with irregular coasts, enclosed pools, muddy banks, woodland and sparse ruins. Rivers are disabled by default. Larger ruins include courtyard compounds, L-shaped manors, farm compounds, workshops, chapels and gatehouses, with distinct wings, yards and outbuildings. Floors are mostly clean and collapse damage forms connected sections. One-cell roads connect actual ruin entrances with natural bends; short bridges cross suitable sea gaps and provide walkable decks. Abandoned fields use stepped, L-shaped, terraced and divided-parcel outlines, with beds fitted to the fences, grass aisles, open gates and complete access paths. Intact fences block movement; crop growth and harvesting are not implemented. A lone ruin has no roads wandering into empty land beyond its farm access. Natural mud is terrain handle 14, bridges append handle 15, and farm soil/crops append handles 16–18; original IDs and older saved cells remain readable. TileSet layouts, atlas coordinates and existing tile IDs are preserved. See [terrain generation](docs/TERRAIN_GENERATION.md) for profiles, compatibility and rendered previews.
 
@@ -62,7 +66,7 @@ python3 tools/validate.py --godot /path/to/Godot
 python3 tools/validate.py --godot /path/to/Godot --visual --export
 ```
 
-Checks include clean resource loading, original asset backup hashes and exact shadow-only pixel cleanup, deterministic generation, ocean margins, chunk boundaries, batched notifications, invalid commands/saves, navigation cache invalidation, original save import, console behavior, rendering unload/reload, save round trips, worker snapshot isolation, stale-result rejection, bounded caching, real Godot 4 PCK loading, content/code mod examples, stable-ID remapping, scripted state, and real ENet host/client/late-join/mismatched-mod processes. `--visual` also checks native shore pixels, structures across chunk seams, fractional zoom/pan, animated frames with fixed bases and unchanged world/mesh/node counts, and an eight-second fast-pan stress test at twice normal camera speed. Logs and terrain/animation pixel captures are retained in the printed temporary directory. Game/console captures are `/tmp/endless-warfare-game.png` and `/tmp/endless-warfare-console.png`.
+Checks include clean resource loading, original asset backup hashes and exact shadow-only pixel cleanup, deterministic generation, ocean margins, chunk boundaries, batched notifications, invalid commands/saves, navigation cache invalidation, original save import, console behavior, rendering unload/reload, save round trips, worker snapshot isolation, stale-result rejection, bounded caching, real Godot 4 PCK loading, content/code mod examples, stable-ID remapping, scripted state, and real ENet host/client/late-join/mismatched-mod processes. Camera checks cover modifier/focus isolation, short taps, movement at 30/60/144 FPS, cursor-anchored wheel/pinch zoom, drag/trackpad panning, and bounds throughout the zoom range. Desktop checks run actual close/autosave callbacks in separate processes. `--visual` also checks controls in a native window, native shore pixels, structures across chunk seams, fractional zoom/pan, animated frames with fixed bases and unchanged world/mesh/node counts, and an eight-second fast-pan stress test at 2,400 world pixels/s. Logs and terrain/animation pixel captures are retained in the printed temporary directory. Game/console captures are `/tmp/endless-warfare-game.png` and `/tmp/endless-warfare-console.png`.
 
 Godot 4.7.2 export presets are included for macOS, Windows, and Linux. Executable exports require the matching export templates. Tests, development scripts, documentation the mod examples and the inactive `legacy/` archive are excluded.
 

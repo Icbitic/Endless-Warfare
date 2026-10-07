@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://Main.gd" id="1"]
 [ext_resource type="Script" path="res://core/simulation/game_session.gd" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://game_world/camera.tscn" id="4"]
 [ext_resource type="Script" path="res://packs_manager/PacksManager.gd" id="5"]
 [ext_resource type="Script" path="res://game_world/debug/debug_commands.gd" id="6"]
+[ext_resource type="Script" path="res://ui/desktop_shortcuts.gd" id="7"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1")
@@ -24,3 +25,6 @@ script = ExtResource("5")
 
 [node name="DebugCommands" type="Node" parent="."]
 script = ExtResource("6")
+
+[node name="DesktopShortcuts" type="Node" parent="."]
+script = ExtResource("7")

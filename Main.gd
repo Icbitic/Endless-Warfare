@@ -10,11 +10,17 @@ signal game_ready
 @onready var map = $World/Map
 @onready var camera: WorldCamera = $Camera2D
 @onready var mod_manager: ModManager = $PacksManager
+@onready var desktop_shortcuts: DesktopShortcuts = $DesktopShortcuts
 var _busy: bool = false
 var _mods_ready: bool = true
+var _closing: bool = false
+var _previous_window_mode: Window.Mode = Window.MODE_WINDOWED
 
 func _ready():
 	get_tree().auto_accept_quit = false
+	desktop_shortcuts.close_requested.connect(request_close)
+	desktop_shortcuts.save_requested.connect(_save_shortcut)
+	desktop_shortcuts.fullscreen_requested.connect(_toggle_fullscreen)
 	map.bind_session(session)
 	Console.toggled.connect(_console_toggled)
 	_console_toggled(Console.is_focus)
@@ -78,11 +84,32 @@ func load_game() -> Error:
 
 func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if Settings.save_before_quit and session and session.is_authority() and not session.world_origin_remote:
-			var error = save_game()
-			if error != OK:
-				push_warning("Save failed with error " + str(error))
-		get_tree().quit()
+		request_close()
+
+func request_close() -> void:
+	if _closing:
+		return
+	_closing = true
+	camera.cancel_controls()
+	if Settings.save_before_quit and session and session.world and session.is_authority() and not session.world_origin_remote:
+		var error = save_game()
+		if error != OK:
+			push_warning("Save failed with error " + str(error))
+	get_tree().quit()
+
+func _save_shortcut() -> void:
+	camera.cancel_controls()
+	var error = save_game() if not _busy else ERR_BUSY
+	Console.write_line("Game saved." if error == OK else "Could not save game. Error " + str(error))
+
+func _toggle_fullscreen() -> void:
+	camera.cancel_controls()
+	var window := get_window()
+	if window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]:
+		window.mode = _previous_window_mode
+	else:
+		_previous_window_mode = window.mode
+		window.mode = Window.MODE_FULLSCREEN
 
 func _console_toggled(open: bool) -> void:
 	camera.input_enabled = not open

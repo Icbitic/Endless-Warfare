@@ -36,7 +36,7 @@ def main():
             raise RuntimeError(f"{name} failed:\n{text[-12000:]}")
         print(f"PASS {name}", flush=True)
         for line in text.splitlines():
-            if line.startswith("SHADOW_") or line.startswith(("BENCHMARK:", "CORE_RESULT:", "GENERATION_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
+            if line.startswith("SHADOW_") or line.startswith(("BENCHMARK:", "CORE_RESULT:", "GENERATION_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
                 print(line, flush=True)
 
     run("import", ["--import"])
@@ -45,11 +45,13 @@ def main():
     run("core", ["--script", "tests/core_test.gd"])
     run("generation", ["--script", "tests/generation_test.gd"])
     run("camera", ["--script", "tests/camera_test.gd"])
+    run("desktop-controls", ["--script", "tests/desktop_controls_test.gd"])
     run("services", ["--script", "tests/services_test.gd"])
     run("mods", ["--script", "tests/mods_test.gd"])
     run("renderer", ["--script", "tests/renderer_test.gd"])
     run("smoke", ["--script", "tests/smoke_test.gd"])
     if args.visual:
+        run("camera-window", ["--resolution", "1280x800", "--script", "tests/camera_test.gd"], True)
         run("terrain-pixels", ["--resolution", "1040x1040", "--script", "tests/terrain_render_test.gd", "--", str(logs / "terrain-pixels")], True)
         run("environment-animation", ["--resolution", "600x600", "--script", "tests/environment_animation_test.gd", "--", str(logs / "animation-pixels")], True)
         run("foliage-lighting", ["--resolution", "600x600", "--script", "tests/foliage_lighting_test.gd", "--", str(logs / "foliage-pixels")], True)

@@ -6,7 +6,7 @@ The supported entry point is `Main.tscn`. This audit covers active project imple
 |---|---|
 | Rendering | Worker-built chunk arrays, a private native-resolution 3D foliage pass, instanced grass/shrubs, real directional shadows, original sprite receiving cards and invisible cloud casters. Four concurrent jobs, adaptive three-chunk prefetch, 96-chunk cache and soft 2 ms upload budget. The original 2D atlas pass remains available for regression/fallback. |
 | Thread ownership | Main-thread snapshots with copied terrain and overlays; workers only build value arrays. Epoch/version checks reject stale results. Pending jobs are joined on teardown. |
-| Camera | Physical WASD plus arrows, separate game/UI actions, frame-rate-independent immediate movement, preserved short taps, smooth zoom, explicit world bounds and console input gating. |
+| Camera | Physical WASD plus arrows, accepted-event input separated from UI/desktop shortcuts, preserved short taps, frame-rate-independent acceleration/braking, zoom-independent screen speed, cursor-anchored wheel/scroll/pinch zoom, trackpad/drag panning, Retina/stretch conversion, world bounds and focus cancellation. |
 | World generation | Seeded `FastNoiseLite`, validated profiles, independent landscape/ruin/vegetation passes and packed worker-owned buffers. Direct chunk materialization avoids repeated validated writes during bulk generation. Original grass/water artwork and tile IDs are retained. |
 | World state | Sparse 32×32 packed terrain chunks and typed overlay dictionaries. Rules, batches, revision signals and stable IDs are independent of scene nodes. |
 | Navigation | Bounded, cached `AStarGrid2D` regions, invalidation from world edits. The original global navigation graph is archived. |
@@ -32,7 +32,7 @@ The same 480-frame scripted sweep in `tests/streaming_benchmark.gd` measured:
 
 These timings include synchronous renderer scheduling, cache work and mesh installation. They exclude worker CPU time and GPU rendering. Node counts include the whole scene, including the console. The old path accumulated views faster than it released them during this sweep.
 
-A separate native rendered stress test (`tests/streaming_stress.gd`) ran for eight seconds at **2,400 world pixels/s**, twice normal camera speed, with a 60 FPS cap and forced rendering even when the window was occluded:
+A separate native rendered stress test (`tests/streaming_stress.gd`) ran for eight seconds at **2,400 world pixels/s**, with a 60 FPS cap and forced rendering even when the window was occluded:
 
 - 481 sampled frames; **0 frames missing visible chunks**.
 - Renderer CPU p95 **0.356 ms**, maximum **0.485 ms**.

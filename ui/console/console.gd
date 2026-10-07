@@ -37,7 +37,7 @@ func remove_command(name: StringName) -> void:
 	registry.unregister_command(name)
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("console_toggle") or (is_focus and event.is_action_pressed("ui_cancel")):
+	if event.is_action_pressed("console_toggle", false, true) or (is_focus and event.is_action_pressed("ui_cancel", false, true)):
 		toggle_console()
 		get_viewport().set_input_as_handled()
 
@@ -58,15 +58,15 @@ func toggle_console() -> void:
 	toggled.emit(panel.visible)
 
 func _line_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_focus_next"):
+	if event.is_action_pressed("ui_focus_next", false, true):
 		input_line.text = registry.autocomplete(input_line.text)
-	elif event.is_action_pressed("ui_up"):
+	elif event.is_action_pressed("ui_up", false, true):
 		if _history_index == history.size():
 			_draft = input_line.text
 		_history_index = maxi(0, _history_index - 1)
 		if not history.is_empty():
 			input_line.text = history[_history_index]
-	elif event.is_action_pressed("ui_down"):
+	elif event.is_action_pressed("ui_down", false, true):
 		_history_index = mini(history.size(), _history_index + 1)
 		input_line.text = history[_history_index] if _history_index < history.size() else _draft
 	else:

@@ -72,11 +72,42 @@ camera_down={
 zoom_in={
 "deadzone": 0.5,
 "events": [Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":0,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"button_mask":0,"position":Vector2(0, 0),"global_position":Vector2(0, 0),"factor":1.0,"button_index":4,"canceled":false,"pressed":false,"double_click":false,"script":null)
+, Object(InputEventKey,"keycode":61)
+, Object(InputEventKey,"keycode":43)
 ]
 }
 zoom_out={
 "deadzone": 0.5,
 "events": [Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":0,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"button_mask":0,"position":Vector2(0, 0),"global_position":Vector2(0, 0),"factor":1.0,"button_index":5,"canceled":false,"pressed":false,"double_click":false,"script":null)
+, Object(InputEventKey,"keycode":45)
+]
+}
+camera_pan={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":32)
+, Object(InputEventMouseButton,"button_index":3)
+]
+}
+camera_center={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":4194317)
+]
+}
+window_close={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":87,"command_or_control_autoremap":true)
+, Object(InputEventKey,"keycode":81,"command_or_control_autoremap":true)
+]
+}
+game_save={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":83,"command_or_control_autoremap":true)
+]
+}
+window_fullscreen={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":70,"ctrl_pressed":true,"meta_pressed":true)
+, Object(InputEventKey,"keycode":4194342)
 ]
 }
 console_toggle={
