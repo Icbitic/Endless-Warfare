@@ -1,0 +1,198 @@
+class_name ChunkMeshJob
+extends RefCounted
+
+const SIZE = WorldTypes.CHUNK_SIZE
+const STRIDE = SIZE + 2
+const SHADOWS = [-1, 0, 2, 7, 1, 5, 3, 7]
+var coords: Vector2i
+var epoch: int
+var version: int
+var task_id: int = -1
+var snapshot: WorldData
+var visuals: TileVisuals
+var ground: Array = []
+var plants: Array = []
+var plant_count: int = 0
+var cells: Array[PackedInt32Array] = []
+
+func build() -> void:
+	var origin = coords * SIZE
+	var bridge_halo = false
+	# Flatten immutable chunk snapshots including a one-cell neighbor halo.
+	for layer in range(6):
+		var values = PackedInt32Array()
+		values.resize(STRIDE * STRIDE)
+		for y in range(-1, SIZE + 1):
+			for x in range(-1, SIZE + 1):
+				var tile = snapshot.get_cell(origin.x + x, origin.y + y, layer)
+				values[(y + 1) * STRIDE + x + 1] = tile
+				if layer == WorldTypes.Layer.PATH and tile >= 0 and visuals.is_bridge(tile):
+					bridge_halo = true
+		cells.append(values)
+	var ground_builder = MeshBuilder.new(visuals.texture_size)
+	var plant_builder = MeshBuilder.new(visuals.texture_size)
+	_build_terrain(ground_builder, origin)
+	for layer in range(6):
+		for y in range(SIZE):
+			for x in range(SIZE):
+				var pos = origin + Vector2i(x, y)
+				if not snapshot.contains(pos):
+					continue
+				var index = (y + 1) * STRIDE + x + 1
+				var source: int
+				var mask = 0
+				var texture_region: Rect2
+				if layer < 5:
+					var tile = cells[layer][index]
+					if not visuals.has_tile(tile):
+						continue
+					if visuals.is_bridge(tile):
+						continue
+					if layer == WorldTypes.Layer.TERRAIN and visuals.uses_terrain_corners(tile):
+						continue
+					if visuals.tile_connects(tile):
+						var bit = 0
+						for dy in range(-1, 2):
+							for dx in range(-1, 2):
+								if visuals.tiles_connect(tile, cells[layer][index + dy * STRIDE + dx]):
+									mask |= 1 << bit
+								bit += 1
+					texture_region = visuals.tile_region(tile, layer, mask, pos)
+				else:
+					if cells[4][index] >= 0:
+						continue
+					var shadow_mask = int(cells[4][index - 1] >= 0) | (int(cells[4][index - STRIDE] >= 0) << 1) | (int(cells[4][index - STRIDE - 1] >= 0) << 2)
+					source = SHADOWS[shadow_mask]
+					if source < 0:
+						continue
+					texture_region = visuals.region(layer, source, mask, pos)
+				ground_builder.quad(Rect2(x * 8, y * 8, 8, 8), texture_region)
+		if layer == WorldTypes.Layer.PATH and bridge_halo:
+			_build_bridges(ground_builder, origin)
+	_build_plants(plant_builder, origin)
+	ground = ground_builder.finish()
+	plants = plant_builder.finish()
+	snapshot = null
+
+func _build_plants(builder: MeshBuilder, origin: Vector2i) -> void:
+	# Animated crowns and tall mod sprites can overhang their owning cell. Every
+	# chunk draws its clipped share from the same immutable neighboring snapshot.
+	# This keeps seams independent of cache installation / node drawing order.
+	var bounds = Rect2(Vector2.ZERO, Vector2(snapshot.chunk_rect(coords).size * WorldTypes.CELL_SIZE))
+	for y in range(SIZE + visuals.foliage_halo.y):
+		for x in range(-visuals.foliage_halo.x, SIZE + 1):
+			var pos = origin + Vector2i(x, y)
+			if not snapshot.contains(pos):
+				continue
+			var tile = snapshot.get_cell(pos.x, pos.y, WorldTypes.Layer.PLANT)
+			if not visuals.plant_regions.has(tile):
+				continue
+			var source: Rect2 = visuals.plant_regions[tile]
+			if visuals.is_farm_row(tile):
+				var mask = int(visuals.is_farm_row(snapshot.get_cell(pos.x - 1, pos.y, WorldTypes.Layer.FLOOR))) * 8
+				mask |= int(visuals.is_farm_row(snapshot.get_cell(pos.x + 1, pos.y, WorldTypes.Layer.FLOOR))) * 32
+				source = visuals.tile_region(tile, WorldTypes.Layer.PLANT, mask, pos)
+			var animation = visuals.animation_region(source)
+			var region: Rect2 = animation.region
+			var rect = Rect2(x * 8 - animation.padding, y * 8 + 8 - region.size.y, region.size.x, region.size.y)
+			var clipped = rect.intersection(bounds)
+			if clipped.has_area():
+				var global_origin = rect.position + Vector2(origin * WorldTypes.CELL_SIZE)
+				var step_y = region.size.y / visuals.texture_size.y if animation.kind != EnvironmentAnimationAtlas.Kind.STILL else 0.0
+				builder.quad(clipped, Rect2(region.position + clipped.position - rect.position, clipped.size), Vector4(global_origin.x, global_origin.y, step_y, animation.kind), region)
+			if x >= 0 and x < SIZE and y < SIZE:
+				plant_count += 1
+
+func _build_bridges(builder: MeshBuilder, origin: Vector2i) -> void:
+	# Horizontal bridge art has a one-cell support overhang. Clip it
+	# to each chunk and include the neighboring half, so draw order cannot hide
+	# the support at a chunk seam. Gameplay still occupies one row or column.
+	var bounds = Rect2(Vector2.ZERO, Vector2(snapshot.chunk_rect(coords).size * WorldTypes.CELL_SIZE))
+	for y in range(-1, SIZE):
+		for x in range(-1, SIZE):
+			var pos = origin + Vector2i(x, y)
+			var tile = cells[WorldTypes.Layer.PATH][(y + 1) * STRIDE + x + 1]
+			if not visuals.is_bridge(tile):
+				continue
+			var mask = 0
+			var bit = 0
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if visuals.tiles_connect(tile, snapshot.get_cell(pos.x + dx, pos.y + dy, WorldTypes.Layer.PATH)):
+						mask |= 1 << bit
+					bit += 1
+			var region = visuals.tile_region(tile, WorldTypes.Layer.PATH, mask, pos)
+			var rect = Rect2(Vector2(x, y) * WorldTypes.CELL_SIZE, region.size)
+			var clipped = rect.intersection(bounds)
+			if clipped.has_area():
+				builder.quad(clipped, Rect2(region.position + clipped.position - rect.position, clipped.size))
+
+func _build_terrain(builder: MeshBuilder, origin: Vector2i) -> void:
+	# Display tiles sit between simulation cell centers. Clip to this chunk's
+	# exact bounds so terrain cannot paint over a neighbor chunk's structures.
+	# The shared halo and world coordinate variant seed make clipped halves agree.
+	var size = snapshot.chunk_rect(coords).size * WorldTypes.CELL_SIZE
+	var bounds = Rect2(Vector2.ZERO, Vector2(size))
+	for y in range(-1, SIZE):
+		for x in range(-1, SIZE):
+			var rect = Rect2(x * 8 + 4, y * 8 + 4, 8, 8)
+			var clipped = rect.intersection(bounds)
+			if not clipped.has_area():
+				continue
+			var index = (y + 1) * STRIDE + x + 1
+			var corners = int(visuals.terrain_is_land(cells[0][index]))
+			corners |= int(visuals.terrain_is_land(cells[0][index + 1])) << 1
+			corners |= int(visuals.terrain_is_land(cells[0][index + STRIDE])) << 2
+			corners |= int(visuals.terrain_is_land(cells[0][index + STRIDE + 1])) << 3
+			var mud = int(visuals.terrain_is_mud(cells[0][index]))
+			mud |= int(visuals.terrain_is_mud(cells[0][index + 1])) << 1
+			mud |= int(visuals.terrain_is_mud(cells[0][index + STRIDE])) << 2
+			mud |= int(visuals.terrain_is_mud(cells[0][index + STRIDE + 1])) << 3
+			var animation = visuals.animation_region(visuals.terrain_region(corners, origin + Vector2i(x, y), mud))
+			var region: Rect2 = animation.region
+			var texture_rect = Rect2(region.position + clipped.position - rect.position, clipped.size)
+			var kind = EnvironmentAnimationAtlas.Kind.WATER if corners == 0 else (EnvironmentAnimationAtlas.Kind.GRASS if corners == 15 else EnvironmentAnimationAtlas.Kind.SHORE)
+			var step_y = region.size.y / visuals.texture_size.y if animation.kind != EnvironmentAnimationAtlas.Kind.STILL else 0.0
+			if step_y > 0.0:
+				# A transparent road / bed backing still reveals the terrain below.
+				# Keep those covered grass poses at rest so soil caps and structure
+				# shadows cannot flicker as blades bend beneath an authored overlay.
+				for layer in range(WorldTypes.Layer.PATH, WorldTypes.Layer.WALL + 1):
+					if cells[layer][index] >= 0 or cells[layer][index + 1] >= 0 or cells[layer][index + STRIDE] >= 0 or cells[layer][index + STRIDE + 1] >= 0:
+						step_y = 0.0
+						break
+			var global_origin = rect.position + Vector2(origin * WorldTypes.CELL_SIZE)
+			builder.quad(clipped, texture_rect, Vector4(global_origin.x, global_origin.y, step_y, kind), region)
+
+class MeshBuilder:
+	extends RefCounted
+	var vertices = PackedVector2Array()
+	var uvs = PackedVector2Array()
+	var atlas_bounds = PackedFloat32Array()
+	var motion = PackedFloat32Array()
+	var indices = PackedInt32Array()
+	var texture_size: Vector2
+	func _init(size: Vector2) -> void:
+		texture_size = size
+	func quad(rect: Rect2, texture_rect: Rect2, animation: Vector4 = Vector4.ZERO, full_region: Rect2 = Rect2()) -> void:
+		var index = vertices.size()
+		vertices.append_array(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]))
+		var uv = Rect2(texture_rect.position / texture_size, texture_rect.size / texture_size)
+		var region = full_region if full_region.has_area() else texture_rect
+		var clamp_uv = Rect2(region.position / texture_size, region.size / texture_size)
+		uvs.append_array(PackedVector2Array([uv.position, Vector2(uv.end.x, uv.position.y), uv.end, Vector2(uv.position.x, uv.end.y)]))
+		for _vertex in range(4):
+			atlas_bounds.append_array(PackedFloat32Array([clamp_uv.position.x, clamp_uv.position.y, clamp_uv.end.x, clamp_uv.end.y]))
+			motion.append_array(PackedFloat32Array([animation.x, animation.y, animation.z, animation.w]))
+		indices.append_array(PackedInt32Array([index, index + 1, index + 2, index, index + 2, index + 3]))
+	func finish() -> Array:
+		if vertices.is_empty():
+			return []
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_CUSTOM0] = atlas_bounds
+		arrays[Mesh.ARRAY_CUSTOM1] = motion
+		arrays[Mesh.ARRAY_INDEX] = indices
+		return arrays

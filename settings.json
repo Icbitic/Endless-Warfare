@@ -1,11 +1,6 @@
 {
-    "version": "0.2.1",
-    "echo_recordings": true,
-    "restore_logs_to_memory": false,
-    "logs_in_milliseconds": false,
-    "record_navigation_details": false,
-    "enable_test_set": true,
-    "draw_chunk_outline": false,
-    "draw_cell_outline": false,
+    "map_size": 256,
+    "world_seed": 12345,
+    "saven_path": "user://test_saven",
     "save_before_quit": true
 }

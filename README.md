@@ -1,0 +1,69 @@
+# Endless Warfare
+
+A Godot **4.7.2** terrain/world prototype, migrated from the original Godot 3 project. The existing terrain, plants, editing tools, camera, and console are retained. The architecture now supports a shared, host-authoritative world as a foundation for a future multiplayer colony game.
+
+**There are no colonists, jobs, needs, inventories, combat, or colony AI implemented.** This refactor does not add those gameplay features.
+
+## Run
+
+Open `project.godot` in Godot 4.7.2 and press **F5**. The Compatibility renderer is used for the pixel artwork. Generation runs on a worker thread; nearby chunk meshes are built on the worker pool and uploaded within a per-frame budget. Recently visited chunks remain cached, and foliage is batched into meshes.
+
+- Move: WASD / arrow keys.
+- Zoom: mouse wheel.
+- Console: **Ctrl + backtick**. Escape closes it.
+- Console commands: `help`, `commands`, `worldstats`.
+- Paint: `pent 0`, `pend`, then left-click; `penu` stops painting.
+- Tile IDs: `listmapping`. For example, `sett 128 128 0` places land; `setpa 128 128 2` places dirt road on land.
+- Save/load: `savegame`, `loadgame`.
+- New map: `newworld 256 12345` replaces the current world; change the seed for another layout.
+
+Set `map_size` and `world_seed` in `settings.json` to configure a new world. Existing saves keep their own dimensions and seed.
+
+New worlds form separate islands with irregular coasts, enclosed pools, muddy banks, woodland and sparse ruins. Rivers are disabled by default. Larger ruins include courtyard compounds, L-shaped manors, farm compounds, workshops, chapels and gatehouses, with distinct wings, yards and outbuildings. Floors are mostly clean and collapse damage forms connected sections. One-cell roads connect actual ruin entrances with natural bends; short bridges cross suitable sea gaps and provide walkable decks. Abandoned fields use stepped, L-shaped, terraced and divided-parcel outlines, with beds fitted to the fences, grass aisles, open gates and complete access paths. Intact fences block movement; crop growth and harvesting are not implemented. A lone ruin has no roads wandering into empty land beyond its farm access. Natural mud is terrain handle 14, bridges append handle 15, and farm soil/crops append handles 16–18; original IDs and older saved cells remain readable. The original artwork and TileSets are unchanged. See [terrain generation](docs/TERRAIN_GENERATION.md) for profiles, compatibility and rendered previews.
+
+Water, shorelines, living trees, bushes, grass blades and crop tips animate in subtle native pixel steps. Separate frame assets preserve the original artwork. Playback uses the shared chunk shader, with fixed trunks/roots and no per-plant nodes or mesh rebuilds. Existing saved worlds gain the visual motion automatically. See [environment animation](docs/ENVIRONMENT_ANIMATION.md) for artwork, controls and previews.
+
+## Co-op foundation
+
+Both processes must run this same project/version. The current interface is the developer console:
+
+```text
+# Host
+host 24567
+
+# Client on the same machine
+join 127.0.0.1 24567
+
+# Client on another reachable machine
+join <host-address> 24567
+```
+
+The transport uses UDP. A remote host must be reachable on the selected port; NAT traversal, matchmaking, accounts, and relay services are not implemented. This is a trusted co-op development interface, with up to eight remote clients.
+
+The host validates and applies edits on a 20 Hz tick. Clients send intentions and receive authoritative cell changes. Late joiners receive a chunked snapshot plus changes made during transfer. `pauseworld true` / `pauseworld false` are host-only. `disconnect` leaves the session and retains a local snapshot. Automatic host migration is not implemented.
+
+A retained client snapshot is excluded from saving on exit, so leaving a co-op game does not overwrite your local world. After disconnecting, `savegame` explicitly saves that snapshot to the configured save directory.
+
+## Saves and mods
+
+Saves live under Godot's custom `.endlesswarfare` user-data directory, in the configured `saven_path` (`user://test_saven` by default). On macOS this is normally `~/Library/Application Support/.endlesswarfare/test_saven/`.
+
+`world.json` has a versioned data schema. Saves use a temporary file and atomic rename, retaining `world.json.bak`. Malformed or unsupported saves are rejected before live state changes. The known original `saven.ews` map schema can be imported when no `world.json` exists; the legacy file is preserved. A failed startup load disables automatic saving for that run.
+
+Mods have two tiers: **content mods** add or patch definitions and artwork; **code mods** add GDScript behaviors, scheduled systems and validated commands through a versioned SDK. Both use namespaced IDs, dependency ordering and a frozen session registry. Saves persist stable IDs and scripted state; multiplayer checks mod fingerprints before world transfer and replicates authoritative mod state. See [the modding guide](docs/MODDING.md) and disabled `orchard` / `beacon` examples in `examples/mods/`. Install folders in `mods/` or `user://mods/`, enable them in `info.json`, then restart. Code mods must be trusted. Godot-3 binaries remain in `legacy/mods/` and require source projects to migrate.
+
+## Validate
+
+Python 3 and the Godot 4.7.2 executable are required; no Python packages are needed.
+
+```sh
+python3 tools/validate.py --godot /path/to/Godot
+# Also run a real rendered window and capture the game/console:
+python3 tools/validate.py --godot /path/to/Godot --visual --export
+```
+
+Checks include clean resource loading, deterministic generation, ocean margins, chunk boundaries, batched notifications, invalid commands/saves, navigation cache invalidation, original save import, console behavior, rendering unload/reload, save round trips, worker snapshot isolation, stale-result rejection, bounded caching, real Godot 4 PCK loading, content/code mod examples, stable-ID remapping, scripted state, and real ENet host/client/late-join/mismatched-mod processes. `--visual` also checks native shore pixels, structures across chunk seams, fractional zoom/pan, animated frames with fixed bases and unchanged world/mesh/node counts, and an eight-second fast-pan stress test at twice normal camera speed. Logs and terrain/animation pixel captures are retained in the printed temporary directory. Game/console captures are `/tmp/endless-warfare-game.png` and `/tmp/endless-warfare-console.png`.
+
+Godot 4.7.2 export presets are included for macOS, Windows, and Linux. Executable exports require the matching export templates. Tests, development scripts, documentation the mod examples and the inactive `legacy/` archive are excluded.
+
+See [the modernization audit and performance results](docs/MODERNIZATION.md) for the completed upgrade, and [the architecture guide](docs/ARCHITECTURE.md) for ownership, extension points, and measured limits.

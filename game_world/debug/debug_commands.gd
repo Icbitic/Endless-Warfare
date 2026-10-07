@@ -1,0 +1,136 @@
+extends Node
+
+# Optional developer interface; no world system depends on the console addon.
+var game
+var _names: Array[String] = []
+
+func bind_game(value):
+	game = value
+	_register("savegame", "_save", "Save the host world.")
+	_register("loadgame", "_load", "Load a validated host save.")
+	_register("newworld", "_new_world", "Host: replace the current world with a new map.", [["size", TYPE_INT], ["seed", TYPE_INT]])
+	_register("updatemap", "_refresh", "Refresh visible chunks.")
+	_register("penu", "_pen_up", "Stop painting terrain.")
+	_register("pend", "_pen_down", "Start painting terrain.")
+	_register("pent", "_pen_tile", "Select a stable tile ID.", [["tile", TYPE_INT]])
+	_register("setc", "_set_cell", "Place a tile through the host.", [["x", TYPE_INT], ["y", TYPE_INT], ["layer", TYPE_INT], ["tile", TYPE_INT]])
+	_register("setdef", "_set_definition", "Place content using its namespaced ID.", [["x", TYPE_INT], ["y", TYPE_INT], ["id", TYPE_STRING]])
+	_register("interact", "_interact", "Interact with a scripted thing through the host.", [["x", TYPE_INT], ["y", TYPE_INT], ["layer", TYPE_INT]])
+	_register("modcmd", "_mod_command", "Send a registered mod command with a quoted JSON payload.", [["type", TYPE_STRING], ["payload", TYPE_STRING]])
+	for entry in [["sett", "_terrain"], ["setpa", "_path"], ["setfl", "_floor"], ["setfe", "_fence"], ["setw", "_wall"], ["setpl", "_plant"]]:
+		_register(entry[0], entry[1], "Place a tile through the host.", [["x", TYPE_INT], ["y", TYPE_INT], ["tile", TYPE_INT]])
+	_register("host", "_host", "Host a cooperative session (UDP port).", [["port", TYPE_INT]])
+	_register("join", "_join", "Join a host by address and port.", [["address", TYPE_STRING], ["port", TYPE_INT]])
+	_register("disconnect", "_disconnect", "Leave co-op and retain the local snapshot.")
+	_register("pauseworld", "_pause", "Host: pause or resume the simulation.", [["paused", TYPE_BOOL]])
+	_register("worldstats", "_stats", "Show world and streaming statistics.")
+	_register("loadmods", "_loadmods", "Mod configuration is frozen at startup; restart to change it.")
+	_register("listmods", "_listmods", "List loaded mods.")
+	_register("osinfo", "_osinfo", "Show engine and OS information.")
+	_register("listmapping", "_mapping", "List stable tile IDs.")
+	_register("tp", "_teleport", "Move camera to a world cell.", [["x", TYPE_INT], ["y", TYPE_INT]])
+	_register("tpd", "_destination", "Move camera to mid.", [["name", TYPE_STRING]])
+	game.session.command_finished.connect(_command_finished)
+
+func _register(command: String, method: String, description: String, args: Array = []):
+	Console.register_command(command, Callable(self, method), description, args)
+	_names.append(command)
+
+func _exit_tree():
+	for command in _names:
+		Console.remove_command(command)
+
+func _report(error):
+	Console.write_line("OK" if error == OK else "Error " + str(error))
+
+func _save():
+	_report(game.save_game())
+
+func _load():
+	_report(game.load_game())
+
+func _new_world(size: int, seed_value: int):
+	_report(await game.session.new_world(size, seed_value))
+
+func _refresh():
+	game.map.renderer.refresh()
+
+func _pen_up():
+	game.map.is_pen_down = false
+
+func _pen_down():
+	game.map.is_pen_down = true
+
+func _pen_tile(tile):
+	if game.session.content.is_valid(tile):
+		game.map.pen_tile = tile
+		Console.write_line(game.session.content.name_for(tile))
+
+func _set_cell(x, y, layer, tile):
+	if game.session.content.layer_for(tile) != layer:
+		_report(ERR_INVALID_PARAMETER)
+		return
+	_report(game.map.set_cell(x, y, tile))
+
+func _set_definition(x: int, y: int, id: String) -> void:
+	_report(game.map.set_cell(x, y, game.session.content.resolve(id)))
+
+func _interact(x: int, y: int, layer: int) -> void:
+	_report(game.session.request_command({"type": "interact", "position": [x, y], "layer": layer}))
+
+func _mod_command(type: String, payload: String) -> void:
+	var data: Variant = JSON.parse_string(payload)
+	if not data is Dictionary:
+		_report(ERR_INVALID_PARAMETER)
+		return
+	_report(game.session.request_command({"type": type, "payload": data}))
+
+func _terrain(x, y, tile):
+	_set_cell(x, y, WorldTypes.Layer.TERRAIN, tile)
+func _path(x, y, tile):
+	_set_cell(x, y, WorldTypes.Layer.PATH, tile)
+func _floor(x, y, tile):
+	_set_cell(x, y, WorldTypes.Layer.FLOOR, tile)
+func _fence(x, y, tile):
+	_set_cell(x, y, WorldTypes.Layer.FENCE, tile)
+func _wall(x, y, tile):
+	_set_cell(x, y, WorldTypes.Layer.WALL, tile)
+func _plant(x, y, tile):
+	_set_cell(x, y, WorldTypes.Layer.PLANT, tile)
+
+func _host(port):
+	_report(game.session.network.host(port))
+func _join(address, port):
+	_report(game.session.network.join_game(address, port))
+func _disconnect():
+	game.session.network.disconnect_game()
+func _pause(value):
+	_report(game.session.request_command({"type": "pause", "paused": value}))
+func _stats():
+	if game.session.world:
+		Console.write_line("World: %s cells; seed: %s; generator: %s; data chunks: %s; active view chunks: %s; visible plants: %s; tick: %s" % [game.session.world.map_size, game.session.world.world_seed, game.session.world.generation_info.get("version", "legacy"), game.session.world.chunks.size(), game.map.renderer.active_chunks.size(), game.map.renderer.visible_plant_count(), game.session.tick])
+func _loadmods():
+	var manager: ModManager = game.get_node("PacksManager")
+	_report(manager.configure_session(game.session, game.mod_roots))
+	if not manager.last_error.is_empty():
+		Console.write_line(manager.last_error)
+func _listmods():
+	Console.write_line(game.get_node("PacksManager").list_mods())
+func _osinfo():
+	Console.write_line("Godot %s | %s | %s" % [Engine.get_version_info().string, OS.get_name(), OS.get_model_name()])
+func _command_finished(_actor, _sequence, error):
+	if error != OK:
+		_report(error)
+
+func _mapping() -> void:
+	for id in range(game.session.content.count()):
+		Console.write_line("%d: %s (layer %d)" % [id, game.session.content.id_for(id), game.session.content.layer_for(id)])
+
+func _teleport(x: int, y: int) -> void:
+	game.camera.teleport_to_cell(Vector2i(x, y))
+
+func _destination(name: String) -> void:
+	if name == "mid":
+		game.camera.center_on_world()
+	else:
+		Console.write_line("Unknown destination: " + name)

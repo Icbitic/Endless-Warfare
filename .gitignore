@@ -5,7 +5,6 @@
 # Godot-specific ignores
 .import/
 export.cfg
-export_presets.cfg
 
 # Imported translations (automatically generated from CSV files)
 *.translation
@@ -18,3 +17,7 @@ data_*/
 .vscode/
 
 # End of https://www.toptal.com/developers/gitignore/api/godot
+# Godot 4 editor and import cache
+.godot/
+.DS_Store
+builds/

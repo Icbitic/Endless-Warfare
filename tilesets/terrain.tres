@@ -1,42 +1,60 @@
-[gd_resource type="TileSet" load_steps=2 format=2]
+[gd_resource type="TileSet" load_steps=4 format=3]
 
-[ext_resource path="res://asset/Tiles.png" type="Texture" id=1]
+[ext_resource type="Texture2D" path="res://asset/Tiles.png" id="1"]
+
+[sub_resource type="TileSetAtlasSource" id="Atlas_0"]
+texture = ExtResource("1")
+margins = Vector2i(0, 0)
+texture_region_size = Vector2i(8, 8)
+0:0/0 = 0
+0:2/0 = 0
+0:3/0 = 0
+0:4/0 = 0
+4:4/0 = 0
+5:4/0 = 0
+6:1/0 = 0
+6:2/0 = 0
+7:1/0 = 0
+7:2/0 = 0
+7:3/0 = 0
+7:4/0 = 0
+8:0/0 = 0
+8:1/0 = 0
+8:2/0 = 0
+8:4/0 = 0
+9:0/0 = 0
+9:1/0 = 0
+9:2/0 = 0
+9:3/0 = 0
+9:4/0 = 0
+metadata/icon = Vector2i(0, 0)
+metadata/bitmask_mode = 0
+metadata/variants = {
+325: [Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 2), Vector2i(0, 3), Vector2i(0, 4), Vector2i(6, 1), Vector2i(6, 2), Vector2i(7, 1)],
+257: [Vector2i(4, 4)],
+68: [Vector2i(5, 4)],
+69: [Vector2i(7, 2)],
+65: [Vector2i(7, 3)],
+321: [Vector2i(7, 4)],
+256: [Vector2i(8, 0)],
+4: [Vector2i(8, 1)],
+5: [Vector2i(8, 2)],
+320: [Vector2i(8, 4)],
+64: [Vector2i(9, 0)],
+1: [Vector2i(9, 1)],
+261: [Vector2i(9, 2)],
+260: [Vector2i(9, 3)],
+324: [Vector2i(9, 4)]
+}
+
+[sub_resource type="TileSetAtlasSource" id="Atlas_1"]
+texture = ExtResource("1")
+margins = Vector2i(64, 24)
+texture_region_size = Vector2i(8, 8)
+0:0/0 = 0
+metadata/icon = Vector2i(0, 0)
 
 [resource]
-0/name = "Tiles.png 0"
-0/texture = ExtResource( 1 )
-0/tex_offset = Vector2( 0, 0 )
-0/modulate = Color( 1, 1, 1, 1 )
-0/region = Rect2( 0, 0, 80, 40 )
-0/tile_mode = 1
-0/autotile/bitmask_mode = 0
-0/autotile/bitmask_flags = [ Vector2( 0, 0 ), 325, Vector2( 0, 2 ), 325, Vector2( 0, 3 ), 325, Vector2( 0, 4 ), 325, Vector2( 4, 4 ), 257, Vector2( 5, 4 ), 68, Vector2( 6, 1 ), 325, Vector2( 6, 2 ), 325, Vector2( 7, 1 ), 325, Vector2( 7, 2 ), 69, Vector2( 7, 3 ), 65, Vector2( 7, 4 ), 321, Vector2( 8, 0 ), 256, Vector2( 8, 1 ), 4, Vector2( 8, 2 ), 5, Vector2( 8, 4 ), 320, Vector2( 9, 0 ), 64, Vector2( 9, 1 ), 1, Vector2( 9, 2 ), 261, Vector2( 9, 3 ), 260, Vector2( 9, 4 ), 324 ]
-0/autotile/icon_coordinate = Vector2( 0, 0 )
-0/autotile/tile_size = Vector2( 8, 8 )
-0/autotile/spacing = 0
-0/autotile/occluder_map = [  ]
-0/autotile/navpoly_map = [  ]
-0/autotile/priority_map = [ Vector3( 0, 0, 14 ) ]
-0/autotile/z_index_map = [  ]
-0/occluder_offset = Vector2( 0, 0 )
-0/navigation_offset = Vector2( 0, 0 )
-0/shape_offset = Vector2( 0, 0 )
-0/shape_transform = Transform2D( 1, 0, 0, 1, 0, 0 )
-0/shape_one_way = false
-0/shape_one_way_margin = 0.0
-0/shapes = [  ]
-0/z_index = 0
-1/name = "Tiles.png 1"
-1/texture = ExtResource( 1 )
-1/tex_offset = Vector2( 0, 0 )
-1/modulate = Color( 1, 1, 1, 1 )
-1/region = Rect2( 64, 24, 8, 8 )
-1/tile_mode = 0
-1/occluder_offset = Vector2( 0, 0 )
-1/navigation_offset = Vector2( 0, 0 )
-1/shape_offset = Vector2( 0, 0 )
-1/shape_transform = Transform2D( 1, 0, 0, 1, 0, 0 )
-1/shape_one_way = false
-1/shape_one_way_margin = 0.0
-1/shapes = [  ]
-1/z_index = 0
+tile_size = Vector2i(8, 8)
+sources/0 = SubResource("Atlas_0")
+sources/1 = SubResource("Atlas_1")

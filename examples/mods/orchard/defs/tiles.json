@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "tiles": [
+    {
+      "id": "orchard:fern",
+      "name": "Fern",
+      "layer": 5,
+      "visual": {"texture": "art/fern.svg", "region": [0, 0, 8, 16]}
+    },
+    {
+      "id": "orchard:flagstone",
+      "name": "Flagstone floor",
+      "layer": 2,
+      "visual": {"base": "core:clean_floor"}
+    },
+    {
+      "id": "orchard:grassland",
+      "name": "Grassland",
+      "layer": 0,
+      "walkable": true,
+      "supports_objects": true,
+      "visual": {"base": "core:land"}
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "tiles": [
+    {
+      "id": "beacon:lamp",
+      "name": "Charging beacon",
+      "layer": 5,
+      "visual": {"texture": "art/beacon.svg", "region": [0, 0, 8, 16]},
+      "behavior": "beacon:lamp"
+    }
+  ]
+}

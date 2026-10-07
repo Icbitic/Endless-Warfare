@@ -1,52 +1,34 @@
 extends Node
 
-enum {TERRAIN, PATH, FLOOR, FENCE, WALL, PLANT}
-enum {
-	LAND, WATER, 
-	DIRT_ROAD, STONE_ROAD, CEMENT_ROAD, MUD_ROAD,
-	CLEAN_FLOOR, CRACKED_FLOOR, CRACKED_FLOOR2,
-	WOODDEN_FENCE,
-	BLACK_WALL,
-	TREE, DEAD_TREE, BUSH
-}
+var version: String = "0.3.0"
+var map_size: int = 256
+var world_seed: int = 12345
+var saven_path: String = "user://test_saven"
+var save_before_quit: bool = true
 
-var version = "0.2.1"
+func _ready() -> void:
+	var file = FileAccess.open("res://settings.json", FileAccess.READ)
+	if not file:
+		push_warning("Unable to load settings.json; using defaults.")
+		return
+	var data: Variant = JSON.parse_string(file.get_as_text())
+	if not data is Dictionary:
+		push_warning("Invalid settings.json; using defaults.")
+		return
+	if SaveService.integer(data.get("map_size"), 16, WorldTypes.MAX_WORLD_SIZE):
+		map_size = int(data.map_size)
+	if SaveService.integer(data.get("world_seed"), 0, 2147483647):
+		world_seed = int(data.world_seed)
+	if data.get("saven_path") is String and data.saven_path.begins_with("user://"):
+		saven_path = data.saven_path
+	if data.get("save_before_quit") is bool:
+		save_before_quit = data.save_before_quit
 
-var map_size = 256
-
-var saven_path = "user://test_saven"
-
-var echo_recordings = true
-var restore_logs_to_memory = false
-var logs_in_milliseconds = false
-var record_navigation_details = false
-var enable_test_set = false
-var draw_chunk_outline = false
-var draw_cell_outline = false
-var save_before_quit = true
-
-func _ready():
-	var file = File.new()
-	if (file.open("res://settings.json", File.READ)) == OK:
-		var settings: Dictionary = parse_json(file.get_as_text())
-		
-		for i in settings.keys():
-			set(i, settings[i])
-		# Todo: Find out a way to make mod able to add some settings here.
-		
-	else:
-		Logger.info("Unable to load settings.json")
-
-func check_compatibility(version_support):
-	match typeof(version_support):
-		TYPE_STRING:
-			return version.match(version_support)
-		TYPE_ARRAY:
-			var res = false
-			for i in version_support:
-				if version.match(i):
-					res = true
-			return res
-		_:
-			Logger.info("Unknow type of version_support", 1)
-			return ERR_DOES_NOT_EXIST
+func check_compatibility(supported: Variant) -> bool:
+	if supported is String:
+		return version.match(supported)
+	if supported is Array:
+		for pattern in supported:
+			if pattern is String and version.match(pattern):
+				return true
+	return false

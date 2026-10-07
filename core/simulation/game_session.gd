@@ -1,0 +1,178 @@
+class_name GameSession
+extends Node
+
+signal world_replaced(world: WorldData)
+signal command_finished(actor: int, sequence: int, error: int)
+signal tick_completed(tick: int)
+signal status_changed(message: String)
+
+const TICK_SECONDS = 0.05
+const MAX_COMMANDS_PER_TICK = 32
+const MAX_PENDING_COMMANDS = 256
+var world: WorldData
+var pathfinder = WorldPathfinder.new()
+var tick: int = 0
+var paused: bool = false
+var world_origin_remote: bool = false
+var network: ColonyNetwork
+var mod_configuration = ModConfiguration.empty()
+var content: ContentRegistry = mod_configuration.content
+var mod_runtime: ModRuntime
+var _commands: Array[Dictionary] = []
+var _accumulator: float = 0.0
+var _generation_thread: Thread
+var _sequence: int = 0
+
+func _ready():
+	mod_runtime = ModRuntime.new(self, mod_configuration)
+	network = ColonyNetwork.new()
+	network.name = "Network"
+	network.session = self
+	add_child(network)
+
+func configure_mods(configuration: ModConfiguration) -> Error:
+	if world != null or is_generating() or (network and multiplayer.has_multiplayer_peer() and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		return ERR_BUSY
+	if not configuration or not configuration.sealed:
+		return ERR_INVALID_DATA
+	if mod_runtime:
+		mod_runtime.shutdown()
+	mod_configuration = configuration
+	content = configuration.content
+	mod_runtime = ModRuntime.new(self, configuration)
+	return OK
+
+func is_generating() -> bool:
+	return _generation_thread != null and _generation_thread.is_started()
+
+func is_authority() -> bool:
+	return not multiplayer.has_multiplayer_peer() or multiplayer.is_server()
+
+func new_world(size: int, seed_value: int, generation_profile: TerrainGenerationProfile = null) -> Error:
+	if not is_authority() or (_generation_thread and _generation_thread.is_started()):
+		return ERR_BUSY
+	if size < 16 or size > WorldTypes.MAX_WORLD_SIZE or seed_value < 0 or seed_value > 2147483647:
+		return ERR_INVALID_PARAMETER
+	var profile = generation_profile.copy() if generation_profile else TerrainGenerationProfile.new()
+	if profile == null:
+		return ERR_INVALID_PARAMETER
+	status_changed.emit("Generating world...")
+	_generation_thread = Thread.new()
+	var error = _generation_thread.start(_generate.bind(size, seed_value, profile))
+	if error != OK:
+		_generation_thread = null
+		return error
+	while _generation_thread.is_alive():
+		await get_tree().process_frame
+	var generated: WorldData = _generation_thread.wait_to_finish()
+	_generation_thread = null
+	if generated == null:
+		status_changed.emit("World generation failed")
+		return ERR_CANT_CREATE
+	paused = false
+	error = replace_world(generated, 0)
+	if error != OK:
+		return error
+	status_changed.emit("World ready")
+	return OK
+
+func _generate(size: int, seed_value: int, profile: TerrainGenerationProfile) -> WorldData:
+	var result = WorldData.new(size, seed_value, content)
+	return result if TerrainGenerator.new().generate(result, profile) == OK else null
+
+func replace_world(value: WorldData, saved_tick: int, remote: bool = false) -> Error:
+	if value.content.fingerprint() != content.fingerprint():
+		return ERR_UNAVAILABLE
+	if mod_runtime:
+		mod_runtime.shutdown()
+	world = value
+	world_origin_remote = remote
+	tick = saved_tick
+	_commands.clear()
+	_accumulator = 0.0
+	pathfinder.bind_world(world)
+	mod_runtime = ModRuntime.new(self, mod_configuration)
+	mod_runtime.bind_world(world)
+	world_replaced.emit(world)
+	return OK
+
+func request_command(command: Dictionary) -> Error:
+	_sequence += 1
+	if is_authority():
+		return enqueue_command(command, 1, _sequence)
+	return network.send_command(command, _sequence)
+
+func enqueue_command(command: Dictionary, actor: int, sequence: int) -> Error:
+	if not is_authority() or world == null:
+		return ERR_UNAUTHORIZED
+	if _commands.size() >= MAX_PENDING_COMMANDS:
+		return ERR_BUSY
+	var error = validate_command(command, actor)
+	if error != OK:
+		command_finished.emit(actor, sequence, error)
+		return error
+	_commands.append({"command": command.duplicate(true), "actor": actor, "sequence": sequence})
+	return OK
+
+func validate_command(command: Dictionary, actor: int) -> Error:
+	if not world or not command.get("type") is String or not ModData.bounded_value(command):
+		return ERR_INVALID_PARAMETER
+	match command.type:
+		"place_tile":
+			if command.size() != 3 or not SaveService.pair(command.get("position"), 0, world.map_size - 1, true):
+				return ERR_INVALID_PARAMETER
+		"pause":
+			if command.size() != 2:
+				return ERR_INVALID_PARAMETER
+			return OK if actor == 1 and command.get("paused") is bool else ERR_UNAUTHORIZED
+		"interact":
+			return OK if command.size() == 3 and SaveService.pair(command.get("position"), 0, world.map_size - 1, true) and SaveService.integer(command.get("layer"), 1, 5) else ERR_INVALID_PARAMETER
+		_:
+			return mod_runtime.validate_command(command, actor)
+	if command.type == "place_tile" and not SaveService.integer(command.get("tile"), 0, content.count() - 1):
+		return ERR_INVALID_PARAMETER
+	return OK
+
+func _physics_process(delta: float):
+	if not world or not is_authority():
+		return
+	_accumulator = minf(_accumulator + delta, TICK_SECONDS * 4)
+	while _accumulator >= TICK_SECONDS:
+		_accumulator -= TICK_SECONDS
+		step()
+
+func step():
+	if world == null or not is_authority():
+		return
+	var processed = 0
+	while not _commands.is_empty() and processed < MAX_COMMANDS_PER_TICK:
+		var request = _commands.pop_front()
+		var error = validate_command(request.command, request.actor)
+		if error == OK:
+			error = _apply_command(request.command, request.actor)
+		command_finished.emit(request.actor, request.sequence, error)
+		processed += 1
+	mod_runtime.synchronize()
+	if not paused:
+		tick += 1
+		mod_runtime.tick(tick)
+		tick_completed.emit(tick)
+
+func _apply_command(command: Dictionary, actor: int) -> Error:
+	match command.type:
+		"place_tile":
+			var pos = Vector2i(command.position[0], command.position[1])
+			return WorldCommands.place_tile(world, pos, int(command.tile))
+		"pause":
+			paused = command.paused
+		"interact":
+			return mod_runtime.interact(Vector2i(command.position[0], command.position[1]), int(command.layer), actor)
+		_:
+			return mod_runtime.execute_command(command, actor)
+	return OK
+
+func _exit_tree():
+	if mod_runtime:
+		mod_runtime.shutdown()
+	if _generation_thread and _generation_thread.is_started():
+		_generation_thread.wait_to_finish()
