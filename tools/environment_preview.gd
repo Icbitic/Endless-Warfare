@@ -17,6 +17,9 @@ func _run() -> void:
 		return
 	var args = OS.get_cmdline_user_args()
 	var directory = args[0] if not args.is_empty() else "user://environment-preview"
+	# Optional fixed clock and zoom allow art reviews at different cloud phases.
+	var start_seconds = maxf(0.0, args[1].to_float()) if args.size() > 1 else 0.0
+	var zoom = clampf(args[2].to_float(), 1.0, 6.0) if args.size() > 2 else 0.0
 	if DirAccess.make_dir_recursive_absolute(directory) != OK:
 		quit(1)
 		return
@@ -35,8 +38,8 @@ func _run() -> void:
 	background.color = Color("19212a")
 	canvas.add_child(background)
 	var farm: Dictionary = generator.report.farms.sites[0]
-	_panel(canvas, Vector2(8, 32), world, _woodland_focus(world), 4.0, "Cloud shadows over woodland")
-	_panel(canvas, Vector2(528, 32), world, Vector2(farm.bounds.get_center()) + Vector2(0.5, 0.5), 3.0, "Cloud shadows over the fields")
+	_panel(canvas, Vector2(8, 32), world, _woodland_focus(world), zoom if zoom > 0.0 else 4.0, "Cloud shadows over woodland")
+	_panel(canvas, Vector2(528, 32), world, Vector2(farm.bounds.get_center()) + Vector2(0.5, 0.5), zoom if zoom > 0.0 else 3.0, "Cloud shadows over the fields")
 	var display = TextureRect.new()
 	display.texture = canvas.get_texture()
 	display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -52,13 +55,13 @@ func _run() -> void:
 		return
 	for frame in range(FPS * DURATION):
 		for renderer in renderers:
-			renderer.set_animation_time(float(frame) / FPS)
+			renderer.set_animation_time(start_seconds + float(frame) / FPS)
 		await process_frame
 		RenderingServer.force_draw(false)
 		if canvas.get_texture().get_image().save_png(directory.path_join("frame-%04d.png" % frame)) != OK:
 			quit(1)
 			return
-	print("ENVIRONMENT_PREVIEW_RESULT: PASS; seed=99; ", FPS * DURATION, " frames; ", directory)
+	print("ENVIRONMENT_PREVIEW_RESULT: PASS; seed=99; start=", start_seconds, "; zoom=", zoom, "; ", FPS * DURATION, " frames; ", directory)
 	quit()
 
 func _panel(canvas: SubViewport, position: Vector2, world: WorldData, focus: Vector2, zoom: float, title: String) -> void:

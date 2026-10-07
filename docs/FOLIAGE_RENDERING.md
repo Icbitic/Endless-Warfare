@@ -30,7 +30,7 @@ and shaders; it does not import the demos' artwork.
 | `FoliageChunkBuilder` | Seeded tuft distribution, clear roots, 3D ground coordinates and caster instance buffers |
 | `ObjectShadowBuilder` | Independent wall/fence/plant profiles, silhouette cards, footprint boxes and shrub buffers |
 | `ShrubMeshBuilder` | Shared leaf-cluster geometry with broad facets and an anchored woody centre |
-| `CloudMeshBuilder` | One rounded, asymmetric cloud volume shared by every cloud instance |
+| `CloudMeshBuilder` | Three composed cloud families with broad crowns, scalloped edges and tapering tails |
 | `CloudLayer` | Seeded shadow-only sky fields, GPU drift and offscreen caster coverage |
 | `FoliageViewport` | Own the private 3D world, camera, light, shared geometry/materials and cached GPU instances |
 | `WorldRenderer` | Schedule jobs, reject stale results, enforce the cache and compose the native pixel pass |
@@ -111,17 +111,22 @@ not require a CPU lighting rebuild.
 
 ## Cloud shadows
 
-Cloud bodies are never drawn. Four overlapping rounded masses form each shared
-128-triangle volume, instanced with seeded size, orientation, position and
-coverage. `SHADOWS_ONLY` geometry passes through the existing directional shadow
+Cloud bodies are never drawn. Three composed silhouettes provide puffy cumulus,
+curved cloud banks and broken wisps. Each has eight unequal rounded masses and
+576 triangles, with broad crowns, smaller edge scallops and tapering upwind tails.
+Seeded size, orientation and spacing vary the composition. `SHADOWS_ONLY`
+geometry passes through the existing directional shadow
 map; there is no fullscreen darkening overlay or receiver noise mask. Grass and
 shrubs receive the shadow at their actual height, while terrain and sprite cards
 use the same light and pixel palette. Shadow edges follow the native render grid.
 
-Each sky field is a 2048-pixel periodic area with 256 potential instances.
-Nearby fields share one instance buffer, mesh and material. Coverage selects
-which instances cast; GPU vertex motion wraps them between adjoining fields.
-Clouds drift at 12 Hz and swell gently. Streaming includes offscreen cloud bodies
+Each sky field is a 2048-pixel periodic area with 64 potential instances, spread
+along loosely curved bands with generous clear space. Three family batches share
+their meshes, instance buffers and one material across nearby fields. Coverage
+selects which instances cast; GPU vertex motion wraps them between adjoining
+fields. Clouds drift at 12 Hz with slightly different speeds, slow crosswind
+meandering and coherent breathing and shear. Tails face upwind. There is no
+per-vertex noise or small-scale flicker. Streaming includes offscreen cloud bodies
 whose shadows can enter the view, using the current sun slope, altitude and size.
 Sky fields stream independently of terrain chunks; camera movement only adds or
 removes a few field nodes when their required bounds change. Playback does not
@@ -144,8 +149,9 @@ save data, mod state or network synchronization.
 - `cloud_shadows`: enable the moving cloud casters; default `true`.
 - `cloud_coverage`: fraction of potential cloud instances, from 0 to 1;
   default 0.42. This is not an overcast percentage of the screen.
-- `cloud_scale`, `cloud_height`: native-pixel width and altitude controls;
-  defaults 72 and 64. The layer converts these to presentation coordinates.
+- `cloud_scale`, `cloud_height`: size and native-pixel altitude controls;
+  defaults 96 and 64. Width varies by family and seeded instance scale. The
+  layer converts altitude to presentation coordinates.
 - `cloud_speed`, `cloud_direction`: native pixels per second and a normalized
   map-space direction; defaults 2.5 and `(1, 0.35)`. Zero speed freezes cloud
   position and shape; the animation toggle freezes clouds as well as foliage.
@@ -189,7 +195,8 @@ across a chunk boundary. It runs both natively and against the exported PCK.
 
 `cloud_render_test.gd` checks actual shadow-map casting, including exact removal
 of cloud effects when the sun's shadow map is disabled. It measures shadows on
-water, mud, floors, roads, bridges, grass, trees, shrubs and both crop stages;
+water, mud, floors, roads, bridges, grass, trees, shrubs and both crop stages
+over a sampled field of drift, including long sunny intervals;
 checks lit leaves above shaded ground; and verifies fixed-time captures, seeds,
 camera pan, fractional zoom, sun direction, altitude, toggles and rebuilds.
 Playback preserves the world snapshot, mesh-build count and node count. This
@@ -200,8 +207,8 @@ The full validation includes a 512×512 world pan at 1280×800 and 2,400 world
 pixels/s, plus native and exported-pack foliage captures. These are prototype
 checks; timings are recorded with each local preview's validation log.
 With clouds enabled, the latest run retained 96 cached chunks with zero missing
-visible frames, 16.952 ms total frame time and 0.856 ms renderer CPU time at the
-95th percentile. Its largest renderer update was 1.035 ms; the upload budget is
+visible frames, 17.079 ms total frame time and 0.896 ms renderer CPU time at the
+95th percentile. Its largest renderer update was 1.425 ms; the upload budget is
 soft, so one mesh upload can exceed it.
 
 Capture the production meadow, woodland and farms with:
@@ -212,6 +219,10 @@ Capture the production meadow, woodland and farms with:
 ffmpeg -framerate 24 -i /tmp/foliage-preview/frame-%04d.png \
   -c:v libx264 -crf 16 -pix_fmt yuv420p foliage-preview.mp4
 ```
+
+Optional preview arguments after the output directory select the starting clock
+and a common zoom, for example `-- /tmp/cloud-preview 96 2`. This captures a
+16-second excerpt of the production cloud phase rather than an animation loop.
 
 This is still a terrain prototype. Its timings do not establish a colony-AI,
 4096×4096 world, or many-player performance guarantee. Tree/wall caster shapes

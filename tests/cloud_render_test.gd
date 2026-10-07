@@ -90,8 +90,9 @@ func _run() -> void:
 	var layer = renderer._foliage_pass.clouds
 	check(not layer.fields.is_empty(), "sky fields cover the visible world")
 	for field in layer.fields.values():
-		check(field.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "cloud bodies remain hidden and use actual 3D casting")
-		check(field.multimesh == layer.instances, "sky fields share one mesh and instance buffer")
+		for batch in field.get_children():
+			check(batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "cloud bodies remain hidden and use actual 3D casting")
+			check(batch.multimesh in layer.instances, "sky fields share the family's mesh and instance buffer")
 	# Disabling the sun's shadow map removes all cloud effects. This catches
 	# fullscreen darkening, receiver noise masks and visible cloud artwork.
 	renderer._foliage_pass.sun.shadow_enabled = false
@@ -115,13 +116,23 @@ func _run() -> void:
 		["ripe crops", cell_rect(34, 44, 19, 1)]]
 	var counts = PackedInt32Array()
 	counts.resize(surfaces.size())
-	for time in range(0, 97, 16):
+	# Broad clouds leave long sunny intervals. Sample a whole field of drift
+	# rather than requiring every receiver to be shaded in the first minute.
+	var sampled_until = 0
+	for time in range(0, 1025, 16):
 		var frame = await capture(time)
+		sampled_until = time
 		for i in range(surfaces.size()):
 			counts[i] = maxi(counts[i], changes(clear, frame, surfaces[i][1]))
 		if time == 16:
 			frame.save_png(directory.path_join("clouds-16.png"))
 			check(changes(first, frame, pixels) > 500, "clouds drift continuously beyond the foliage's 16-second loop")
+		var all_received = true
+		for count in counts:
+			all_received = all_received and count > 2
+		if time >= 16 and all_received:
+			break
+	print("CLOUD_DRIFT sampled_until_seconds=", sampled_until)
 	for i in range(surfaces.size()):
 		print("CLOUD_SURFACE ", surfaces[i][0], " changed=", counts[i])
 		check(counts[i] > 2, "real cloud shadows cross " + surfaces[i][0])
@@ -149,18 +160,25 @@ func _run() -> void:
 	print("CLOUD_FIELD cloud_shadow_pixels=", shadow_pixels, " floor_tones=", tones.keys())
 	check(shadow_pixels > 500 and shadow_pixels < 150000, "cloud silhouettes leave both sunny and shaded areas")
 	check(tones.size() <= 2, "cloud shadows retain the same crisp pixel palette as object shadows")
-	renderer.procedural_grass = true
-	var blade_shadow = await capture(0.0, 1)
-	var heights = await capture(0.0, 2)
 	var lifted = 0
-	for y in range(248, 424):
-		for x in range(56, 480):
-			var color = heights.get_pixel(x, y)
-			if color.b < 0.99 or color.g > 0.01:
-				continue
-			var height = roundi(color.r * 16.0)
-			if height >= 3 and ground_shadow.get_pixel(x, y + height).r > 0.99 and ground_clear.get_pixel(x, y + height).r < 0.01 and blade_shadow.get_pixel(x, y).r < 0.01:
-				lifted += 1
+	for time in range(0, 129, 16):
+		renderer.procedural_grass = false
+		var ground_frame = await capture(time, 1)
+		renderer.procedural_grass = true
+		var blade_shadow = await capture(time, 1)
+		var heights = await capture(time, 2)
+		var lit_leaves = 0
+		for y in range(248, 424):
+			for x in range(56, 480):
+				var color = heights.get_pixel(x, y)
+				if color.b < 0.99 or color.g > 0.01:
+					continue
+				var height = roundi(color.r * 16.0)
+				if height >= 3 and ground_frame.get_pixel(x, y + height).r > 0.99 and ground_clear.get_pixel(x, y + height).r < 0.01 and blade_shadow.get_pixel(x, y).r < 0.01:
+					lit_leaves += 1
+		lifted = maxi(lifted, lit_leaves)
+		if lifted > 5:
+			break
 	print("CLOUD_HEIGHT lit_leaves_over_cloud_shadow=", lifted)
 	check(lifted > 5, "the same cloud shadow map shades leaves at their actual height")
 	var mask = await capture(0.0, 1)
