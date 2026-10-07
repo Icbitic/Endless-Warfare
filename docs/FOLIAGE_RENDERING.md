@@ -4,7 +4,10 @@ The default grass renderer is a dedicated 3D presentation pass, viewed through
 an orthographic camera at native pixel resolution. It replaces the flat grass
 animation with broad three-leaf clusters, depth, travelling wind, coherent meadow
 colour patches and real directional shadow receiving. Rounded, procedural shrubs
-replace the original small bush sprites in this pass. The world
+replace the original small bush sprites in this pass. Invisible cloud volumes
+cast moving pixel shadows through the same sun and shadow map as other objects.
+Original tree and crop artwork sits on vertical receiving cards, so clouds can
+shade those objects as well as the terrain, grass and shrubs. The world
 and its authoritative simulation remain 2D. Original asset files are unchanged.
 
 The visual references are Dylearn's [3D pixel grass walkthrough](https://www.youtube.com/watch?v=OxsuWDtjuGw)
@@ -25,8 +28,10 @@ and shaders; it does not import the demos' artwork.
 | `FoliageChunkBuilder` | Seeded tuft distribution, clear roots, 3D ground coordinates and caster instance buffers |
 | `ObjectShadowBuilder` | Independent wall/fence/plant profiles, silhouette cards, footprint boxes and shrub buffers |
 | `ShrubMeshBuilder` | Shared leaf-cluster geometry with broad facets and an anchored woody centre |
+| `CloudMeshBuilder` | One rounded, asymmetric cloud volume shared by every cloud instance |
+| `CloudLayer` | Seeded shadow-only sky fields, GPU drift and offscreen caster coverage |
 | `FoliageViewport` | Own the private 3D world, camera, light, shared geometry/materials and cached GPU instances |
-| `WorldRenderer` | Schedule jobs, reject stale results, enforce the cache, compose the pass with existing 2D foreground sprites |
+| `WorldRenderer` | Schedule jobs, reject stale results, enforce the cache and compose the native pixel pass |
 | Spatial shaders | Bend leaves/canopies, share meadow colours and receive real shadow maps |
 
 Workers create arrays, never scene nodes or rendering resources. Every chunk
@@ -34,8 +39,10 @@ has one grass `MultiMeshInstance3D`, one terrain mesh and up to five caster
 groups. All grass shares one 36-vertex, 30-triangle leaf cluster and one material.
 Shrubs have one visible `MultiMesh` per occupied chunk, sharing the same mesh and
 wind deformation with their shadow pass. There is no node, callback or simulation
-entity per blade, branch, fence post or crop. Original tree/dead-tree/crop sprites
-remain in the foreground. The 2D fallback retains the original bush art.
+entity per blade, branch, fence post, crop or cloud. Original tree/dead-tree/crop
+sprites project to their original pixel positions from vertical 3D cards; their
+UVs, wind poses and clipped chunk shares retain the original artwork. The 2D
+fallback retains the original bush art and foreground sprites.
 
 The 55-degree camera's ground foreshortening is cancelled in presentation
 coordinates. A cell still covers 8×8 native pixels and mouse commands still
@@ -74,8 +81,9 @@ Two travelling gust fields and local flutter bend the three-dimensional leaves
 in X/Z and reduce their apparent height. Updates are staggered at 12 Hz, then
 rasterized at native resolution. Tree caster geometry moves in the same wind
 field as its sprite crown; shrub geometry drives both its visible and shadow
-passes. The common presentation clock loops at
-16 seconds and can be frozen for reproducible captures.
+passes. Foliage and water share a 16-second loop. Clouds use the unwrapped
+presentation clock so their drift continues across that boundary. The clock can
+be frozen for reproducible captures.
 
 Directional shadow maps intersect each leaf at its actual moving position.
 Grass tips can be lit above shaded ground; moving crowns change the silhouette
@@ -99,6 +107,28 @@ individual blade shadows, keeping the pass affordable and avoiding noisy
 micro-shadows. A caster edit updates the shared shadow map; receiving chunks do
 not require a CPU lighting rebuild.
 
+## Cloud shadows
+
+Cloud bodies are never drawn. Four overlapping rounded masses form each shared
+128-triangle volume, instanced with seeded size, orientation, position and
+coverage. `SHADOWS_ONLY` geometry passes through the existing directional shadow
+map; there is no fullscreen darkening overlay or receiver noise mask. Grass and
+shrubs receive the shadow at their actual height, while terrain and sprite cards
+use the same light and pixel palette. Shadow edges follow the native render grid.
+
+Each sky field is a 2048-pixel periodic area with 256 potential instances.
+Nearby fields share one instance buffer, mesh and material. Coverage selects
+which instances cast; GPU vertex motion wraps them between adjoining fields.
+Clouds drift at 12 Hz and swell gently. Streaming includes offscreen cloud bodies
+whose shadows can enter the view, using the current sun slope, altitude and size.
+Sky fields stream independently of terrain chunks; camera movement only adds or
+removes a few field nodes when their required bounds change. Playback does not
+update CPU transforms, allocate nodes or rebuild terrain.
+
+The retained 2D fallback has no cloud shadows. Disabling `foliage_lighting` also
+hides cloud casters. This cosmetic layer introduces no weather simulation,
+save data, mod state or network synchronization.
+
 ## Controls and integration
 
 `WorldRenderer` exposes:
@@ -109,6 +139,14 @@ not require a CPU lighting rebuild.
   lighting or rebuilding geometry.
 - `environmental_animation`, `wind_strength`, `sun_slope`: cosmetic wind and
   light controls. Zero wind retains the resting 3D meadow.
+- `cloud_shadows`: enable the moving cloud casters; default `true`.
+- `cloud_coverage`: fraction of potential cloud instances, from 0 to 1;
+  default 0.42. This is not an overcast percentage of the screen.
+- `cloud_scale`, `cloud_height`: native-pixel width and altitude controls;
+  defaults 72 and 64. The layer converts these to presentation coordinates.
+- `cloud_speed`, `cloud_direction`: native pixels per second and a normalized
+  map-space direction; defaults 2.5 and `(1, 0.35)`. Zero speed freezes cloud
+  position and shape; the animation toggle freezes clouds as well as foliage.
 - `set_animation_time(seconds)`: freeze the clock; omit the argument to return
   to GPU time.
 - `set_foliage_interactors(Array[Vector4])`: at most 16 local presentation
@@ -133,7 +171,9 @@ frustum culled by the 3D camera; evictions release both 2D and 3D views.
 shadows on floors, lit tips over shaded ground, seeded rebuilds, fractional
 zooms, clear roots, caster edits across chunk seams and local interaction. It
 also checks unchanged world snapshots and stable mesh/node counts during wind,
-and compares water, floor, road and bridge pixels directly with the 2D atlas.
+and compares water, floor, road, bridge and tree pixels directly with the 2D atlas.
+Opaque texels must match exactly; only the original translucent tree-base texels
+permit a one-byte difference between spatial and CanvasItem alpha blending.
 The same foliage test also runs graphically against an exported PCK. The older
 atlas pixel tests explicitly select the 2D fallback. The full suite
 also covers camera input, fast pans, saved worlds, content/code mods, exported
@@ -145,10 +185,22 @@ and mod-inherited shrubs at two sun directions. It checks disabled shadows,
 unchanged state during wind, exact animation loops/rebuilds and fence edits
 across a chunk boundary. It runs both natively and against the exported PCK.
 
+`cloud_render_test.gd` checks actual shadow-map casting, including exact removal
+of cloud effects when the sun's shadow map is disabled. It measures shadows on
+water, mud, floors, roads, bridges, grass, trees, shrubs and both crop stages;
+checks lit leaves above shaded ground; and verifies fixed-time captures, seeds,
+camera pan, fractional zoom, sun direction, altitude, toggles and rebuilds.
+Playback preserves the world snapshot, mesh-build count and node count. This
+test also runs against the exported PCK.
+
 The 2026-10-08 revision is verified on Godot 4.7.2 Compatibility on Apple M2.
 The full validation includes a 512×512 world pan at 1280×800 and 2,400 world
 pixels/s, plus native and exported-pack foliage captures. These are prototype
 checks; timings are recorded with each local preview's validation log.
+With clouds enabled, the latest run retained 96 cached chunks with zero missing
+visible frames, 17.207 ms total frame time and 0.985 ms renderer CPU time at the
+95th percentile. Its largest renderer update was 5.086 ms; the upload budget is
+soft, so one mesh upload can exceed it.
 
 Capture the production meadow, woodland and farms with:
 
@@ -161,6 +213,6 @@ ffmpeg -framerate 24 -i /tmp/foliage-preview/frame-%04d.png \
 
 This is still a terrain prototype. Its timings do not establish a colony-AI,
 4096×4096 world, or many-player performance guarantee. Tree/wall caster shapes
-are approximate and the original tree/crop sprites remain 2D; the grass, shrubs
-and their shadow receiving use three-dimensional geometry. Rocks painted into
+are approximate and tree/crop artwork remains planar; the grass, shrubs, clouds
+and shadow receiving use three-dimensional geometry. Rocks painted into
 terrain tiles remain part of that artwork, rather than independent object casters.

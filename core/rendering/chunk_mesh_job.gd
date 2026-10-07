@@ -13,6 +13,7 @@ var visuals: TileVisuals
 var ground: Array = []
 var plants: Array = []
 var ground_3d: Array = []
+var plants_3d: Array = []
 var foliage: Dictionary = {}
 var build_foliage: bool = true
 var plant_count: int = 0
@@ -78,6 +79,7 @@ func build() -> void:
 	plants = plant_builder.finish()
 	if build_foliage:
 		ground_3d = FoliageChunkBuilder.ground_arrays(ground)
+		plants_3d = FoliageChunkBuilder.plant_arrays(plants, coords, visuals.texture_size)
 		foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed)
 	snapshot = null
 

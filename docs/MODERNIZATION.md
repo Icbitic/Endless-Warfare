@@ -4,7 +4,7 @@ The supported entry point is `Main.tscn`. This audit covers active project imple
 
 | Area | Active implementation |
 |---|---|
-| Rendering | Worker-built chunk arrays, a private native-resolution 3D foliage pass, instanced grass tufts, real directional shadows and original 2D foreground sprites. Four concurrent jobs, adaptive three-chunk prefetch, 96-chunk cache and soft 2 ms upload budget. The original 2D atlas pass remains available for regression/fallback. |
+| Rendering | Worker-built chunk arrays, a private native-resolution 3D foliage pass, instanced grass/shrubs, real directional shadows, original sprite receiving cards and invisible cloud casters. Four concurrent jobs, adaptive three-chunk prefetch, 96-chunk cache and soft 2 ms upload budget. The original 2D atlas pass remains available for regression/fallback. |
 | Thread ownership | Main-thread snapshots with copied terrain and overlays; workers only build value arrays. Epoch/version checks reject stale results. Pending jobs are joined on teardown. |
 | Camera | Physical WASD plus arrows, separate game/UI actions, frame-rate-independent immediate movement, preserved short taps, smooth zoom, explicit world bounds and console input gating. |
 | World generation | Seeded `FastNoiseLite`, validated profiles, independent landscape/ruin/vegetation passes and packed worker-owned buffers. Direct chunk materialization avoids repeated validated writes during bulk generation. Original grass/water artwork and tile IDs are retained. |

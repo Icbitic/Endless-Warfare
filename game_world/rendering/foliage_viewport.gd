@@ -2,7 +2,8 @@ class_name FoliageViewport
 extends Node2D
 
 # A dedicated, native-resolution 3D presentation pass. It knows nothing about
-# commands, jobs or network state; all its geometry comes from chunk snapshots.
+# commands, jobs or network state. Chunk snapshots and a cosmetic sky seed
+# provide its geometry; animation stays in the presentation layer.
 var viewport: SubViewport
 var camera: Camera3D
 var sun: DirectionalLight3D
@@ -13,6 +14,8 @@ var terrain_material: ShaderMaterial
 var grass_material: ShaderMaterial
 var caster_material: ShaderMaterial
 var shrub_material: ShaderMaterial
+var plant_material: ShaderMaterial
+var clouds: CloudLayer
 var sprite_shadow_materials: Array[ShaderMaterial] = []
 var grass_mesh: ArrayMesh
 var shrub_mesh: ArrayMesh
@@ -69,6 +72,13 @@ func _ready() -> void:
 	caster_material.shader = preload("res://core/rendering/foliage_caster.gdshader")
 	shrub_material = ShaderMaterial.new()
 	shrub_material.shader = preload("res://core/rendering/shrub.gdshader")
+	plant_material = ShaderMaterial.new()
+	plant_material.shader = preload("res://core/rendering/plant.gdshader")
+	# Terrain's authored alpha layers draw first; receiving cards still depth
+	# test against the opaque meadow and write depth for overlapping sprites.
+	plant_material.render_priority = 1
+	clouds = CloudLayer.new()
+	scene.add_child(clouds)
 	for animated in [false, true]:
 		var material = ShaderMaterial.new()
 		material.shader = preload("res://core/rendering/sprite_shadow.gdshader")
@@ -93,16 +103,21 @@ func configure(visuals: TileVisuals) -> void:
 	terrain_material.set_shader_parameter("grass_surface_mask", visuals.grass_surface_mask)
 	terrain_material.set_shader_parameter("water_frames", visuals.water_frames)
 	terrain_material.set_shader_parameter("water_color", visuals.water_color)
+	plant_material.set_shader_parameter("atlas", visuals.texture)
 	for material in sprite_shadow_materials:
 		material.set_shader_parameter("atlas", visuals.texture)
 
 func set_parameter(key: String, value: Variant) -> void:
-	for material in [terrain_material, grass_material, caster_material, shrub_material] + sprite_shadow_materials:
+	for material in [terrain_material, grass_material, caster_material, shrub_material, plant_material] + sprite_shadow_materials:
 		if material:
 			material.set_shader_parameter(key, value)
+	if clouds:
+		clouds.set_parameter(key, value)
 
 func set_sun(slope: Vector2) -> void:
 	_sun_slope = slope
+	if clouds:
+		clouds.set_parameter("cloud_sun_slope", slope)
 	if sun:
 		# Rays move away from the sun in +map X/Y. An actual directional shadow
 		# map therefore intersects moving leaf geometry at its rendered height.
@@ -115,7 +130,7 @@ func set_sun(slope: Vector2) -> void:
 		for material in sprite_shadow_materials:
 			material.set_shader_parameter("shadow_right", right)
 
-func install(coords: Vector2i, ground: Array, foliage: Dictionary) -> void:
+func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array) -> void:
 	remove_chunk(coords)
 	var holder = Node3D.new()
 	holder.position = Vector3(coords.x * FoliageChunkBuilder.PIXELS, 0, coords.y * FoliageChunkBuilder.PIXELS * FoliageChunkBuilder.GROUND_SCALE)
@@ -125,6 +140,11 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary) -> void:
 	terrain.material_override = terrain_material
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(terrain)
+	var plant_view = MeshInstance3D.new()
+	plant_view.mesh = _make_surface(plants)
+	plant_view.material_override = plant_material
+	plant_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(plant_view)
 	var grass = _instances(grass_mesh, foliage.grass, grass_material)
 	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.visible = grass_enabled
@@ -144,7 +164,7 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary) -> void:
 			var caster = _instances(sprite_shadow_mesh, foliage.sprite_casters[kind], sprite_shadow_materials[kind])
 			caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			holder.add_child(caster)
-	chunks[coords] = {"node": holder, "grass": grass, "count": foliage.count}
+	chunks[coords] = {"node": holder, "grass": grass, "plants": plant_view, "count": foliage.count}
 
 func set_chunk_visible(coords: Vector2i, value: bool) -> void:
 	if chunks.has(coords):
@@ -165,6 +185,8 @@ func remove_chunk(coords: Vector2i) -> void:
 func clear() -> void:
 	for coords in chunks.keys():
 		remove_chunk(coords)
+	if clouds:
+		clouds.clear()
 
 func sync_camera() -> void:
 	if camera == null:
@@ -176,6 +198,8 @@ func sync_camera() -> void:
 	# Snap the render grid in WORLD coordinates, never screen coordinates.
 	# Panning moves the image smoothly without making leaf pixels crawl.
 	var rect = Rect2(first.floor(), (last.ceil() - first.floor()).max(Vector2.ONE))
+	if clouds:
+		clouds.sync_region(rect)
 	if rect == _last_rect:
 		return
 	_last_rect = rect

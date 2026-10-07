@@ -34,6 +34,32 @@ extends Node2D
 		sun_slope = value.clamp(Vector2(-0.95, -0.95), Vector2(0.95, 0.95))
 		if _foliage_pass:
 			_foliage_pass.set_sun(sun_slope)
+		_set_environment_parameter("cloud_sun_slope", sun_slope)
+@export_group("Cloud shadows")
+@export var cloud_shadows: bool = true:
+	set(value):
+		cloud_shadows = value
+		_set_environment_parameter("cloud_shadows", value)
+@export_range(0.0, 1.0) var cloud_coverage: float = 0.42:
+	set(value):
+		cloud_coverage = clampf(value, 0.0, 1.0)
+		_set_environment_parameter("cloud_coverage", cloud_coverage)
+@export_range(32.0, 192.0) var cloud_scale: float = 72.0:
+	set(value):
+		cloud_scale = clampf(value, 32.0, 192.0)
+		_set_environment_parameter("cloud_scale", cloud_scale)
+@export_range(0.0, 12.0) var cloud_speed: float = 2.5:
+	set(value):
+		cloud_speed = clampf(value, 0.0, 12.0)
+		_set_environment_parameter("cloud_speed", cloud_speed)
+@export var cloud_direction = Vector2(1.0, 0.35):
+	set(value):
+		cloud_direction = value.normalized() if not value.is_zero_approx() else Vector2.RIGHT
+		_set_environment_parameter("cloud_direction", cloud_direction)
+@export_range(16.0, 256.0) var cloud_height: float = 64.0:
+	set(value):
+		cloud_height = clampf(value, 16.0, 256.0)
+		_set_environment_parameter("cloud_altitude", cloud_height * FoliageChunkBuilder.HEIGHT_SCALE)
 var world: WorldData
 var active_chunks: Dictionary[Vector2i, bool] = {}
 var _cache: Dictionary = {}
@@ -66,6 +92,13 @@ func _ready() -> void:
 	_set_environment_parameter("wind_strength", wind_strength)
 	_set_environment_parameter("foliage_lighting", foliage_lighting)
 	_set_environment_parameter("environmental_animation", environmental_animation)
+	_set_environment_parameter("cloud_shadows", cloud_shadows)
+	_set_environment_parameter("cloud_coverage", cloud_coverage)
+	_set_environment_parameter("cloud_scale", cloud_scale)
+	_set_environment_parameter("cloud_speed", cloud_speed)
+	_set_environment_parameter("cloud_direction", cloud_direction.normalized())
+	_set_environment_parameter("cloud_altitude", cloud_height * FoliageChunkBuilder.HEIGHT_SCALE)
+	_set_environment_parameter("cloud_sun_slope", sun_slope)
 	_set_animation_textures()
 
 func _set_environment_parameter(key: String, value: Variant) -> void:
@@ -111,6 +144,7 @@ func bind_world(value: WorldData) -> void:
 		entry.plants.queue_free()
 	_cache.clear()
 	_foliage_pass.clear()
+	_foliage_pass.clouds.bind_seed(world.world_seed)
 	_versions.clear()
 	active_chunks.clear()
 	_desired.clear()
@@ -201,7 +235,7 @@ func _update_visible_chunks() -> void:
 func _set_visible(coords: Vector2i, value: bool) -> void:
 	var entry: Dictionary = _cache[coords]
 	entry.ground.visible = value and not volumetric_foliage
-	entry.plants.visible = value
+	entry.plants.visible = value and not volumetric_foliage
 	_foliage_pass.set_chunk_visible(coords, value)
 	entry.used = _clock
 	if value:
@@ -243,9 +277,9 @@ func _install(job: ChunkMeshJob) -> void:
 			get_node("Ground" if key == "ground" else "Foliage").add_child(view)
 		_cache[coords] = entry
 	entry.ground.mesh = null if job.build_foliage else _make_mesh(job.ground)
-	entry.plants.mesh = _make_mesh(job.plants)
+	entry.plants.mesh = null if job.build_foliage else _make_mesh(job.plants)
 	if not job.foliage.is_empty():
-		_foliage_pass.install(coords, job.ground_3d, job.foliage)
+		_foliage_pass.install(coords, job.ground_3d, job.foliage, job.plants_3d)
 	entry.grass_count = job.foliage.get("count", 0)
 	entry.version = job.version
 	entry.count = job.plant_count

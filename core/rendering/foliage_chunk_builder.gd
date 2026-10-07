@@ -94,6 +94,26 @@ static func _hash(x: int, y: int, salt: int) -> int:
 	value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff
 	return value ^ (value >> 16)
 
+static func plant_arrays(source: Array, coords: Vector2i, texture_size: Vector2) -> Array:
+	if source.is_empty():
+		return []
+	var arrays = source.duplicate()
+	var input: PackedVector2Array = source[Mesh.ARRAY_VERTEX]
+	var vertices = PackedVector3Array()
+	var normals = PackedVector3Array()
+	vertices.resize(input.size())
+	normals.resize(input.size())
+	for i in range(input.size()):
+		var region_height = (source[Mesh.ARRAY_CUSTOM0][i * 4 + 3] - source[Mesh.ARRAY_CUSTOM0][i * 4 + 1]) * texture_size.y
+		var root = source[Mesh.ARRAY_CUSTOM1][i * 4 + 1] + region_height - coords.y * PIXELS
+		# Vertical receiver cards project to exactly the original sprite quads.
+		# Every clipped share uses the same root and real receiving height.
+		vertices[i] = Vector3(input[i].x, (root - input[i].y) * HEIGHT_SCALE, root * GROUND_SCALE)
+		normals[i] = Vector3.UP
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	return arrays
+
 static func _append_instance(buffer: PackedFloat32Array, position: Vector3, scale_value: Vector3, custom: Vector4) -> void:
 	var offset = buffer.size()
 	buffer.resize(offset + INSTANCE_FLOATS)

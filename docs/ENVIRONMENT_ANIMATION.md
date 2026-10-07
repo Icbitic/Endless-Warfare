@@ -3,7 +3,7 @@
 The default grass system has been replaced by a dedicated 3D pixel-art pass.
 See [volumetric foliage](FOLIAGE_RENDERING.md) for tufts, shared wind, real
 height-aware shadow receiving, streaming and interaction. This page documents
-the original sprite strips retained for water, tree/crop foregrounds and the
+the original sprite strips retained for water, tree/crop receiving cards and the
 optional 2D fallback. Authored static shadows and small grass frame strips are
 used by that fallback; the default renderer uses directional shadow maps and
 procedural 3D grass instead.
@@ -11,7 +11,9 @@ procedural 3D grass instead.
 The default pass also uses rounded spatial shrubs with real lighting and matching
 wind-driven shadows. Bush sprite strips remain available in the 2D fallback and
 are unchanged on disk. Fence, dead-tree and crop shadows are generated from their
-profiles; see [foliage rendering](FOLIAGE_RENDERING.md) for current coverage.
+profiles. Invisible cloud volumes use that same directional shadow map to shade
+terrain and vegetation; see [foliage rendering](FOLIAGE_RENDERING.md) for sky
+streaming, controls and current coverage.
 
 Water ripples, a wet shoreline shimmer, living tree/bush crowns, small wild
 grass blades and young/ripe crop tips move in native pixel steps. Original PNGs
@@ -69,7 +71,9 @@ to select frames without mesh rebuilds or per-plant callbacks. Nearest filtering
 discrete poses and texel-center sampling retain hard pixel edges at fractional
 zoom. Wind phases vary in world space; rest poses are held longer than leaning
 poses. Water loops every two seconds, trees/grass every 16/3 seconds, and crop
-tips every four seconds. All loops close together after sixteen seconds.
+tips every four seconds. These sprite loops close together after sixteen seconds.
+The default foliage pass selects crown/crop poses from its shared 3D wind field.
+Cloud drift uses the unwrapped clock and continues across the foliage loop.
 
 Set `WorldRenderer.environmental_animation = false` to restore rest appearance.
 `set_animation_time(seconds)` fixes the presentation clock for captures/tests;

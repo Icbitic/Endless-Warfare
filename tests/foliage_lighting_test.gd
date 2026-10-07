@@ -38,6 +38,26 @@ func differences(first: Image, second: Image, rect: Rect2i) -> int:
 			count += int(first.get_pixel(x, y) != second.get_pixel(x, y))
 	return count
 
+func art_comparison(first: Image, second: Image, rect: Rect2i, tree_art: Image = null) -> Vector2i:
+	var result = Vector2i.ZERO # Unexpected changes / authored alpha rounding.
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var a = first.get_pixel(x, y)
+			var b = second.get_pixel(x, y)
+			if a == b:
+				continue
+			var opacity = tree_art.get_pixel((x - rect.position.x) % 8 + 1, y - rect.position.y).a if tree_art else 1.0
+			# As with the atlas fence tests, only original translucent texels can
+			# differ by one byte between CanvasItem and spatial alpha blending.
+			var rounding = opacity > 0.0 and opacity < 1.0 and a.a == b.a
+			for channel in range(3):
+				rounding = rounding and absi(roundi(a[channel] * 255) - roundi(b[channel] * 255)) <= 1
+			if rounding:
+				result.y += 1
+			else:
+				result.x += 1
+	return result
+
 func _run() -> void:
 	root.get_node("Settings").save_before_quit = false
 	var args = OS.get_cmdline_user_args()
@@ -75,6 +95,7 @@ func _run() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	renderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
+	renderer.cloud_shadows = false # Isolate the 16-second foliage loop.
 	renderer.position = Vector2(16, 16)
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	viewport.add_child(renderer)
@@ -161,9 +182,11 @@ func _run() -> void:
 	await settle()
 	var atlas_art = await capture(0.0)
 	atlas_art.save_png(directory.path_join("atlas-art.png"))
-	for sample in [Rect2i(352, 32, 16, 16), Rect2i(288, 296, 8, 8), Rect2i(400, 368, 8, 16), Rect2i(224, 440, 16, 8)]:
-		var changed = differences(spatial_art, atlas_art, sample)
-		print("FOLIAGE_ART ", sample, " changed=", changed)
-		check(changed == 0, "3D terrain preserves water, clean floors, bridge decks/supports and paths exactly")
+	var tree_art: Image = load("res://asset/animations/tree-wind.png").get_image()
+	var samples = [Rect2i(352, 32, 16, 16), Rect2i(288, 296, 8, 8), Rect2i(400, 368, 8, 16), Rect2i(224, 440, 16, 8), Rect2i(264, 208, 16, 16), Rect2i(336, 328, 8, 16)]
+	for i in range(samples.size()):
+		var result = art_comparison(spatial_art, atlas_art, samples[i], tree_art if i >= 4 else null)
+		print("FOLIAGE_ART ", samples[i], " changed=", result.x, " alpha_rounding=", result.y)
+		check(result.x == 0, "3D receivers preserve original water, floors, bridges, paths and tree texels")
 	print("FOLIAGE_RESULT: ", "PASS" if failures == 0 else "FAIL", "; lifted tips=", lifted, "; shaded blades=", shaded, "; ", directory)
 	quit(0 if failures == 0 else 1)

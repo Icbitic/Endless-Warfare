@@ -37,6 +37,7 @@ func foreground_visible(value: bool) -> void:
 	for entry in renderer._cache.values():
 		entry.plants.visible = value
 	for entry in renderer._foliage_pass.chunks.values():
+		entry.plants.visible = value
 		for child in entry.node.get_children():
 			if child is MultiMeshInstance3D and child.material_override == renderer._foliage_pass.shrub_material and child.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 				child.visible = value
@@ -98,6 +99,7 @@ func _run() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	renderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
+	renderer.cloud_shadows = false # Coverage and shrub wind are checked separately.
 	renderer.position = Vector2(16, 16)
 	viewport.add_child(renderer)
 	renderer.procedural_grass = false
