@@ -2,12 +2,13 @@ class_name TerrainGenerationProfile
 extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
-# These settings use existing art; material IDs are separate from atlas groups.
-const VERSION = 11
-const ADDITIVE_SETTINGS = ["mud_density", "island_density", "farm_density"]
+# Settings and stable material IDs are independent of artwork atlas groups.
+const VERSION = 12
+const ADDITIVE_SETTINGS = ["mud_density", "island_density", "farm_density", "beach_density"]
 const DEFAULTS = {
 	"coast_roughness": 0.55, "river_probability": 0.0, "pond_density": 1.0,
 	"mud_density": 1.0, "island_density": 1.0, "farm_density": 1.0,
+	"beach_density": 1.0,
 	"tree_density": 0.28, "bush_density": 0.035, "dead_tree_ratio": 0.07,
 	"forest_scale": 56, "ruin_density": 1.0, "ruin_spacing": 44,
 	"starting_clearance": 12, "max_ruins": 256,
@@ -16,6 +17,7 @@ var coast_roughness: float = DEFAULTS.coast_roughness
 var river_probability: float = DEFAULTS.river_probability
 var pond_density: float = DEFAULTS.pond_density
 var mud_density: float = DEFAULTS.mud_density
+var beach_density: float = DEFAULTS.beach_density
 var island_density: float = DEFAULTS.island_density
 var farm_density: float = DEFAULTS.farm_density
 var tree_density: float = DEFAULTS.tree_density
@@ -66,6 +68,8 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 		return null
 	if profile.mud_density < 0.0 or profile.mud_density > 3.0:
 		return null
+	if profile.beach_density < 0.0 or profile.beach_density > 3.0:
+		return null
 	if profile.island_density < 0.0 or profile.island_density > 3.0:
 		return null
 	if profile.farm_density < 0.0 or profile.farm_density > 3.0:
@@ -91,6 +95,8 @@ static func valid_metadata(value: Variant, size: int) -> bool:
 	if version >= 9 and not value.profile.has("island_density"):
 		return false
 	if version >= 10 and not value.profile.has("farm_density"):
+		return false
+	if version >= 12 and not value.profile.has("beach_density"):
 		return false
 	var start: Variant = value.get("start")
 	if not start is Array or start.size() != 2:

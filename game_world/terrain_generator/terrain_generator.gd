@@ -28,6 +28,10 @@ func generate(world: WorldData, settings: TerrainGenerationProfile = null) -> Er
 	var soil = SoilPass.new().generate(world, context)
 	timings.soil_ms = (Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
+	var beaches = BeachesPass.new().generate(world, context)
+	soil.mud_cells -= beaches.replaced_mud_cells
+	timings.beaches_ms = (Time.get_ticks_usec() - started) / 1000.0
+	started = Time.get_ticks_usec()
 	RuinsPass.new().generate(world, context)
 	timings.ruins_ms = (Time.get_ticks_usec() - started) / 1000.0
 	started = Time.get_ticks_usec()
@@ -42,7 +46,7 @@ func generate(world: WorldData, settings: TerrainGenerationProfile = null) -> Er
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(), "start": [context.center.x, context.center.y]}
 	world.notifications_enabled = previous_notifications
 	report = {"mainland_cells": context.mainland_cells, "land_cells": context.land_cells, "islands": context.islands.duplicate(true), "coast_islands": maxi(1, context.island_sites.size()),
-		"rivers": context.river_count, "ponds": context.pond_count, "soil": soil, "ruins": context.ruins.duplicate(true), "paths": paths, "farms": farms, "vegetation": vegetation, "timings_ms": timings}
+		"rivers": context.river_count, "ponds": context.pond_count, "soil": soil, "beaches": beaches, "ruins": context.ruins.duplicate(true), "paths": paths, "farms": farms, "vegetation": vegetation, "timings_ms": timings}
 	return OK
 
 func _materialize(world: WorldData, context: TerrainGenerationContext) -> void:

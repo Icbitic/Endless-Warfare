@@ -116,7 +116,7 @@ from a required code mod; saves and peers then require that code mod too.
 
 `"visual": {"base": "core:clean_floor"}` reuses the original core art and autotiling in the
 same layer. Terrain definitions can use `"visual": {"base": "core:mud"}` for
-natural mud with grass/water corner transitions. `core:mud` is terrain (layer 0);
+natural mud with grass/water corner transitions. `core:sand` and `core:wet_sand` provide dry/damp beach ground on layer 0; same-layer visual inheritance includes all five-material corner transitions and defaults to no meadow blades. Both core sands are walkable and support objects. Visual inheritance still leaves gameplay flags under the mod definition's control. `core:mud` is terrain (layer 0);
 `core:mud_road` remains a legacy path (layer 1). Gameplay layers are independent
 of the atlas group containing the original artwork. A path definition can use
 `"visual": {"base": "core:bridge"}` with `"spans_water": true` and

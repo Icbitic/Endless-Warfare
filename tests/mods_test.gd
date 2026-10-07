@@ -79,9 +79,10 @@ func _run() -> void:
 		many_sprites.add_asset("atlas/sprite_%04d.png" % index, sprite)
 	many_sprites.freeze([], {})
 	var packed_visuals = TileVisuals.new(many_sprites)
-	# The shelf-packed mod textures retain the old 512-row bound, followed by
-	# at most one 8×16-pixel animation strip shelf in this wide atlas.
-	check(packed_visuals.valid and packed_visuals.texture_size.x > 1024 and packed_visuals.texture_size.y < 512 + EnvironmentAnimationAtlas.FRAMES * 16, "hundreds of small mod textures pack in two dimensions alongside fixed-size wind strips")
+	print("MOD_ATLAS_SIZE: ", packed_visuals.texture_size)
+	# Deduplicated five-material corner art adds a bounded shelf to the atlas.
+	# Hundreds of mod sprites must still pack well below the 4096-row budget.
+	check(packed_visuals.valid and packed_visuals.texture_size.x > 1024 and packed_visuals.texture_size.y < 768, "hundreds of small mod textures pack in two dimensions alongside terrain and wind strips")
 	var session = GameSession.new()
 	root.add_child(session)
 	session.set_physics_process(false)

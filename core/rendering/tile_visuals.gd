@@ -6,7 +6,7 @@ const CORNERS = [[0, 1, 3], [2, 1, 5], [6, 3, 7], [8, 5, 7]]
 const TERRAIN_CORNERS = [0, 2, 6, 8]
 const PLANTS = {11: Rect2(80, 24, 8, 16), 12: Rect2(88, 24, 8, 16), 13: Rect2(96, 24, 8, 8)}
 const FARM_TILES = [WorldTypes.Tile.TILLED_SOIL, WorldTypes.Tile.YOUNG_CROPS, WorldTypes.Tile.RIPE_CROPS]
-enum TerrainStyle { STANDALONE, GRASS, WATER, MUD }
+enum TerrainStyle { STANDALONE, GRASS, WATER, MUD, SAND, WET_SAND }
 enum ShadowShape { NONE, BOX, CANOPY, BUSH, FOOTPRINT, SPRITE }
 var layers: Array[Dictionary] = []
 var texture_size: Vector2
@@ -16,6 +16,7 @@ var registry_fingerprint: String
 var _sources = PackedInt32Array()
 var _visual_layers = PackedByteArray()
 var _terrain_styles = PackedByteArray()
+var _terrain_materials = PackedByteArray()
 var _connected = PackedByteArray()
 var _road_connections = PackedByteArray()
 var _bridge_tiles = PackedByteArray()
@@ -24,6 +25,7 @@ var _farm_lookup: Array = []
 var _regions: Dictionary = {}
 var _terrain_lookup: Array = []
 var _mud_terrain_lookup: Dictionary = {}
+var _terrain_blend_lookup: Dictionary = {}
 var plant_regions: Dictionary = {}
 var animation_regions: Dictionary = {}
 var foliage_halo = Vector2i.ONE
@@ -80,7 +82,9 @@ func _init(registry: ContentRegistry = null) -> void:
 			original.convert(Image.FORMAT_RGBA8)
 			var mud_atlas = MudTerrainAtlas.compile(original, _terrain_lookup, tiles.get_source(TileCatalog.source_for(WorldTypes.Tile.MUD)))
 			_mud_terrain_lookup = mud_atlas.lookup
-			texture = ImageTexture.create_from_image(mud_atlas.image)
+			var blended = TerrainBlendAtlas.compile(mud_atlas.image, _terrain_lookup, _mud_terrain_lookup)
+			_terrain_blend_lookup = blended.lookup
+			texture = ImageTexture.create_from_image(blended.image)
 	_compile_path_overlays()
 	_compile_farm_overlays()
 	_compile_content(registry)
@@ -94,9 +98,7 @@ func _init(registry: ContentRegistry = null) -> void:
 
 func _compile_animation_frames() -> void:
 	var terrain: Array[Rect2] = []
-	for options in _terrain_lookup:
-		terrain.append_array(options)
-	for options in _mud_terrain_lookup.values():
+	for options in _terrain_blend_lookup.values():
 		terrain.append_array(options)
 	var original = texture.get_image()
 	original.convert(Image.FORMAT_RGBA8)
@@ -244,6 +246,8 @@ func _compile_content(registry: ContentRegistry) -> void:
 	_sources.resize(registry.count())
 	_visual_layers.resize(registry.count())
 	_terrain_styles.resize(registry.count())
+	_terrain_materials.resize(registry.count())
+	_terrain_materials.fill(TerrainBlendAtlas.Surface.GRASS)
 	_connected.resize(registry.count())
 	_road_connections.resize(registry.count())
 	_bridge_tiles.resize(registry.count())
@@ -301,8 +305,20 @@ func _compile_content(registry: ContentRegistry) -> void:
 			if layer == WorldTypes.Layer.TERRAIN:
 				match base_id:
 					WorldTypes.Tile.LAND: _terrain_styles[tile] = TerrainStyle.GRASS
-					WorldTypes.Tile.WATER: _terrain_styles[tile] = TerrainStyle.WATER
-					WorldTypes.Tile.MUD: _terrain_styles[tile] = TerrainStyle.MUD
+					WorldTypes.Tile.WATER:
+						_terrain_styles[tile] = TerrainStyle.WATER
+						_terrain_materials[tile] = TerrainBlendAtlas.Surface.WATER
+					WorldTypes.Tile.MUD:
+						_terrain_styles[tile] = TerrainStyle.MUD
+						_terrain_materials[tile] = TerrainBlendAtlas.Surface.MUD
+					WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND:
+						var wet = base_id == WorldTypes.Tile.WET_SAND
+						_terrain_styles[tile] = TerrainStyle.WET_SAND if wet else TerrainStyle.SAND
+						var material = TerrainBlendAtlas.Surface.WET_SAND if wet else TerrainBlendAtlas.Surface.SAND
+						_terrain_materials[tile] = material
+						_regions[tile] = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
+						_connected[tile] = 1
+						continue
 			if layer == 5:
 				plant_regions[tile] = PLANTS[base_id]
 			else:
@@ -385,9 +401,7 @@ func _compile_shadow_footprints() -> void:
 
 func _compile_receiver_masks() -> void:
 	var regions: Array[Rect2] = []
-	for options in _terrain_lookup:
-		regions.append_array(options)
-	for options in _mud_terrain_lookup.values():
+	for options in _terrain_blend_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
 	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_R8)
@@ -451,6 +465,16 @@ func terrain_is_land(tile: int) -> bool:
 
 func terrain_is_mud(tile: int) -> bool:
 	return has_tile(tile) and _terrain_styles[tile] == TerrainStyle.MUD
+
+func terrain_material(tile: int) -> int:
+	return _terrain_materials[tile] if has_tile(tile) else TerrainBlendAtlas.Surface.WATER
+
+func terrain_key(a: int, b: int, c: int, d: int) -> int:
+	return TerrainBlendAtlas.key(terrain_material(a), terrain_material(b), terrain_material(c), terrain_material(d))
+
+func material_region(key: int, position: Vector2i) -> Rect2:
+	var options: Array = _terrain_blend_lookup[key]
+	return options[_variant(position, options.size())]
 
 func terrain_region(corners: int, position: Vector2i, mud_corners: int = 0) -> Rect2:
 	mud_corners &= corners

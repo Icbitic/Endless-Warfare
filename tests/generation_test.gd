@@ -35,6 +35,7 @@ func _run():
 	check(generator.generate(bare, profile) == OK, "profile can disable vegetation and ruins")
 	check(_terrain(first) == _terrain(bare), "changing decoration settings preserves coastline and waterways")
 	profile.mud_density = 0.0
+	profile.beach_density = 0.0
 	var grass_only = WorldData.new(128, 42)
 	check(generator.generate(grass_only, profile) == OK and generator.report.soil.mud_cells == 0, "natural mud can be disabled")
 	var geography_preserved = true
@@ -74,6 +75,7 @@ func _run():
 	legacy_document.world.generation.profile.erase("mud_density")
 	legacy_document.world.generation.profile.erase("island_density")
 	legacy_document.world.generation.profile.erase("farm_density")
+	legacy_document.world.generation.profile.erase("beach_density")
 	grass_only.set_cell(64, 64, 1, WorldTypes.Tile.MUD_ROAD)
 	legacy_document.world.chunks = grass_only.snapshot().chunks
 	for old_version in [2, 3, 4, 5, 6]:
@@ -89,6 +91,7 @@ func _run():
 		previous_paths.world.generation.version = old_version
 		previous_paths.world.generation.profile.erase("island_density")
 		previous_paths.world.generation.profile.erase("farm_density")
+		previous_paths.world.generation.profile.erase("beach_density")
 		var loaded_paths = SaveService.decode(JSON.parse_string(JSON.stringify(previous_paths)))
 		check(loaded_paths.error == OK and loaded_paths.world.snapshot().chunks == first.snapshot().chunks and loaded_paths.world.generation_info.version == old_version, "version-7/8 terrain and stored paths load without regeneration")
 		if loaded_paths.error == OK:
@@ -96,10 +99,12 @@ func _run():
 	var previous_islands = document.duplicate(true)
 	previous_islands.world.generation.version = 9
 	previous_islands.world.generation.profile.erase("farm_density")
+	previous_islands.world.generation.profile.erase("beach_density")
 	var loaded_islands = SaveService.decode(JSON.parse_string(JSON.stringify(previous_islands)))
 	check(loaded_islands.error == OK and loaded_islands.world.snapshot().chunks == first.snapshot().chunks and loaded_islands.world.generation_info.profile.farm_density == 0.0, "version-9 islands load without adding farms or regenerating cells")
 	var previous_farms = document.duplicate(true)
 	previous_farms.world.generation.version = 10
+	previous_farms.world.generation.profile.erase("beach_density")
 	var loaded_farms = SaveService.decode(JSON.parse_string(JSON.stringify(previous_farms)))
 	check(loaded_farms.error == OK and loaded_farms.world.snapshot().chunks == first.snapshot().chunks and loaded_farms.world.generation_info.version == 10, "version-10 farms load without changing stored layouts or cells")
 	var invalid = document.duplicate(true)
@@ -130,7 +135,7 @@ func _run():
 		var world = WorldData.new(256, seed_value)
 		var started = Time.get_ticks_msec()
 		check(generator.generate(world) == OK, "sample seed generates")
-		print("GENERATION_SAMPLE: ", JSON.stringify({"seed": seed_value, "elapsed_ms": Time.get_ticks_msec() - started, "rivers": generator.report.rivers, "ponds": generator.report.ponds, "soil": generator.report.soil, "islands": generator.report.islands.size(), "coast_islands": generator.report.coast_islands, "ruins": generator.report.ruins.size(), "ruin_layouts": generator.report.ruins.map(func(site): return site.blueprint), "paths": generator.report.paths, "farms": generator.report.farms.sites.size(), "vegetation": generator.report.vegetation, "timings_ms": generator.report.timings_ms}))
+		print("GENERATION_SAMPLE: ", JSON.stringify({"seed": seed_value, "elapsed_ms": Time.get_ticks_msec() - started, "rivers": generator.report.rivers, "ponds": generator.report.ponds, "soil": generator.report.soil, "beaches": generator.report.beaches, "islands": generator.report.islands.size(), "coast_islands": generator.report.coast_islands, "ruins": generator.report.ruins.size(), "ruin_layouts": generator.report.ruins.map(func(site): return site.blueprint), "paths": generator.report.paths, "farms": generator.report.farms.sites.size(), "vegetation": generator.report.vegetation, "timings_ms": generator.report.timings_ms}))
 		check(not generator.report.farms.sites.is_empty(), "sample maps include at least one sparse fenced farm with crops")
 		check(not generator.report.ruins.is_empty() and generator.report.ruins[0].blueprint in RuinBlueprints.large().map(func(plan): return plan.id), "sample maps include a larger landmark")
 		check(generator.report.islands.filter(func(island): return island.cells >= 512).size() >= 2, "sample maps include separated substantial islands")
@@ -515,9 +520,9 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 	for y in range(size):
 		for x in range(size):
 			var terrain = world.get_cell(x, y, 0)
-			check(terrain in [WorldTypes.Tile.LAND, WorldTypes.Tile.WATER, WorldTypes.Tile.MUD], "natural terrain uses grass, mud and water definitions")
+			check(terrain in [WorldTypes.Tile.LAND, WorldTypes.Tile.WATER, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND], "natural terrain uses grass, mud, sand, damp sand and water definitions")
 			walkable[y * size + x] = int(world.is_walkable(Vector2i(x, y)))
-			if terrain in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD]:
+			if terrain != WorldTypes.Tile.WATER:
 				land_count += 1
 				mud_count += int(terrain == WorldTypes.Tile.MUD)
 				var block = Vector2i(x / 16, y / 16)
@@ -543,7 +548,7 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 	for coords in world.chunks:
 		for local in world.chunks[coords].objects:
 			var pos = coords * WorldTypes.CHUNK_SIZE + Vector2i(local.x, local.y)
-			check(world.get_cell(pos.x, pos.y, 0) in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD] or (local.z == WorldTypes.Layer.PATH and world.chunks[coords].objects[local] == WorldTypes.Tile.BRIDGE), "only bridge decks may occupy water")
+			check(world.get_cell(pos.x, pos.y, 0) in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND] or (local.z == WorldTypes.Layer.PATH and world.chunks[coords].objects[local] == WorldTypes.Tile.BRIDGE), "only bridge decks may occupy water")
 			if local.z == WorldTypes.Layer.PATH:
 				check(reached[pos.y * size + pos.x] != 0 and pos.distance_squared_to(center) > path_clearance * path_clearance, "ruin paths are accessible and keep the starting area clear")
 				check(not (world.has_cell(pos.x + 1, pos.y, WorldTypes.Layer.PATH) and world.has_cell(pos.x, pos.y + 1, WorldTypes.Layer.PATH) and world.has_cell(pos.x + 1, pos.y + 1, WorldTypes.Layer.PATH)), "ruin paths remain one cell wide through bends")

@@ -97,6 +97,8 @@ func _valid_site(world: WorldData, context: TerrainGenerationContext, area: Rect
 				if context.reserved(pos, 8) or context.island_at(pos) != island:
 					return false
 				var ground = world.get_cell(pos.x, pos.y, WorldTypes.Layer.TERRAIN)
+				if ground in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]:
+					return false
 				if not world.content.flag(ground, "supports_objects") or not world.content.flag(ground, "walkable"):
 					return false
 				for layer in range(WorldTypes.Layer.PATH, WorldTypes.Layer.PLANT + 1):

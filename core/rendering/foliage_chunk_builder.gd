@@ -26,13 +26,8 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 	for y in range(-1, SIZE):
 		for x in range(-1, SIZE):
 			var index = (y + 1) * STRIDE + x + 1
-			var land = 0
-			var mud = 0
-			for bit in range(4):
-				var tile = cells[0][index + (bit / 2) * STRIDE + bit % 2]
-				land |= int(visuals.terrain_is_land(tile)) << bit
-				mud |= int(visuals.terrain_is_mud(tile)) << bit
-			masks[(y + 1) * (SIZE + 1) + x + 1] = visuals.grass_mask(visuals.terrain_region(land, coords * SIZE + Vector2i(x, y), mud))
+			var key = visuals.terrain_key(cells[0][index], cells[0][index + 1], cells[0][index + STRIDE], cells[0][index + STRIDE + 1])
+			masks[(y + 1) * (SIZE + 1) + x + 1] = visuals.grass_mask(visuals.material_region(key, coords * SIZE + Vector2i(x, y)))
 	for y in range(SIZE):
 		for x in range(SIZE):
 			var index = (y + 1) * STRIDE + x + 1

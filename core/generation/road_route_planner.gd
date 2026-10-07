@@ -21,8 +21,9 @@ func _init(world: WorldData, context: TerrainGenerationContext):
 	_world = world
 	_context = context
 	_noise = context.noise(35, 28.0)
-	for tile in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD]:
-		_ground[tile] = world.content.flag(tile, "walkable") and world.content.flag(tile, "supports_objects")
+	for tile in range(world.content.count()):
+		if world.content.layer_for(tile) == WorldTypes.Layer.TERRAIN:
+			_ground[tile] = world.content.flag(tile, "walkable") and world.content.flag(tile, "supports_objects")
 	for site in context.ruins:
 		reserve(site.bounds)
 	for farm in context.farms:

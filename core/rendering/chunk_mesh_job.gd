@@ -157,11 +157,8 @@ func _build_terrain(builder: MeshBuilder, origin: Vector2i) -> void:
 			corners |= int(visuals.terrain_is_land(cells[0][index + 1])) << 1
 			corners |= int(visuals.terrain_is_land(cells[0][index + STRIDE])) << 2
 			corners |= int(visuals.terrain_is_land(cells[0][index + STRIDE + 1])) << 3
-			var mud = int(visuals.terrain_is_mud(cells[0][index]))
-			mud |= int(visuals.terrain_is_mud(cells[0][index + 1])) << 1
-			mud |= int(visuals.terrain_is_mud(cells[0][index + STRIDE])) << 2
-			mud |= int(visuals.terrain_is_mud(cells[0][index + STRIDE + 1])) << 3
-			var animation = visuals.animation_region(visuals.terrain_region(corners, origin + Vector2i(x, y), mud))
+			var key = visuals.terrain_key(cells[0][index], cells[0][index + 1], cells[0][index + STRIDE], cells[0][index + STRIDE + 1])
+			var animation = visuals.animation_region(visuals.material_region(key, origin + Vector2i(x, y)))
 			var region: Rect2 = animation.region
 			var texture_rect = Rect2(region.position + clipped.position - rect.position, clipped.size)
 			var kind = EnvironmentAnimationAtlas.Kind.WATER if corners == 0 else (EnvironmentAnimationAtlas.Kind.GRASS if corners == 15 else EnvironmentAnimationAtlas.Kind.SHORE)

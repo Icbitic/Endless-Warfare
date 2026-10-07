@@ -17,7 +17,7 @@ func _init() -> void:
 		var old: Array = TileCatalog.DEFINITIONS[tile]
 		var id = "core:" + String(old[0]).to_lower()
 		_ids[id] = tile
-		var ground = tile in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD]
+		var ground = old[1] == WorldTypes.Layer.TERRAIN and tile != WorldTypes.Tile.WATER
 		_definitions.append({"id": id, "name": old[0], "layer": old[1], "source": old[2], "visual": {"base": id}, "behavior": "", "walkable": ground or tile == WorldTypes.Tile.BRIDGE, "supports_objects": ground, "blocks_movement": old[1] in [WorldTypes.Layer.FENCE, WorldTypes.Layer.WALL],
 			"supports_bridges": tile == WorldTypes.Tile.WATER, "spans_water": tile == WorldTypes.Tile.BRIDGE})
 

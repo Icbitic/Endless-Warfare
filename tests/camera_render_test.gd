@@ -57,6 +57,13 @@ func _run():
 	view.add_child(camera)
 	camera.configure(64)
 	camera.set_process(false)
+	# Native activation may arrive after the first render and cancel a zoom.
+	# This fixture advances the camera explicitly; focus/input cancellation is
+	# verified separately in camera_test.gd and desktop_controls_test.gd.
+	camera.get_window().focus_exited.disconnect(camera._on_focus_exited)
+	camera.get_window().focus_entered.disconnect(camera._on_focus_entered)
+	camera.set_process_input(false)
+	camera.set_process_unhandled_input(false)
 	renderer = make_renderer(view, true, world)
 	atlas_renderer = make_renderer(reference, false, world)
 	var deadline := Time.get_ticks_msec() + 8000

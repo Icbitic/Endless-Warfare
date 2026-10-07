@@ -25,6 +25,9 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 			var roll = _random_cell(cell, seed_value)
 			if roll >= context.profile.tree_density + context.profile.bush_density * 1.85:
 				continue
+			var ground = world.get_cell(x, y, WorldTypes.Layer.TERRAIN)
+			if ground == WorldTypes.Tile.WET_SAND or not world.content.flag(ground, "supports_objects"):
+				continue
 			var woodland = clampf((forest.get_noise_2d(x, y) + 0.15) * 1.7, 0.0, 1.0)
 			var wetness = moisture.get_noise_2d(x, y)
 			var shore = not context.is_land(x - 2, y) or not context.is_land(x + 2, y) or not context.is_land(x, y - 2) or not context.is_land(x, y + 2)
@@ -32,6 +35,9 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 			if shore:
 				trees *= 0.15
 			var bushes = context.profile.bush_density * (0.35 + woodland + (0.5 if shore else 0.0))
+			if ground == WorldTypes.Tile.SAND:
+				trees *= 0.03
+				bushes *= 0.05
 			var tile = -1
 			if roll < trees:
 				var dead_probability = context.profile.dead_tree_ratio + maxf(0.0, -wetness - 0.1) * 0.65

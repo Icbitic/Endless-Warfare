@@ -17,7 +17,8 @@ const DEFINITIONS = [
 	["BRIDGE", 1, -1],
 	# Field soil and crops have separate layers for future cultivation systems.
 	# Their connected rows reuse the original atlas through TileVisuals.
-	["TILLED_SOIL", 2, -1], ["YOUNG_CROPS", 5, -1], ["RIPE_CROPS", 5, -1]
+	["TILLED_SOIL", 2, -1], ["YOUNG_CROPS", 5, -1], ["RIPE_CROPS", 5, -1],
+	["SAND", 0, -1], ["WET_SAND", 0, -1]
 ]
 
 static func is_valid(tile: int) -> bool:

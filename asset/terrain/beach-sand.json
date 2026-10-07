@@ -1,0 +1,10 @@
+{
+  "description": "Native 8px beach ground. Quiet paired grains, no baked light or shadows. Dry variants first, then damp variants.",
+  "palette": {".": "#c7b482", "s": "#bdab7b", "h": "#d0bd8d", "w": "#a49c79", "d": "#989171", "l": "#afa783"},
+  "tiles": [
+    ["........", "..ss....", "........", "......h.", "........", ".h......", ".....ss.", "........"],
+    ["........", ".....h..", "........", ".ss.....", "........", "......h.", "........", "...ss..."],
+    ["wwwwwwww", "wwddwwww", "wwwwwwww", "wwwwwwlw", "wwwwwwww", "wlwwwwww", "wwwwwddw", "wwwwwwww"],
+    ["wwwwwwww", "wwwwwlww", "wwwwwwww", "wddwwwww", "wwwwwwww", "wwwwwwlw", "wwwwwwww", "wwwddwww"]
+  ]
+}

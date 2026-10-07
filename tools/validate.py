@@ -36,14 +36,16 @@ def main():
             raise RuntimeError(f"{name} failed:\n{text[-12000:]}")
         print(f"PASS {name}", flush=True)
         for line in text.splitlines():
-            if line.startswith("SHADOW_") or line.startswith(("BENCHMARK:", "CORE_RESULT:", "GENERATION_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
+            if line.startswith("SHADOW_") or line.startswith(("BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "CORE_RESULT:", "GENERATION_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
                 print(line, flush=True)
 
     run("import", ["--import"])
     run("resources", ["--script", "tests/check_resources.gd"])
     run("shadow-assets", ["--script", "tools/remove_baked_shadows.gd", "--", "--check"])
+    run("beach-art", ["--script", "tools/build_beach_art.gd", "--", "--check"])
     run("core", ["--script", "tests/core_test.gd"])
     run("generation", ["--script", "tests/generation_test.gd"])
+    run("beaches", ["--script", "tests/beaches_test.gd"])
     run("camera", ["--script", "tests/camera_test.gd"])
     run("desktop-controls", ["--script", "tests/desktop_controls_test.gd"])
     run("services", ["--script", "tests/services_test.gd"])
@@ -54,6 +56,7 @@ def main():
         run("camera-window", ["--resolution", "1280x800", "--script", "tests/camera_test.gd"], True)
         run("camera-pixels", ["--resolution", "1280x800", "--script", "tests/camera_render_test.gd"], True)
         run("terrain-pixels", ["--resolution", "1040x1040", "--script", "tests/terrain_render_test.gd", "--", str(logs / "terrain-pixels")], True)
+        run("beach-pixels", ["--resolution", "1048x1048", "--script", "tests/beach_render_test.gd", "--", str(logs / "beach-pixels")], True)
         run("environment-animation", ["--resolution", "600x600", "--script", "tests/environment_animation_test.gd", "--", str(logs / "animation-pixels")], True)
         run("foliage-lighting", ["--resolution", "600x600", "--script", "tests/foliage_lighting_test.gd", "--", str(logs / "foliage-pixels")], True)
         run("object-shadows", ["--resolution", "600x600", "--script", "tests/object_shadow_test.gd", "--", str(logs / "object-shadows")], True)
@@ -78,6 +81,7 @@ def main():
             run("export", ["--export-pack", "Linux", str(pack)])
             run("packed-mods", ["--main-pack", str(pack), "--script", str(ROOT / "tests" / "packed_mods_check.gd"), "--", f"res://mods/{fixture_name}"], packed=True)
             if args.visual:
+                run("packed-beaches", ["--main-pack", str(pack), "--resolution", "1048x1048", "--script", str(ROOT / "tests" / "beach_render_test.gd"), "--", str(logs / "packed-beaches")], graphical=True, packed=True)
                 run("packed-foliage", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "foliage_lighting_test.gd"), "--", str(logs / "packed-foliage")], graphical=True, packed=True)
                 run("packed-object-shadows", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "object_shadow_test.gd"), "--", str(logs / "packed-object-shadows")], graphical=True, packed=True)
                 run("packed-clouds", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "cloud_render_test.gd"), "--", str(logs / "packed-cloud-pixels")], graphical=True, packed=True)
