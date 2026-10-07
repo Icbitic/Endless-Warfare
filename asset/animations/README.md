@@ -1,6 +1,9 @@
 # Native environment frames
 
-These are new sibling assets. Original PNGs and TileSets remain unchanged.
+These are sibling animation assets. The atlas and tree/bush strips now remove
+baked cast shadows; byte-identical originals are preserved under
+`asset/originals/before-dynamic-shadows/`. See [the cleanup guide](../../docs/ASSET_SHADOWS.md).
+TileSets and every non-shadow texel remain unchanged.
 
 | File | Layout | Use |
 |---|---|---|
@@ -14,7 +17,7 @@ These are new sibling assets. Original PNGs and TileSets remain unchanged.
 
 Foliage frames are authored at the original scale with explicit one-pixel
 tip/crown/recovery poses in `foliage-poses.json`. Transparent side padding
-prevents clipping. Rest poses retain original visible pixels; bases, shadows,
+prevents clipping. Rest poses retain the cleaned artwork; bases,
 soil and crop roots stay fixed. Wild grass poses are compiled from small blade
 components in the runtime terrain atlas, preserving their roots.
 

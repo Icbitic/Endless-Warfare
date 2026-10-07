@@ -39,5 +39,6 @@ func _run() -> void:
 	check(not DirAccess.dir_exists_absolute("res://tests"), "tests excluded")
 	check(not DirAccess.dir_exists_absolute("res://legacy"), "legacy excluded")
 	check(not DirAccess.dir_exists_absolute("res://examples"), "SDK examples excluded")
+	check(not FileAccess.file_exists("res://asset/originals/before-dynamic-shadows/manifest.json"), "original art backups excluded")
 	print("PACKED_MODS_RESULT: ", "PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)

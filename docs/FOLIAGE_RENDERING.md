@@ -8,7 +8,9 @@ replace the original small bush sprites in this pass. Invisible cloud volumes
 cast moving pixel shadows through the same sun and shadow map as other objects.
 Original tree and crop artwork sits on vertical receiving cards, so clouds can
 shade those objects as well as the terrain, grass and shrubs. The world
-and its authoritative simulation remain 2D. Original asset files are unchanged.
+and its authoritative simulation remain 2D. Baked cast-shadow texels are removed
+from the active atlas and tree/bush strips; every other pixel is unchanged.
+Byte-identical originals are backed up; see [the asset cleanup](ASSET_SHADOWS.md).
 
 The visual references are Dylearn's [3D pixel grass walkthrough](https://www.youtube.com/watch?v=OxsuWDtjuGw)
 and [demo source](https://github.com/DylearnDev/Dylearn-3D-Pixel-Art-Grass-Demo),
@@ -59,7 +61,7 @@ through a mask compiled from the existing atlas. Only grass pixels in canonical
 terrain regions are marked, including their resting animation copies. Banks,
 mud, rocks, water and overlays keep their artwork. Hiding procedural grass also
 disables this replacement, restoring the original ground for atlas comparisons.
-No PNG is changed and no reference artwork is imported.
+Meadow mask compilation changes no PNG and imports no reference artwork.
 
 Terrain layers use small depth offsets;
 fully transparent overlay pixels discard, and partial alpha retains the
@@ -172,8 +174,8 @@ shadows on floors, lit tips over shaded ground, seeded rebuilds, fractional
 zooms, clear roots, caster edits across chunk seams and local interaction. It
 also checks unchanged world snapshots and stable mesh/node counts during wind,
 and compares water, floor, road, bridge and tree pixels directly with the 2D atlas.
-Opaque texels must match exactly; only the original translucent tree-base texels
-permit a one-byte difference between spatial and CanvasItem alpha blending.
+The cleaned tree artwork now has binary alpha, so all tested tree texels must
+match the 2D atlas exactly, including bases and chunk seams.
 The same foliage test also runs graphically against an exported PCK. The older
 atlas pixel tests explicitly select the 2D fallback. The full suite
 also covers camera input, fast pans, saved worlds, content/code mods, exported
@@ -198,8 +200,8 @@ The full validation includes a 512×512 world pan at 1280×800 and 2,400 world
 pixels/s, plus native and exported-pack foliage captures. These are prototype
 checks; timings are recorded with each local preview's validation log.
 With clouds enabled, the latest run retained 96 cached chunks with zero missing
-visible frames, 17.207 ms total frame time and 0.985 ms renderer CPU time at the
-95th percentile. Its largest renderer update was 5.086 ms; the upload budget is
+visible frames, 16.952 ms total frame time and 0.856 ms renderer CPU time at the
+95th percentile. Its largest renderer update was 1.035 ms; the upload budget is
 soft, so one mesh upload can exceed it.
 
 Capture the production meadow, woodland and farms with:

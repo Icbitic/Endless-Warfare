@@ -197,7 +197,7 @@ func _check_art() -> void:
 		for frame in range(8):
 			for y in range(record[2], rect.size.y):
 				for x in range(8):
-					check(_same_art_pixel(sheet.get_pixel(x + 1, frame * rect.size.y + y), original.get_pixelv(rect.position + Vector2i(x, y))), "anchored bases and shadows survive every drawn pose")
+					check(_same_art_pixel(sheet.get_pixel(x + 1, frame * rect.size.y + y), original.get_pixelv(rect.position + Vector2i(x, y))), "cleaned trunks and bases survive every drawn pose")
 	var water: Image = load("res://asset/animations/water-ripples.png").get_image()
 	check(water.get_size() == Vector2i(256, 128), "water atlas contains eight 64-pixel frames")
 	var colors = [Color.TRANSPARENT, Color("486d65"), Color("658b7e"), Color("89a58b")]

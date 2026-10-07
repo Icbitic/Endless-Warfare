@@ -4,22 +4,23 @@ The default grass system has been replaced by a dedicated 3D pixel-art pass.
 See [volumetric foliage](FOLIAGE_RENDERING.md) for tufts, shared wind, real
 height-aware shadow receiving, streaming and interaction. This page documents
 the original sprite strips retained for water, tree/crop receiving cards and the
-optional 2D fallback. Authored static shadows and small grass frame strips are
-used by that fallback; the default renderer uses directional shadow maps and
-procedural 3D grass instead.
+optional 2D fallback. Small grass frame strips are used by that fallback. The
+active art has [backed-up baked cast shadows removed](ASSET_SHADOWS.md); the
+default renderer uses directional shadow maps and procedural 3D grass.
 
 The default pass also uses rounded spatial shrubs with real lighting and matching
-wind-driven shadows. Bush sprite strips remain available in the 2D fallback and
-are unchanged on disk. Fence, dead-tree and crop shadows are generated from their
+wind-driven shadows. Bush sprite strips remain available in the 2D fallback,
+with their baked shadow speck removed. Fence, dead-tree and crop shadows are generated from their
 profiles. Invisible cloud volumes use that same directional shadow map to shade
 terrain and vegetation; see [foliage rendering](FOLIAGE_RENDERING.md) for sky
 streaming, controls and current coverage.
 
 Water ripples, a wet shoreline shimmer, living tree/bush crowns, small wild
-grass blades and young/ripe crop tips move in native pixel steps. Original PNGs
-and TileSets are unchanged. Separate eight-frame strips are in
-`asset/animations/`. Banks, rocks, structures, soil, trunks, roots and authored
-shadows retain their art and positions. Dead trees remain still.
+grass blades and young/ripe crop tips move in native pixel steps. TileSets and
+non-shadow artwork are unchanged; original PNGs are backed up before cleanup.
+Separate eight-frame strips are in
+`asset/animations/`. Banks, rocks, structures, soil, trunks, roots and
+internal object shading retain their art and positions. Dead trees remain still.
 
 ## Artwork
 
