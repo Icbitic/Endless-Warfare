@@ -84,7 +84,7 @@ zoom_out={
 }
 camera_pan={
 "deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":32)
+"events": [Object(InputEventMouseButton,"button_index":1)
 , Object(InputEventMouseButton,"button_index":3)
 ]
 }

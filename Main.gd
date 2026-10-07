@@ -22,6 +22,7 @@ func _ready():
 	desktop_shortcuts.save_requested.connect(_save_shortcut)
 	desktop_shortcuts.fullscreen_requested.connect(_toggle_fullscreen)
 	map.bind_session(session)
+	camera.world_clicked.connect(map.paint_at_world_position)
 	Console.toggled.connect(_console_toggled)
 	_console_toggled(Console.is_focus)
 	session.world_replaced.connect(_world_replaced)

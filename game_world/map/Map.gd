@@ -24,9 +24,9 @@ func set_cell(x: int, y: int, tile: int) -> Error:
 func get_cell(x: int, y: int, layer: int) -> int:
 	return session.world.get_cell(x, y, layer) if session and session.world else -1
 
-func _unhandled_input(event: InputEvent):
-	# A navigation drag/chord must never paint, regardless of node input order.
-	if is_pen_down and not Input.is_action_pressed("camera_pan") and event.is_action_pressed("construct", false, true):
-		var cell = Vector2i((get_local_mouse_position() / WorldTypes.CELL_SIZE).floor())
+func paint_at_world_position(world_position: Vector2) -> void:
+	# The camera classifies a completed click before the editor sends an intent.
+	# A plain navigation drag can therefore never paint its starting cell.
+	if is_pen_down:
+		var cell = Vector2i((to_local(world_position) / WorldTypes.CELL_SIZE).floor())
 		set_cell(cell.x, cell.y, pen_tile)
-		get_viewport().set_input_as_handled()

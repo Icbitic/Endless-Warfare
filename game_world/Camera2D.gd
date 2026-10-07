@@ -2,6 +2,7 @@ class_name WorldCamera
 extends Camera2D
 
 signal transported(position: Vector2)
+signal world_clicked(position: Vector2)
 
 const MOVE_ACTIONS: Array[StringName] = [&"camera_left", &"camera_right", &"camera_up", &"camera_down"]
 
@@ -15,6 +16,7 @@ const MOVE_ACTIONS: Array[StringName] = [&"camera_left", &"camera_right", &"came
 @export var wheel_zoom_ratio: float = 1.15
 @export var gesture_zoom_sensitivity: float = 0.006
 @export var zoom_response: float = 18.0
+@export var drag_threshold_pixels: float = 6.0
 
 var world_size: int = 256
 var input_enabled: bool = true:
@@ -29,8 +31,11 @@ var _tap_strengths: Dictionary = {}
 var _window_focused := true
 var _shortcut_modifiers_held := false
 var _shift_held := false
-var _pan_key_held := false
 var _drag_button: MouseButton = MOUSE_BUTTON_NONE
+var _dragged := false
+var _drag_distance := Vector2.ZERO
+var _drag_previous_position := Vector2.ZERO
+var _press_world_position := Vector2.ZERO
 var _zoom_anchor := Vector2.ZERO
 
 func _ready() -> void:
@@ -108,10 +113,6 @@ func _input(event: InputEvent) -> void:
 			_shift_held = event.pressed
 		if not event.pressed:
 			_held_inputs.erase(_input_id(event))
-			if event.is_action_released(&"camera_pan"):
-				_pan_key_held = false
-				if _drag_button == MOUSE_BUTTON_LEFT:
-					_end_drag()
 	elif event is InputEventJoypadMotion or event.is_released():
 		_held_inputs.erase(_input_id(event))
 	if not _can_control() or _shortcut_modifiers_held:
@@ -119,51 +120,64 @@ func _input(event: InputEvent) -> void:
 		return
 	if _drag_button != MOUSE_BUTTON_NONE:
 		if event is InputEventMouseMotion:
-			_pan_by(-event.relative)
+			if not event.position.is_finite():
+				return
+			# Follow the grabbed point, including native events with zero relative
+			# deltas. Observe explicit button releases in _input rather than relying
+			# on a motion event's button mask (which synthesized events may omit).
+			var movement: Vector2 = event.position - _drag_previous_position
+			_drag_previous_position = event.position
+			if _dragged:
+				_pan_by(-movement)
+			else:
+				_drag_distance += movement
+				if _drag_distance.length() >= drag_threshold_pixels:
+					_dragged = true
+					_pan_by(-_drag_distance)
+					Input.set_default_cursor_shape(Input.CURSOR_DRAG)
 			get_viewport().set_input_as_handled()
 		elif event is InputEventMouseButton and event.button_index == _drag_button and not event.pressed:
+			var clicked: bool = _drag_button == MOUSE_BUTTON_LEFT and not _dragged and not event.canceled
+			var clicked_position := _press_world_position
 			_end_drag()
 			get_viewport().set_input_as_handled()
+			if clicked:
+				world_clicked.emit(clicked_position)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _can_control() or _event_has_shortcut_modifier(event) or _modifiers_pressed():
 		return
 	if event is InputEventMagnifyGesture:
-		_request_zoom(event.factor, event.position)
+		if _drag_button == MOUSE_BUTTON_NONE:
+			_request_zoom(event.factor, event.position)
 	elif event is InputEventPanGesture:
 		# macOS delivers precise scrolling and its native momentum as pan gestures.
-		# Use those deltas directly; adding another fling would double the inertia.
-		if event.shift_pressed:
-			var screen_delta: Vector2 = event.delta
-			# Gesture deltas are not transformed like mouse-motion relative values.
-			# Cocoa supplies points; the window/viewport transform uses backing pixels.
-			if OS.has_feature("macos"):
-				screen_delta *= DisplayServer.screen_get_scale(get_window().current_screen)
-			_pan_by(get_viewport().get_final_transform().affine_inverse().basis_xform(screen_delta))
-		elif is_finite(event.delta.y):
+		# Keep zoom in native scroll units; ignore sideways finger drift and don't
+		# add a second fling on top of the OS momentum. Shift doesn't change modes.
+		if _drag_button == MOUSE_BUTTON_NONE and is_finite(event.delta.y) and not is_zero_approx(event.delta.y):
 			_request_zoom(exp(clampf(-event.delta.y * gesture_zoom_sensitivity, -0.45, 0.45)), event.position)
 	elif event is InputEventMouseButton:
 		if not event.pressed:
 			return
-		if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_LEFT and _pan_key_held):
-			_drag_button = event.button_index
-			_velocity = Vector2.ZERO
-			Input.set_default_cursor_shape(Input.CURSOR_DRAG)
-		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
-			var amount: float = event.factor if event.factor > 0.0 else 1.0
-			if not is_finite(amount):
+		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE]:
+			if _drag_button != MOUSE_BUTTON_NONE:
 				return
-			amount = minf(amount, 8.0)
-			var scroll := Vector2.ZERO
-			match event.button_index:
-				MOUSE_BUTTON_WHEEL_UP: scroll.y = -amount
-				MOUSE_BUTTON_WHEEL_DOWN: scroll.y = amount
-				MOUSE_BUTTON_WHEEL_LEFT: scroll.x = -amount
-				MOUSE_BUTTON_WHEEL_RIGHT: scroll.x = amount
-			if event.shift_pressed or scroll.x != 0.0:
-				_pan_by(scroll * 40.0)
-			else:
-				_request_zoom(pow(wheel_zoom_ratio, -scroll.y), event.position)
+			_drag_button = event.button_index
+			_dragged = _drag_button == MOUSE_BUTTON_MIDDLE
+			_drag_distance = Vector2.ZERO
+			_drag_previous_position = event.position
+			_press_world_position = get_viewport().get_canvas_transform().affine_inverse() * event.position
+			_velocity = Vector2.ZERO
+			# Direct manipulation must not continue a previous zoom ease-out.
+			target_zoom = zoom
+			if _dragged:
+				Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+			if not is_finite(event.factor) or event.factor <= 0.0:
+				return
+			if _drag_button == MOUSE_BUTTON_NONE and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				var amount := minf(event.factor, 8.0)
+				_request_zoom(pow(wheel_zoom_ratio, amount if event.button_index == MOUSE_BUTTON_WHEEL_UP else -amount), event.position)
 		else:
 			return
 	else:
@@ -175,9 +189,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			plain = event.duplicate()
 			plain.shift_pressed = false
-		if plain.is_action_pressed(&"camera_pan", false, true):
-			_pan_key_held = true
-		elif plain.is_action_pressed(&"camera_center", false, true):
+		if plain.is_action_pressed(&"camera_center", false, true):
 			center_on_world()
 		elif plain.is_action_pressed(&"zoom_in", false, true):
 			_request_zoom(wheel_zoom_ratio, get_viewport_rect().size * 0.5)
@@ -236,13 +248,14 @@ func _pan_by(screen_delta: Vector2) -> void:
 func _end_drag() -> void:
 	if _drag_button != MOUSE_BUTTON_NONE:
 		_drag_button = MOUSE_BUTTON_NONE
+		_dragged = false
+		_drag_distance = Vector2.ZERO
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 func cancel_controls() -> void:
 	_held_inputs.clear()
 	_tap_strengths.clear()
 	_velocity = Vector2.ZERO
-	_pan_key_held = false
 	_shift_held = false
 	target_zoom = zoom
 	_end_drag()

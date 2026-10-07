@@ -62,6 +62,10 @@ func _ready() -> void:
 	environment.environment = settings
 	scene.add_child(environment)
 	display = Sprite2D.new()
+	# An odd-sized centered Sprite2D rounds its local origin by half a texel
+	# under pixel snapping. Keep the render texture's top-left on the world grid
+	# so smooth zoom cannot alternate between two different pixel alignments.
+	display.centered = false
 	display.texture = viewport.get_texture()
 	add_child(display)
 	terrain_material = ShaderMaterial.new()
@@ -208,7 +212,7 @@ func sync_camera() -> void:
 	var center = rect.get_center()
 	var pitch = deg_to_rad(FoliageChunkBuilder.CAMERA_PITCH)
 	camera.position = Vector3(center.x, 350.0 * sin(pitch), center.y * FoliageChunkBuilder.GROUND_SCALE + 350.0 * cos(pitch))
-	display.position = center
+	display.position = rect.position
 
 func _instances(mesh: Mesh, buffer: PackedFloat32Array, material: Material) -> MultiMeshInstance3D:
 	var instances = MultiMesh.new()

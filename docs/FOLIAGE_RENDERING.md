@@ -50,7 +50,9 @@ The 55-degree camera's ground foreshortening is cancelled in presentation
 coordinates. A cell still covers 8×8 native pixels and mouse commands still
 refer to the same cell. The `SubViewport` resolution follows the visible world
 pixel rectangle, with nearest filtering, no antialiasing, and no temporal
-filtering. Its render grid snaps in world coordinates. Grass has three closely
+filtering. Its render grid snaps in world coordinates, and the display sprite
+uses that rectangle's integer top-left origin. Centered-sprite snapping would
+otherwise shift odd-sized render textures by half a texel during zoom. Grass has three closely
 related meadow colours and restrained, whole-cluster lighting. It has no
 per-blade colour randomness, vertical highlight bands or gold tips. A shared
 shader samples broad, seeded patches at the same map coordinates on the ground

@@ -2,6 +2,7 @@ extends SceneTree
 
 var failures := 0
 var camera: WorldCamera
+var clicked_points: Array[Vector2] = []
 
 func _initialize():
 	call_deferred("_run")
@@ -38,7 +39,7 @@ func send_key(key: int, pressed: bool, physical: int = 0, modifiers: int = 0, ec
 	event.echo = echo
 	dispatch(event)
 
-func wheel(button: MouseButton, point: Vector2, factor: float = 1.0, pressed: bool = true, shift: bool = false):
+func wheel(button: MouseButton, point: Vector2, factor: float = 1.0, pressed: bool = true, shift: bool = false, canceled: bool = false):
 	var event := InputEventMouseButton.new()
 	event.button_index = button
 	event.position = point
@@ -46,13 +47,13 @@ func wheel(button: MouseButton, point: Vector2, factor: float = 1.0, pressed: bo
 	event.factor = factor
 	event.pressed = pressed
 	event.shift_pressed = shift
+	event.canceled = canceled
 	dispatch(event)
 
 func gesture(delta: Vector2, point: Vector2, shift: bool = false):
 	var event := InputEventPanGesture.new()
-	event.delta = root.get_final_transform().basis_xform(delta)
-	if OS.has_feature("macos"):
-		event.delta /= DisplayServer.screen_get_scale(root.current_screen)
+	# Cocoa scroll points remain unchanged by the viewport's stretch transform.
+	event.delta = delta
 	event.position = point
 	event.shift_pressed = shift
 	dispatch(event)
@@ -63,10 +64,11 @@ func pinch(factor: float, point: Vector2):
 	event.position = point
 	dispatch(event)
 
-func motion(relative: Vector2, point: Vector2):
+func motion(relative: Vector2, point: Vector2, buttons: int = MOUSE_BUTTON_MASK_LEFT):
 	var event := InputEventMouseMotion.new()
 	event.relative = relative
 	event.position = point
+	event.button_mask = buttons
 	dispatch(event)
 
 func reset_view(level: float = 2.0):
@@ -87,6 +89,7 @@ func settle(frames: int = 60):
 func _run():
 	camera = load("res://game_world/camera.tscn").instantiate()
 	root.add_child(camera)
+	camera.world_clicked.connect(func(position: Vector2): clicked_points.append(position))
 	root.get_node("Console").toggled.connect(func(open: bool): camera.input_enabled = not open)
 	camera.set_process(false)
 	await process_frame
@@ -216,6 +219,9 @@ func _run():
 	pinch(0.0, point)
 	pinch(NAN, point)
 	check(camera.target_zoom == target, "invalid gesture factors cannot corrupt the view")
+	wheel(MOUSE_BUTTON_WHEEL_UP, point, 0.0)
+	wheel(MOUSE_BUTTON_WHEEL_UP, point, NAN)
+	check(camera.target_zoom == target, "zero and invalid wheel deltas do not add a zoom step")
 	for _step in range(50):
 		wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
 	settle()
@@ -233,37 +239,81 @@ func _run():
 	send_key(KEY_MINUS, false)
 	check(camera.target_zoom.x < 2.0, "keyboard '-' zooms out")
 
+	# Native trackpad scroll with sideways drift and a momentum tail must remain
+	# one monotonic zoom at different frame rates, with no hidden pan mode.
+	var middle := root.get_visible_rect().size * 0.5
+	for fps in [30, 60, 144]:
+		reset_view()
+		var previous := camera.zoom.x
+		for frame in range(90):
+			var vertical := -4.0 * exp(-float(frame) / 12.0) if frame < 60 else 0.0
+			gesture(Vector2(3.0 * sin(frame), vertical), middle, bool(frame % 2))
+			camera._process(1.0 / fps)
+			check(camera.zoom.x >= previous - 0.00001 and camera.position.is_zero_approx(), "trackpad momentum zoom stays monotonic without sideways oscillation")
+			previous = camera.zoom.x
+		check(camera.zoom.x > 2.4, "small continuous trackpad deltas accumulate at " + str(fps) + " FPS")
 	reset_view()
-	gesture(Vector2(40, 20), point, true)
-	check(camera.position.is_equal_approx(Vector2(20, 10)) and camera.zoom.x == 2.0, "Shift-scroll pans in both axes without zooming")
+	wheel(MOUSE_BUTTON_WHEEL_LEFT, point)
+	wheel(MOUSE_BUTTON_WHEEL_RIGHT, point)
+	gesture(Vector2(40, 0), point, true)
+	settle()
+	check(camera.position.is_zero_approx() and camera.zoom.x == 2.0, "horizontal scrolling does not shake or pan the world")
+	wheel(MOUSE_BUTTON_WHEEL_UP, middle, 0.25, true, true)
+	check(camera.target_zoom.x > 2.0 and camera.position.is_zero_approx(), "Shift-wheel retains normal zoom behavior")
 	var original_size := root.size
 	for window_size in [Vector2i(960, 600), Vector2i(1920, 1200)]:
 		root.size = window_size
 		await process_frame
 		await process_frame
 		reset_view()
-		gesture(Vector2(40, 20), point, true)
-		check(camera.position.is_equal_approx(Vector2(20, 10)), "trackpad panning compensates for window stretch and Retina scale: " + str(camera.position) + " focus=" + str(camera._window_focused) + " stretch=" + str(root.get_final_transform()))
+		gesture(Vector2(3, -8), middle, true)
+		check(is_equal_approx(camera.target_zoom.x, 2.0 * exp(8.0 * camera.gesture_zoom_sensitivity)), "trackpad zoom sensitivity is unchanged by Retina/window stretch")
+		settle()
+		reset_view()
+		wheel(MOUSE_BUTTON_LEFT, point)
+		motion(Vector2(80, -40), point + Vector2(80, -40))
+		wheel(MOUSE_BUTTON_LEFT, point, 1.0, false)
+		check(camera.position.is_equal_approx(Vector2(-40, 20)), "plain click-drag compensates for window stretch and Retina scale")
 	root.size = original_size
 	await process_frame
 	await process_frame
 	reset_view()
-	send_key(KEY_SPACE, true)
+	var clicks_before := clicked_points.size()
+	anchor = world_at(point)
 	wheel(MOUSE_BUTTON_LEFT, point)
-	motion(Vector2(80, -40), point + Vector2(80, -40))
-	check(camera.position.is_equal_approx(Vector2(-40, 20)), "Space-left-drag follows the pointer at the current zoom: " + str(camera.position))
-	send_key(KEY_SPACE, false)
-	stopped = camera.position
-	motion(Vector2(80, -40), point)
-	check(camera.position == stopped, "releasing Space ends the drag even with the button held")
+	motion(Vector2(1, 1), point + Vector2(1, 1))
+	wheel(MOUSE_BUTTON_LEFT, point + Vector2(1, 1), 1.0, false)
+	check(camera.position.is_zero_approx() and clicked_points.size() == clicks_before + 1 and clicked_points.back().distance_to(anchor) < 0.02,
+		"a slightly jittery click uses the pressed world point without panning")
+	clicks_before = clicked_points.size()
+	wheel(MOUSE_BUTTON_LEFT, point)
+	motion(Vector2.ZERO, point + Vector2(80, -40), 0)
+	check(camera.position.is_equal_approx(Vector2(-40, 20)), "plain left-drag follows the pointer at the current zoom: " + str(camera.position))
 	wheel(MOUSE_BUTTON_LEFT, point, 1.0, false)
+	stopped = camera.position
+	motion(Vector2(80, -40), point, 0)
+	check(camera.position == stopped and clicked_points.size() == clicks_before, "a completed drag never emits an editor click or adds inertia")
 	wheel(MOUSE_BUTTON_MIDDLE, point)
-	motion(Vector2(20, 10), point)
+	motion(Vector2(20, 10), point + Vector2(20, 10), MOUSE_BUTTON_MASK_MIDDLE)
 	check(camera.position.is_equal_approx(stopped - Vector2(10, 5)), "middle-button drag works without a keyboard: " + str(camera.position))
 	wheel(MOUSE_BUTTON_MIDDLE, point, 1.0, false)
 	stopped = camera.position
-	motion(Vector2(20, 10), point)
+	motion(Vector2(20, 10), point, 0)
 	check(camera.position == stopped, "released mouse buttons stop dragging")
+	reset_view()
+	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	camera._process(1.0 / 60.0)
+	wheel(MOUSE_BUTTON_LEFT, point)
+	var drag_zoom := camera.zoom.x
+	gesture(Vector2(0, -8), point)
+	pinch(1.5, point)
+	motion(Vector2(80, -40), point + Vector2(80, -40))
+	camera._process(0.1)
+	check(camera.zoom.x == drag_zoom, "dragging stops pending zoom and suppresses concurrent scroll/pinch")
+	stopped = camera.position
+	wheel(MOUSE_BUTTON_LEFT, point, 1.0, false, false, true)
+	motion(Vector2(20, 10), point, 0)
+	check(camera.position == stopped and clicked_points.size() == clicks_before, "a canceled button release stops the drag without an edit")
 
 	send_key(KEY_D, true)
 	camera._process(0.1)
@@ -278,7 +328,7 @@ func _run():
 	wheel(MOUSE_BUTTON_MIDDLE, point)
 	camera._on_focus_exited()
 	camera._on_focus_entered()
-	motion(Vector2(20, 10), point)
+	motion(Vector2(20, 10), point, MOUSE_BUTTON_MASK_MIDDLE)
 	wheel(MOUSE_BUTTON_MIDDLE, point, 1.0, false)
 	check(camera.position.is_zero_approx(), "focus loss also cancels mouse drags")
 

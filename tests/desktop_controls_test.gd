@@ -6,6 +6,26 @@ var saves := 0
 var fullscreens := 0
 var game
 var native_report := ""
+var native_trace: NativeInputTrace
+
+class NativeInputTrace extends Node:
+	var camera: WorldCamera
+	var events: Array[Dictionary] = []
+	var zoom_frames: Array[float] = []
+	func _input(event: InputEvent):
+		if events.size() >= 512:
+			return
+		if event is InputEventPanGesture:
+			events.append({"type": "scroll", "delta": [event.delta.x, event.delta.y]})
+		elif event is InputEventMagnifyGesture:
+			events.append({"type": "pinch", "factor": event.factor})
+		elif event is InputEventMouseButton:
+			events.append({"type": "button", "button": event.button_index, "pressed": event.pressed, "factor": event.factor, "position": [event.position.x, event.position.y]})
+		elif event is InputEventMouseMotion:
+			events.append({"type": "motion", "buttons": event.button_mask, "delta": [event.relative.x, event.relative.y], "position": [event.position.x, event.position.y]})
+	func _process(_delta: float):
+		if zoom_frames.size() < 512 and (zoom_frames.is_empty() or not is_equal_approx(zoom_frames.back(), camera.zoom.x)):
+			zoom_frames.append(camera.zoom.x)
 
 func _initialize():
 	call_deferred("_run")
@@ -36,6 +56,16 @@ func click(pressed: bool = true, modifiers: int = 0):
 	event.global_position = event.position
 	event.meta_pressed = bool(modifiers & KEY_MASK_META)
 	event.ctrl_pressed = bool(modifiers & KEY_MASK_CTRL)
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func drag(relative: Vector2):
+	var event := InputEventMouseMotion.new()
+	var to_window := root.get_final_transform()
+	event.position = to_window * (root.get_visible_rect().size * 0.5 + relative)
+	event.global_position = event.position
+	event.relative = to_window.basis_xform(relative)
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
@@ -113,12 +143,12 @@ func _run():
 	game.map.is_pen_down = true
 	game.map.pen_tile = WorldTypes.Tile.WATER
 	var revision: int = game.session.world.revision
-	key(KEY_SPACE)
 	click()
+	drag(Vector2(40, 20))
 	click(false)
-	key(KEY_SPACE, false)
 	game.session.step()
-	check(game.session.world.revision == revision, "Space-drag never paints an active editor tool")
+	check(game.session.world.revision == revision and game.camera.position.is_equal_approx(Vector2(-20, -10)), "plain click-drag pans without painting an active editor tool")
+	game.camera.restore_view(Vector2.ZERO, Vector2(2, 2))
 	click(true, KEY_MASK_CTRL)
 	click(false)
 	game.session.step()
@@ -127,6 +157,19 @@ func _run():
 	click(false)
 	game.session.step()
 	check(game.session.world.revision > revision, "ordinary left-click still reaches the editor")
+	game.map.is_pen_down = false
+	var overlay := CanvasLayer.new()
+	root.add_child(overlay)
+	var button := Button.new()
+	button.position = root.get_visible_rect().size * 0.5 - Vector2(50, 20)
+	button.size = Vector2(100, 40)
+	overlay.add_child(button)
+	await process_frame
+	click()
+	drag(Vector2(40, 20))
+	click(false)
+	check(game.camera.position.is_zero_approx(), "dragging a UI control does not pan the world")
+	overlay.queue_free()
 
 	for mode in ["primary-w", "primary-q", "window", "remote"]:
 		var output: Array = []
@@ -159,6 +202,10 @@ func _native_probe(path: String):
 	root.get_node("Settings").save_before_quit = true
 	check(await game.session.new_world(256, 12345) == OK, "native fixture generation")
 	game.camera.set_process(true)
+	native_trace = NativeInputTrace.new()
+	native_trace.camera = game.camera
+	native_trace.process_priority = 100
+	game.add_child(native_trace)
 	native_report = path.path_join("controls.json")
 	DirAccess.make_dir_recursive_absolute(path)
 	game.game_saved.connect(_write_native_report)
@@ -174,12 +221,15 @@ func _write_native_report():
 	var report := {
 		"position": [game.camera.position.x, game.camera.position.y],
 		"zoom": game.camera.zoom.x,
+		"target_zoom": game.camera.target_zoom.x,
 		"window_mode": root.mode,
 		"window_size": [root.size.x, root.size.y],
 		"viewport_size": [root.get_visible_rect().size.x, root.get_visible_rect().size.y],
 		"stretch": [root.get_final_transform().x.x, root.get_final_transform().y.y],
 		"screen_scale": DisplayServer.screen_get_scale(root.current_screen),
 		"closing": game._closing,
+		"input_events": native_trace.events,
+		"zoom_frames": native_trace.zoom_frames,
 	}
 	var file := FileAccess.open(native_report, FileAccess.WRITE)
 	file.store_string(JSON.stringify(report))
