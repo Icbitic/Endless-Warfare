@@ -129,14 +129,33 @@ Custom PNG/SVG regions use `[x, y, width, height]`. Ground regions
 must be 8×8; foliage may be up to 64×64, anchored at the cell's bottom. Custom
 connectivity masks, animation registration and dynamic materials are future additions.
 
+Optional presentation profiles are data-only and also patchable:
+
+```json
+"rendering": {"grass_density": 0.9}
+```
+
+`grass_density` is a finite number from 0 to 1 on terrain definitions. It
+controls procedural tufts and inherits the core land default when omitted.
+Walls and plants accept `shadow_height` from 0 to 24 native pixels and
+`shadow_shape` of `none`, `box`, `canopy` or `bush`, for example:
+
+```json
+"rendering": {"shadow_height": 10, "shadow_shape": "canopy"}
+```
+
+These profiles feed the [3D foliage presentation pass](FOLIAGE_RENDERING.md),
+not collision or simulation. Unspecified fields retain the renderer's visual
+inheritance defaults; missing profiles preserve older definition fingerprints.
+
 Patches change names, visuals, behaviors and flags, never identity or layer.
 Missing targets fail; later patches win in load order. One frozen registry owns
 the resulting definitions. Core handles 0–18 remain reserved; mod handles are
 assigned by sorted namespaced IDs. Appending core content can shift mod handles;
 saves remap by namespaced ID, including older tables that omit newer core IDs.
 Rendering compiles images into one shelf-packed atlas on
-the main thread. Workers read immutable metadata and chunk copies, retaining
-two meshes per chunk and the bounded view cache.
+the main thread. Workers read immutable metadata and chunk copies, producing
+the atlas meshes and volumetric foliage buffers within the bounded view cache.
 
 ## Code SDK
 

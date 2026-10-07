@@ -12,6 +12,9 @@ var snapshot: WorldData
 var visuals: TileVisuals
 var ground: Array = []
 var plants: Array = []
+var ground_3d: Array = []
+var foliage: Dictionary = {}
+var build_foliage: bool = true
 var plant_count: int = 0
 var cells: Array[PackedInt32Array] = []
 
@@ -66,12 +69,16 @@ func build() -> void:
 					if source < 0:
 						continue
 					texture_region = visuals.region(layer, source, mask, pos)
-				ground_builder.quad(Rect2(x * 8, y * 8, 8, 8), texture_region)
+				var kind = 8 if layer == 5 else (7 if layer == 4 else (6 if layer == 3 else (10 if layer == 2 else (9 if layer == 1 else 11))))
+				ground_builder.quad(Rect2(x * 8, y * 8, 8, 8), texture_region, Vector4(0, 0, 0, kind))
 		if layer == WorldTypes.Layer.PATH and bridge_halo:
 			_build_bridges(ground_builder, origin)
 	_build_plants(plant_builder, origin)
 	ground = ground_builder.finish()
 	plants = plant_builder.finish()
+	if build_foliage:
+		ground_3d = FoliageChunkBuilder.ground_arrays(ground)
+		foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed)
 	snapshot = null
 
 func _build_plants(builder: MeshBuilder, origin: Vector2i) -> void:
@@ -125,7 +132,7 @@ func _build_bridges(builder: MeshBuilder, origin: Vector2i) -> void:
 			var rect = Rect2(Vector2(x, y) * WorldTypes.CELL_SIZE, region.size)
 			var clipped = rect.intersection(bounds)
 			if clipped.has_area():
-				builder.quad(clipped, Rect2(region.position + clipped.position - rect.position, clipped.size))
+				builder.quad(clipped, Rect2(region.position + clipped.position - rect.position, clipped.size), Vector4(0, 0, 0, 9))
 
 func _build_terrain(builder: MeshBuilder, origin: Vector2i) -> void:
 	# Display tiles sit between simulation cell centers. Clip to this chunk's

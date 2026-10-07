@@ -1,5 +1,13 @@
 # Environment animation
 
+The default grass system has been replaced by a dedicated 3D pixel-art pass.
+See [volumetric foliage](FOLIAGE_RENDERING.md) for tufts, shared wind, real
+height-aware shadow receiving, streaming and interaction. This page documents
+the original sprite strips retained for water, tree/crop foregrounds and the
+optional 2D fallback. Authored static shadows and small grass frame strips are
+used by that fallback; the default renderer uses directional shadow maps and
+procedural 3D grass instead.
+
 Water ripples, a wet shoreline shimmer, living tree/bush crowns, small wild
 grass blades and young/ripe crop tips move in native pixel steps. Original PNGs
 and TileSets are unchanged. Separate eight-frame strips are in
@@ -44,7 +52,7 @@ definitions inheriting supported built-in art receive its animation. If a mod
 atlas has no space under the existing 4096-pixel height budget, foliage/grass
 retain their original static art. Water still animates.
 
-Each chunk still has two meshes. Workers read frozen values, and foliage
+The 2D fallback has two meshes per chunk. Workers read frozen values, and foliage
 overhangs are clipped into each chunk from the same neighboring snapshot. Custom
 attributes carry complete atlas bounds, the original world-space sprite origin,
 frame stride and animation kind. Clipped halves use identical bounds and origins

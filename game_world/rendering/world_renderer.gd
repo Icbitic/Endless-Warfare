@@ -2,13 +2,38 @@ class_name WorldRenderer
 extends Node2D
 
 @export_range(16, 256) var max_cached_chunks: int = 96
-@export_range(1, 4) var max_worker_jobs: int = 2
+@export_range(1, 4) var max_worker_jobs: int = 4
 @export var frame_budget_usec: int = 2000
 @export var environmental_animation: bool = true:
 	set(value):
 		environmental_animation = value
-		if _atlas_material:
-			_atlas_material.set_shader_parameter("environmental_animation", value)
+		_set_environment_parameter("environmental_animation", value)
+@export var volumetric_foliage: bool = true:
+	set(value):
+		volumetric_foliage = value
+		if _foliage_pass:
+			_foliage_pass.visible = value
+		for coords in _cache:
+			_set_visible(coords, active_chunks.has(coords))
+		refresh()
+@export var procedural_grass: bool = true:
+	set(value):
+		procedural_grass = value
+		if _foliage_pass:
+			_foliage_pass.set_grass_enabled(value)
+@export var foliage_lighting: bool = true:
+	set(value):
+		foliage_lighting = value
+		_set_environment_parameter("foliage_lighting", value)
+@export_range(0.0, 1.5) var wind_strength: float = 1.0:
+	set(value):
+		wind_strength = clampf(value, 0.0, 1.5)
+		_set_environment_parameter("wind_strength", wind_strength)
+@export var sun_slope = Vector2(-0.7, -0.8):
+	set(value):
+		sun_slope = value.clamp(Vector2(-0.95, -0.95), Vector2(0.95, 0.95))
+		if _foliage_pass:
+			_foliage_pass.set_sun(sun_slope)
 var world: WorldData
 var active_chunks: Dictionary[Vector2i, bool] = {}
 var _cache: Dictionary = {}
@@ -17,6 +42,7 @@ var _versions: Dictionary[Vector2i, int] = {}
 var _jobs: Dictionary[Vector2i, ChunkMeshJob] = {}
 var _visuals: TileVisuals
 var _atlas_material: ShaderMaterial
+var _foliage_pass: FoliageViewport
 var _epoch: int = 0
 var _clock: int = 0
 var _last_rect = Rect2i()
@@ -31,22 +57,50 @@ func _ready() -> void:
 	_atlas_material = ShaderMaterial.new()
 	_atlas_material.shader = preload("res://core/rendering/tile_atlas.gdshader")
 	_atlas_material.set_shader_parameter("environmental_animation", environmental_animation)
+	_foliage_pass = FoliageViewport.new()
+	add_child(_foliage_pass)
+	move_child(_foliage_pass, 0)
+	_foliage_pass.visible = volumetric_foliage
+	_foliage_pass.set_grass_enabled(procedural_grass)
+	_foliage_pass.set_sun(sun_slope)
+	_set_environment_parameter("wind_strength", wind_strength)
+	_set_environment_parameter("foliage_lighting", foliage_lighting)
+	_set_environment_parameter("environmental_animation", environmental_animation)
 	_set_animation_textures()
+
+func _set_environment_parameter(key: String, value: Variant) -> void:
+	if _atlas_material:
+		_atlas_material.set_shader_parameter(key, value)
+	if _foliage_pass:
+		_foliage_pass.set_parameter(key, value)
 
 func _set_animation_textures() -> void:
 	_atlas_material.set_shader_parameter("water_frames", _visuals.water_frames)
 	_atlas_material.set_shader_parameter("water_color", _visuals.water_color)
+	if _foliage_pass:
+		_foliage_pass.configure(_visuals)
 
 func set_animation_time(seconds: float = -1.0) -> void:
 	# A fixed presentation clock supports previews and exact pixel regression.
 	# Negative selects GPU time; normal gameplay does no per-frame material work.
-	_atlas_material.set_shader_parameter("animation_time", seconds)
+	_set_environment_parameter("animation_time", seconds)
+
+func set_foliage_interactors(values: Array[Vector4]) -> void:
+	# Map-local native pixels, radius and strength. Future pawn presenters can
+	# update this bounded GPU input without modifying cells or rebuilding grass.
+	var bounded: Array[Vector4] = []
+	for value in values.slice(0, 16):
+		bounded.append(Vector4(value.x, value.y, maxf(value.z, 0.01), clampf(value.w, 0.0, 1.0)))
+	_set_environment_parameter("interactor_count", bounded.size())
+	bounded.resize(16)
+	_set_environment_parameter("interactors", bounded)
 
 func bind_world(value: WorldData) -> void:
 	if world and world.cells_changed.is_connected(_on_cells_changed):
 		world.cells_changed.disconnect(_on_cells_changed)
 	_epoch += 1
 	world = value
+	set_foliage_interactors([])
 	if _visuals == null or _visuals.registry_fingerprint != world.content.fingerprint():
 		_visuals = TileVisuals.new(world.content)
 		_set_animation_textures()
@@ -55,6 +109,7 @@ func bind_world(value: WorldData) -> void:
 		entry.ground.queue_free()
 		entry.plants.queue_free()
 	_cache.clear()
+	_foliage_pass.clear()
 	_versions.clear()
 	active_chunks.clear()
 	_desired.clear()
@@ -84,6 +139,7 @@ func _process(_delta: float) -> void:
 	if world == null:
 		return
 	var started = Time.get_ticks_usec()
+	_foliage_pass.sync_camera()
 	_clock += 1
 	_update_visible_chunks()
 	# Finished jobs are synchronized before reading their result arrays.
@@ -108,13 +164,22 @@ func _update_visible_chunks() -> void:
 	var inverse = get_global_transform_with_canvas().affine_inverse()
 	var first = (inverse * Vector2.ZERO) / WorldTypes.CELL_SIZE
 	var last = (inverse * get_viewport_rect().size) / WorldTypes.CELL_SIZE
-	var rect = Rect2i(Vector2i(first.floor()), Vector2i((last - first).ceil())).grow(WorldTypes.CHUNK_SIZE * 2)
-	rect = rect.intersection(Rect2i(0, 0, world.map_size, world.map_size))
-	if not rect.has_area():
-		return
-	var start = WorldData.chunk_at(rect.position)
-	var end = WorldData.chunk_at(rect.end - Vector2i.ONE)
-	var chunk_rect = Rect2i(start, end - start + Vector2i.ONE)
+	var visible_rect = Rect2i(Vector2i(first.floor()), Vector2i((last - first).ceil()))
+	var start: Vector2i
+	var end: Vector2i
+	var chunk_rect: Rect2i
+	# Deeper prefetch keeps expensive foliage ahead of fast pans, but must fit
+	# an explicitly smaller cache (and shrink at wide zooms) rather than pinning
+	# more desired chunks than the cache can evict.
+	for padding in range(3, -1, -1):
+		var rect = visible_rect.grow(WorldTypes.CHUNK_SIZE * padding).intersection(Rect2i(0, 0, world.map_size, world.map_size))
+		if not rect.has_area():
+			return
+		start = WorldData.chunk_at(rect.position)
+		end = WorldData.chunk_at(rect.end - Vector2i.ONE)
+		chunk_rect = Rect2i(start, end - start + Vector2i.ONE)
+		if chunk_rect.get_area() <= max_cached_chunks:
+			break
 	if chunk_rect == _last_rect:
 		return
 	_last_rect = chunk_rect
@@ -134,8 +199,9 @@ func _update_visible_chunks() -> void:
 
 func _set_visible(coords: Vector2i, value: bool) -> void:
 	var entry: Dictionary = _cache[coords]
-	entry.ground.visible = value
+	entry.ground.visible = value and not volumetric_foliage
 	entry.plants.visible = value
+	_foliage_pass.set_chunk_visible(coords, value)
 	entry.used = _clock
 	if value:
 		active_chunks[coords] = true
@@ -158,6 +224,7 @@ func _schedule() -> void:
 		job.epoch = _epoch
 		job.version = _versions.get(coords, 0)
 		job.visuals = _visuals
+		job.build_foliage = volumetric_foliage
 		job.snapshot = world.capture_region(coords)
 		_jobs[coords] = job
 		job.task_id = WorkerThreadPool.add_task(job.build, false, "Build world chunk")
@@ -174,8 +241,11 @@ func _install(job: ChunkMeshJob) -> void:
 			view.material = _atlas_material
 			get_node("Ground" if key == "ground" else "Foliage").add_child(view)
 		_cache[coords] = entry
-	entry.ground.mesh = _make_mesh(job.ground)
+	entry.ground.mesh = null if job.build_foliage else _make_mesh(job.ground)
 	entry.plants.mesh = _make_mesh(job.plants)
+	if not job.foliage.is_empty():
+		_foliage_pass.install(coords, job.ground_3d, job.foliage)
+	entry.grass_count = job.foliage.get("count", 0)
 	entry.version = job.version
 	entry.count = job.plant_count
 	entry.cells = job.cells
@@ -204,13 +274,15 @@ func _evict() -> void:
 			break
 		_cache[oldest].ground.queue_free()
 		_cache[oldest].plants.queue_free()
+		_foliage_pass.remove_chunk(oldest)
 		_cache.erase(oldest)
 
 func _on_cells_changed(positions: Array[Vector2i]) -> void:
 	var changed: Dictionary[Vector2i, bool] = {}
 	for pos in positions:
-		for y in range(-1, 2):
-			for x in range(-1, 2):
+		var halo = _visuals.foliage_halo.max(Vector2i.ONE)
+		for y in range(-halo.y, halo.y + 1):
+			for x in range(-halo.x, halo.x + 1):
 				changed[WorldData.chunk_at(pos + Vector2i(x, y))] = true
 	for coords in changed:
 		_versions[coords] = _versions.get(coords, 0) + 1

@@ -4,7 +4,7 @@ The supported entry point is `Main.tscn`. This audit covers active project imple
 
 | Area | Active implementation |
 |---|---|
-| Rendering | Worker-built indexed `ArrayMesh` chunks, two `MeshInstance2D` nodes per cached chunk, two concurrent jobs, two-chunk prefetch, 96-chunk LRU cache, soft 2 ms upload budget. Replaces synchronous per-cell TileMap/autotile work and per-plant nodes. |
+| Rendering | Worker-built chunk arrays, a private native-resolution 3D foliage pass, instanced grass tufts, real directional shadows and original 2D foreground sprites. Four concurrent jobs, adaptive three-chunk prefetch, 96-chunk cache and soft 2 ms upload budget. The original 2D atlas pass remains available for regression/fallback. |
 | Thread ownership | Main-thread snapshots with copied terrain and overlays; workers only build value arrays. Epoch/version checks reject stale results. Pending jobs are joined on teardown. |
 | Camera | Physical WASD plus arrows, separate game/UI actions, frame-rate-independent immediate movement, preserved short taps, smooth zoom, explicit world bounds and console input gating. |
 | World generation | Seeded `FastNoiseLite`, validated profiles, independent landscape/ruin/vegetation passes and packed worker-owned buffers. Direct chunk materialization avoids repeated validated writes during bulk generation. Original grass/water artwork and tile IDs are retained. |
@@ -43,7 +43,7 @@ The original migration's packed-buffer generator created this 512×512 test worl
 
 ## Deliberate choices and remaining limits
 
-The Compatibility renderer is retained for this unlit 2D pixel-art scene. Godot recommends it as a starting point for 2D and broad hardware support; replacing it with Forward+ alone would not address the measured CPU bottleneck. The chunk meshes also work independently of that backend choice. See [Godot's renderer guide](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html).
+The Compatibility renderer supports the current 3D pixel grass, orthographic viewport and directional shadow maps on Apple M2. The migration measurements above precede that foliage overhaul; current checks and timings are in [foliage rendering](FOLIAGE_RENDERING.md). See [Godot's renderer guide](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html) for backend capabilities.
 
 The original atlas metadata is compiled once into lookup tables. Land/water are rendered from four terrain samples on a display grid offset by half a cell, covering every corner configuration without unsupported grass-icon fallbacks. Shared tiles are clipped to chunk bounds. A shader clamps each quad to its atlas region to prevent texture bleed while zooming or panning. The original artwork and TileSet resources stay unchanged; the old per-cell compatibility renderer is archived.
 

@@ -49,6 +49,8 @@ func _run():
 	check(DirAccess.make_dir_recursive_absolute(directory) == OK, "capture directory created")
 	viewport = _viewport()
 	renderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
+	renderer.volumetric_foliage = false
+	renderer.foliage_lighting = false
 	renderer.environmental_animation = false
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	viewport.add_child(renderer)

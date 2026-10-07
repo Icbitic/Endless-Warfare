@@ -28,6 +28,8 @@ var animation_regions: Dictionary = {}
 var foliage_halo = Vector2i.ONE
 var water_frames: Texture2D
 var water_color: Color
+var _render_profiles = PackedVector3Array()
+var _grass_masks: Dictionary = {}
 
 func _init(registry: ContentRegistry = null) -> void:
 	if registry == null:
@@ -80,6 +82,7 @@ func _init(registry: ContentRegistry = null) -> void:
 	_compile_content(registry)
 	_compile_animation_frames()
 	texture_size = texture.get_size()
+	_compile_receiver_masks()
 	for region in plant_regions.values():
 		foliage_halo.x = maxi(foliage_halo.x, ceili(region.size.x / WorldTypes.CELL_SIZE) - 1)
 		foliage_halo.y = maxi(foliage_halo.y, ceili(region.size.y / WorldTypes.CELL_SIZE) - 1)
@@ -240,12 +243,28 @@ func _compile_content(registry: ContentRegistry) -> void:
 	_road_connections.resize(registry.count())
 	_bridge_tiles.resize(registry.count())
 	_farm_stages.resize(registry.count())
+	_render_profiles.resize(registry.count())
 	for tile in range(registry.count()):
 		var definition = registry.definition(tile)
 		var layer = int(definition.layer)
 		var visual: Dictionary = definition.visual
+		var profile = Vector3(1, 5, 0) if layer == WorldTypes.Layer.WALL else Vector3.ZERO
+		var base_id = registry.resolve(visual.get("base", ""))
+		if base_id == WorldTypes.Tile.LAND:
+			profile.z = 0.9
+		elif base_id == WorldTypes.Tile.TREE:
+			profile = Vector3(2, 12, 0)
+		elif base_id == WorldTypes.Tile.BUSH:
+			profile = Vector3(3, 4, 0)
+		var settings: Dictionary = definition.get("rendering", {})
+		if settings.has("grass_density"):
+			profile.z = float(settings.grass_density)
+		if settings.has("shadow_height"):
+			profile.y = float(settings.shadow_height)
+		if settings.has("shadow_shape"):
+			profile.x = ["none", "box", "canopy", "bush"].find(settings.shadow_shape)
+		_render_profiles[tile] = profile
 		if visual.has("base"):
-			var base_id = registry.resolve(visual.base)
 			_sources[tile] = TileCatalog.source_for(base_id)
 			_visual_layers[tile] = TileCatalog.visual_layer_for(base_id)
 			if base_id in FARM_TILES:
@@ -282,6 +301,41 @@ func _compile_content(registry: ContentRegistry) -> void:
 			_regions[tile] = rect
 			if layer == 5:
 				plant_regions[tile] = rect
+
+func shadow_profile(tile: int) -> Vector2:
+	if not has_tile(tile):
+		return Vector2.ZERO
+	var profile = _render_profiles[tile]
+	return Vector2(profile.x, profile.y)
+
+func grass_density(tile: int) -> float:
+	return _render_profiles[tile].z if has_tile(tile) else 0.0
+
+func _compile_receiver_masks() -> void:
+	var regions: Array[Rect2] = []
+	for options in _terrain_lookup:
+		regions.append_array(options)
+	for options in _mud_terrain_lookup.values():
+		regions.append_array(options)
+	var image = texture.get_image()
+	var grass = image.get_pixel(0, 0)
+	var blade_colors: Array[int] = []
+	var poses: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://asset/animations/foliage-poses.json"))
+	for color in poses.grass.blade_colors:
+		blade_colors.append(Color(color).to_rgba32())
+	for region in regions:
+		if _grass_masks.has(region):
+			continue
+		var mask = PackedByteArray()
+		mask.resize(64)
+		for y in range(8):
+			for x in range(8):
+				var pixel = image.get_pixel(int(region.position.x) + x, int(region.position.y) + y)
+				mask[y * 8 + x] = 255 if pixel == grass or pixel.to_rgba32() in blade_colors else 0
+		_grass_masks[region] = mask
+
+func grass_mask(region: Rect2) -> PackedByteArray:
+	return _grass_masks[region]
 
 func has_tile(tile: int) -> bool:
 	return tile >= 0 and tile < _sources.size()

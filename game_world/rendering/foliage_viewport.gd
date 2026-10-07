@@ -1,0 +1,208 @@
+class_name FoliageViewport
+extends Node2D
+
+# A dedicated, native-resolution 3D presentation pass. It knows nothing about
+# commands, jobs or network state; all its geometry comes from chunk snapshots.
+var viewport: SubViewport
+var camera: Camera3D
+var sun: DirectionalLight3D
+var scene: Node3D
+var display: Sprite2D
+var chunks: Dictionary = {}
+var terrain_material: ShaderMaterial
+var grass_material: ShaderMaterial
+var caster_material: ShaderMaterial
+var grass_mesh: ArrayMesh
+var caster_meshes: Array[Mesh] = []
+var grass_enabled = true
+var _last_rect = Rect2()
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	viewport = SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.msaa_3d = Viewport.MSAA_DISABLED
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	viewport.use_taa = false
+	add_child(viewport)
+	scene = Node3D.new()
+	viewport.add_child(scene)
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	camera.near = 1.0
+	camera.far = 1000.0
+	camera.rotation.x = -deg_to_rad(FoliageChunkBuilder.CAMERA_PITCH)
+	scene.add_child(camera)
+	camera.current = true
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_bias = 0.025
+	sun.shadow_normal_bias = 0.0
+	sun.directional_shadow_max_distance = 700.0
+	scene.add_child(sun)
+	set_sun(Vector2(-0.7, -0.8))
+	var environment = WorldEnvironment.new()
+	var settings = Environment.new()
+	settings.background_mode = Environment.BG_COLOR
+	settings.background_color = Color.TRANSPARENT
+	settings.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	settings.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	environment.environment = settings
+	scene.add_child(environment)
+	display = Sprite2D.new()
+	display.texture = viewport.get_texture()
+	add_child(display)
+	terrain_material = ShaderMaterial.new()
+	terrain_material.shader = preload("res://core/rendering/terrain_3d.gdshader")
+	grass_material = ShaderMaterial.new()
+	grass_material.shader = preload("res://core/rendering/volumetric_grass.gdshader")
+	caster_material = ShaderMaterial.new()
+	caster_material.shader = preload("res://core/rendering/foliage_caster.gdshader")
+	grass_mesh = _make_tuft()
+	var wall = BoxMesh.new()
+	wall.size = Vector3.ONE
+	var canopy = SphereMesh.new()
+	canopy.radius = 0.5
+	canopy.height = 1.0
+	canopy.radial_segments = 8
+	canopy.rings = 5
+	caster_meshes = [wall, canopy, canopy]
+	sync_camera()
+
+func configure(visuals: TileVisuals) -> void:
+	terrain_material.set_shader_parameter("atlas", visuals.texture)
+	terrain_material.set_shader_parameter("water_frames", visuals.water_frames)
+	terrain_material.set_shader_parameter("water_color", visuals.water_color)
+
+func set_parameter(key: String, value: Variant) -> void:
+	for material in [terrain_material, grass_material, caster_material]:
+		if material:
+			material.set_shader_parameter(key, value)
+
+func set_sun(slope: Vector2) -> void:
+	if sun:
+		# Rays move away from the sun in +map X/Y. An actual directional shadow
+		# map therefore intersects moving leaf geometry at its rendered height.
+		var direction = Vector3(-slope.x, -1.0, -slope.y * FoliageChunkBuilder.GROUND_SCALE).normalized()
+		var up = Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.99 else Vector3.UP
+		sun.quaternion = Basis.looking_at(direction, up).get_rotation_quaternion()
+
+func install(coords: Vector2i, ground: Array, foliage: Dictionary) -> void:
+	remove_chunk(coords)
+	var holder = Node3D.new()
+	holder.position = Vector3(coords.x * FoliageChunkBuilder.PIXELS, 0, coords.y * FoliageChunkBuilder.PIXELS * FoliageChunkBuilder.GROUND_SCALE)
+	scene.add_child(holder)
+	var terrain = MeshInstance3D.new()
+	terrain.mesh = _make_surface(ground)
+	terrain.material_override = terrain_material
+	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(terrain)
+	var grass = _instances(grass_mesh, foliage.grass, grass_material)
+	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grass.visible = grass_enabled
+	holder.add_child(grass)
+	for kind in range(3):
+		if foliage.casters[kind].is_empty():
+			continue
+		var caster = _instances(caster_meshes[kind], foliage.casters[kind], caster_material)
+		caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		holder.add_child(caster)
+	chunks[coords] = {"node": holder, "grass": grass, "count": foliage.count}
+
+func set_chunk_visible(coords: Vector2i, value: bool) -> void:
+	if chunks.has(coords):
+		chunks[coords].node.visible = value
+
+func set_grass_enabled(value: bool) -> void:
+	grass_enabled = value
+	for entry in chunks.values():
+		entry.grass.visible = value
+
+func remove_chunk(coords: Vector2i) -> void:
+	if chunks.has(coords):
+		chunks[coords].node.visible = false
+		chunks[coords].node.queue_free()
+		chunks.erase(coords)
+
+func clear() -> void:
+	for coords in chunks.keys():
+		remove_chunk(coords)
+
+func sync_camera() -> void:
+	if camera == null:
+		return
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
+	var inverse = get_global_transform_with_canvas().affine_inverse()
+	var first = inverse * Vector2.ZERO
+	var last = inverse * get_viewport_rect().size
+	# Snap the render grid in WORLD coordinates, never screen coordinates.
+	# Panning moves the image smoothly without making leaf pixels crawl.
+	var rect = Rect2(first.floor(), (last.ceil() - first.floor()).max(Vector2.ONE))
+	if rect == _last_rect:
+		return
+	_last_rect = rect
+	viewport.size = Vector2i(rect.size)
+	camera.size = rect.size.y
+	var center = rect.get_center()
+	var pitch = deg_to_rad(FoliageChunkBuilder.CAMERA_PITCH)
+	camera.position = Vector3(center.x, 350.0 * sin(pitch), center.y * FoliageChunkBuilder.GROUND_SCALE + 350.0 * cos(pitch))
+	display.position = center
+
+func _instances(mesh: Mesh, buffer: PackedFloat32Array, material: Material) -> MultiMeshInstance3D:
+	var instances = MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.use_custom_data = true
+	instances.mesh = mesh
+	instances.instance_count = buffer.size() / FoliageChunkBuilder.INSTANCE_FLOATS
+	instances.buffer = buffer
+	instances.custom_aabb = AABB(Vector3(-20, -10, -20), Vector3(296, 80, 353))
+	var view = MultiMeshInstance3D.new()
+	view.multimesh = instances
+	view.material_override = material
+	return view
+
+func _make_surface(arrays: Array) -> ArrayMesh:
+	if arrays.is_empty():
+		return null
+	var mesh = ArrayMesh.new()
+	var flags = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+	return mesh
+
+func _make_tuft() -> ArrayMesh:
+	# Three tapered, curved ribbons form a small volume. Geometry, rather than
+	# a flat texture recolor, supplies silhouettes and depth under gusts.
+	var vertices = PackedVector3Array()
+	var normals = PackedVector3Array()
+	var uvs = PackedVector2Array()
+	var indices = PackedInt32Array()
+	for blade in range(3):
+		var angle = float(blade) * TAU / 3.0 + 0.3
+		var side = Vector3(cos(angle), 0, sin(angle))
+		var bend = Vector3(-sin(angle), 0, cos(angle))
+		var start = vertices.size()
+		for section in range(5):
+			var t = section / 4.0
+			var height = t * (1.0 - blade * 0.12)
+			var width = (1.0 - t * t) * 0.58
+			var center = bend * (t * t * (0.65 + blade * 0.12)) + side * (blade - 1) * 0.25 + Vector3.UP * height
+			for sign_value in [-1.0, 1.0]:
+				vertices.append(center + side * width * sign_value)
+				normals.append(Vector3.UP)
+				uvs.append(Vector2((sign_value + 1.0) * 0.5, t))
+		for section in range(4):
+			var offset = start + section * 2
+			indices.append_array(PackedInt32Array([offset, offset + 1, offset + 2, offset + 1, offset + 3, offset + 2]))
+	var arrays = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh

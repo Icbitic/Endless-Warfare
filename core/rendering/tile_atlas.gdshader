@@ -1,7 +1,7 @@
 shader_type canvas_item;
 
-uniform bool environmental_animation = true;
-uniform float animation_time = -1.0;
+#include "res://core/rendering/foliage_wind.gdshaderinc"
+uniform bool foliage_lighting = true;
 uniform sampler2D water_frames : filter_nearest, repeat_disable;
 uniform vec4 water_color = vec4(0.3254902, 0.4705882, 0.4352941, 1.0);
 uniform float water_strength : hint_range(0.0, 1.0) = 0.62;
@@ -53,6 +53,12 @@ void fragment() {
 	vec2 frame_offset = vec2(0.0);
 	if (environmental_animation && motion.z > 0.0) {
 		frame_offset.y = wind_frame(clock, motion.xy, motion.w) * motion.z;
+		if (foliage_lighting && motion.w > 3.5) {
+			vec2 size = (atlas_bounds.zw - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE;
+			float wind = foliage_wind(motion.xy + vec2(size.x * 0.5, size.y - 1.0), 0.0).x;
+			float frame = abs(wind) < 0.12 ? 0.0 : (wind < 0.0 ? (abs(wind) > 0.3 ? 2.0 : 1.0) : (wind > 0.3 ? 6.0 : 5.0));
+			frame_offset.y = frame * motion.z;
+		}
 		safe_uv += frame_offset;
 	}
 	vec4 pixel = texture(TEXTURE, safe_uv);

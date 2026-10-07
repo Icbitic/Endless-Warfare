@@ -39,8 +39,10 @@ func register_tile(owner: String, value: Variant) -> Error:
 	if _definitions.size() + _pending.size() >= MAX_DEFINITIONS or not SaveService.integer(value.get("layer"), 0, 5):
 		return ERR_INVALID_DATA
 	for key in value:
-		if not key in ["id", "name", "layer", "visual", "behavior", "walkable", "supports_objects", "blocks_movement", "supports_bridges", "spans_water"]:
+		if not key in ["id", "name", "layer", "visual", "behavior", "walkable", "supports_objects", "blocks_movement", "supports_bridges", "spans_water", "rendering"]:
 			return ERR_INVALID_DATA
+	if value.has("rendering") and not _valid_rendering(value.rendering, int(value.layer)):
+		return ERR_INVALID_DATA
 	for key in ["walkable", "supports_objects", "blocks_movement", "supports_bridges", "spans_water"]:
 		if value.has(key) and not value[key] is bool:
 			return ERR_INVALID_DATA
@@ -73,7 +75,27 @@ func register_tile(owner: String, value: Variant) -> Error:
 		return ERR_INVALID_DATA
 	_pending[id] = {"id": id, "name": value.get("name", id), "layer": int(value.layer), "source": -1, "visual": visual, "behavior": behavior, "walkable": value.get("walkable", value.layer == 0), "supports_objects": value.get("supports_objects", value.layer == 0), "blocks_movement": value.get("blocks_movement", value.layer == 4),
 		"supports_bridges": value.get("supports_bridges", false), "spans_water": value.get("spans_water", false)}
+	if value.has("rendering"):
+		_pending[id].rendering = value.rendering.duplicate(true)
 	return OK
+
+static func _valid_rendering(value: Variant, layer: int) -> bool:
+	if not value is Dictionary:
+		return false
+	for key in value:
+		if key not in ["grass_density", "shadow_height", "shadow_shape"]:
+			return false
+		if key == "shadow_shape":
+			if value[key] not in ["none", "box", "canopy", "bush"] or layer not in [4, 5]:
+				return false
+		else:
+			if not (value[key] is float or value[key] is int) or not is_finite(float(value[key])):
+				return false
+			if key == "grass_density" and (layer != 0 or value[key] < 0 or value[key] > 1):
+				return false
+			if key == "shadow_height" and (layer not in [4, 5] or value[key] < 0 or value[key] > 24):
+				return false
+	return true
 
 func add_asset(id: String, bytes: PackedByteArray) -> void:
 	assert(not _frozen)
@@ -85,7 +107,7 @@ func patch_tile(owner: String, target: String, changes: Variant) -> Error:
 	if not changes is Dictionary or changes.is_empty() or not ModData.content_id(target):
 		return ERR_INVALID_DATA
 	for key in changes:
-		if key not in ["name", "visual", "behavior", "walkable", "supports_objects", "blocks_movement", "supports_bridges", "spans_water"]:
+		if key not in ["name", "visual", "behavior", "walkable", "supports_objects", "blocks_movement", "supports_bridges", "spans_water", "rendering"]:
 			return ERR_UNAUTHORIZED
 	var original: Dictionary = _pending.get(target, {}) if not _ids.has(target) else _definitions[_ids[target]]
 	if original.is_empty():

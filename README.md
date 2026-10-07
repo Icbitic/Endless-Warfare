@@ -6,7 +6,7 @@ A Godot **4.7.2** terrain/world prototype, migrated from the original Godot 3 pr
 
 ## Run
 
-Open `project.godot` in Godot 4.7.2 and press **F5**. The Compatibility renderer is used for the pixel artwork. Generation runs on a worker thread; nearby chunk meshes are built on the worker pool and uploaded within a per-frame budget. Recently visited chunks remain cached, and foliage is batched into meshes.
+Open `project.godot` in Godot 4.7.2 and press **F5**. The Compatibility renderer is used for the pixel artwork and the 3D foliage pass. Generation runs on a worker thread; nearby chunk geometry is built on the worker pool and uploaded within a per-frame budget. Recently visited chunks remain cached, and grass is batched into shared `MultiMesh` tufts.
 
 - Move: WASD / arrow keys.
 - Zoom: mouse wheel.
@@ -21,7 +21,7 @@ Set `map_size` and `world_seed` in `settings.json` to configure a new world. Exi
 
 New worlds form separate islands with irregular coasts, enclosed pools, muddy banks, woodland and sparse ruins. Rivers are disabled by default. Larger ruins include courtyard compounds, L-shaped manors, farm compounds, workshops, chapels and gatehouses, with distinct wings, yards and outbuildings. Floors are mostly clean and collapse damage forms connected sections. One-cell roads connect actual ruin entrances with natural bends; short bridges cross suitable sea gaps and provide walkable decks. Abandoned fields use stepped, L-shaped, terraced and divided-parcel outlines, with beds fitted to the fences, grass aisles, open gates and complete access paths. Intact fences block movement; crop growth and harvesting are not implemented. A lone ruin has no roads wandering into empty land beyond its farm access. Natural mud is terrain handle 14, bridges append handle 15, and farm soil/crops append handles 16–18; original IDs and older saved cells remain readable. The original artwork and TileSets are unchanged. See [terrain generation](docs/TERRAIN_GENERATION.md) for profiles, compatibility and rendered previews.
 
-Water, shorelines, living trees, bushes, grass blades and crop tips animate in subtle native pixel steps. Separate frame assets preserve the original artwork. Playback uses the shared chunk shader, with fixed trunks/roots and no per-plant nodes or mesh rebuilds. Existing saved worlds gain the visual motion automatically. See [environment animation](docs/ENVIRONMENT_ANIMATION.md) for artwork, controls and previews.
+Grass now uses a dedicated 3D pixel-art pass with dense curved tufts, meadow palettes, travelling gusts and real shadows received at each moving blade's height. Swaying canopy geometry casts dynamic shadows onto grass and floors, while original tree/crop sprites remain in the foreground. A native-resolution orthographic viewport retains the existing cell grid and pixel edges. Water, shorelines and crop tips retain their animation. Roots and trunks stay fixed; playback adds no per-blade nodes, mesh rebuilds or simulation updates. Original artwork is preserved and existing worlds use the new rendering automatically. See [foliage rendering](docs/FOLIAGE_RENDERING.md) for architecture, controls, mod profiles, interaction and verification.
 
 ## Co-op foundation
 

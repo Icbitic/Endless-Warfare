@@ -1,0 +1,118 @@
+class_name FoliageChunkBuilder
+extends RefCounted
+
+# Presentation coordinates: X is map X, Z is map Y, Y is foliage height.
+# Stretching Z cancels the orthographic camera's foreshortening, so ground
+# tiles and the existing 2D simulation still share exactly the same grid.
+const CAMERA_PITCH = 55.0
+const GROUND_SCALE = 1.2207745888 # 1 / sin(55 degrees)
+const HEIGHT_SCALE = 1.7434467956 # 1 / cos(55 degrees)
+const STRIDE = WorldTypes.CHUNK_SIZE + 2
+const SIZE = WorldTypes.CHUNK_SIZE
+const PIXELS = SIZE * WorldTypes.CELL_SIZE
+const INSTANCE_FLOATS = 16 # Transform3D (12) plus custom data (4).
+
+static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int) -> Dictionary:
+	var grass = PackedFloat32Array()
+	grass.resize(SIZE * SIZE * 9 * INSTANCE_FLOATS)
+	var count = 0
+	var casters = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	var noise = FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.017
+	var origin = coords * PIXELS
+	var masks: Array[PackedByteArray] = []
+	masks.resize((SIZE + 1) * (SIZE + 1))
+	for y in range(-1, SIZE):
+		for x in range(-1, SIZE):
+			var index = (y + 1) * STRIDE + x + 1
+			var land = 0
+			var mud = 0
+			for bit in range(4):
+				var tile = cells[0][index + (bit / 2) * STRIDE + bit % 2]
+				land |= int(visuals.terrain_is_land(tile)) << bit
+				mud |= int(visuals.terrain_is_mud(tile)) << bit
+			masks[(y + 1) * (SIZE + 1) + x + 1] = visuals.grass_mask(visuals.terrain_region(land, coords * SIZE + Vector2i(x, y), mud))
+	for y in range(SIZE):
+		for x in range(SIZE):
+			var index = (y + 1) * STRIDE + x + 1
+			var density = visuals.grass_density(cells[0][index])
+			for layer in range(1, 5):
+				if cells[layer][index] >= 0:
+					density = 0.0
+			var profile = visuals.shadow_profile(cells[4][index] if cells[4][index] >= 0 else cells[5][index])
+			if profile.x > 0 and profile.y > 0:
+				var height = profile.y * HEIGHT_SCALE
+				var scale_value = Vector3(8.0, height, 8.0 * GROUND_SCALE) if profile.x == 1 else Vector3(5.8, height * 0.72, 5.0 * GROUND_SCALE)
+				var root_y = y * 8 + (4 if profile.x == 1 else 7)
+				var center = Vector3(x * 8 + 4, height * (0.5 if profile.x == 1 else 0.6), root_y * GROUND_SCALE)
+				_append_instance(casters[int(profile.x) - 1], center, scale_value, Vector4(origin.x + x * 8 + 4, origin.y + root_y, profile.x, height))
+			if density <= 0.0:
+				continue
+			var patch = noise.get_noise_2d(origin.x + x * 8, origin.y + y * 8) * 0.5 + 0.5
+			for point in range(9):
+				var key = _hash(origin.x + x * 8, origin.y + y * 8, point + seed_value)
+				var chance = float(key & 65535) / 65535.0
+				# Broad contiguous meadows with short, open patches between them.
+				if chance > density * (0.65 + patch * 0.35):
+					continue
+				var px = x * 8.0 + (point % 3 + 0.5) * (8.0 / 3.0) + (float((key >> 16) & 31) / 31.0 - 0.5) * 1.5
+				var py = y * 8.0 + (point / 3 + 0.5) * (8.0 / 3.0) + (float((key >> 21) & 31) / 31.0 - 0.5) * 1.5
+				var dx = floori((px - 4.0) / 8.0)
+				var dy = floori((py - 4.0) / 8.0)
+				var mask = masks[(dy + 1) * (SIZE + 1) + dx + 1]
+				if mask[(floori(py) - dy * 8 - 4) * 8 + floori(px) - dx * 8 - 4] == 0:
+					continue
+				var height = (4.5 + patch * 3.0 + chance * 1.5) * HEIGHT_SCALE
+				var width = 0.8 + chance * 0.45
+				var offset = count * INSTANCE_FLOATS
+				_write_instance(grass, offset, Vector3(px, 0.08, py * GROUND_SCALE), Vector3(width, height, width), Vector4(chance, patch, float((key >> 8) & 255) / 255.0, 0.0))
+				count += 1
+	grass.resize(count * INSTANCE_FLOATS)
+	return {"grass": grass, "count": count, "casters": casters}
+
+static func ground_arrays(source: Array) -> Array:
+	if source.is_empty():
+		return []
+	var arrays = source.duplicate()
+	var input: PackedVector2Array = source[Mesh.ARRAY_VERTEX]
+	var vertices = PackedVector3Array()
+	var normals = PackedVector3Array()
+	vertices.resize(input.size())
+	normals.resize(input.size())
+	for i in range(input.size()):
+		# Keep authored layer order without coplanar depth fighting.
+		var kind: float = source[Mesh.ARRAY_CUSTOM1][i * 4 + 3]
+		var height = 0.0
+		if kind == 9: height = 0.06
+		elif kind == 10: height = 0.12
+		elif kind == 6: height = 0.18
+		elif kind == 7: height = 0.24
+		elif kind == 11: height = 0.03
+		vertices[i] = Vector3(input[i].x, height, input[i].y * GROUND_SCALE)
+		normals[i] = Vector3.UP
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	return arrays
+
+static func _hash(x: int, y: int, salt: int) -> int:
+	var value = (x * 73856093 ^ y * 19349663 ^ salt * 83492791) & 0x7fffffff
+	value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff
+	return value ^ (value >> 16)
+
+static func _append_instance(buffer: PackedFloat32Array, position: Vector3, scale_value: Vector3, custom: Vector4) -> void:
+	var offset = buffer.size()
+	buffer.resize(offset + INSTANCE_FLOATS)
+	_write_instance(buffer, offset, position, scale_value, custom)
+
+static func _write_instance(buffer: PackedFloat32Array, offset: int, position: Vector3, scale_value: Vector3, custom: Vector4) -> void:
+	buffer[offset] = scale_value.x
+	buffer[offset + 3] = position.x
+	buffer[offset + 5] = scale_value.y
+	buffer[offset + 7] = position.y
+	buffer[offset + 10] = scale_value.z
+	buffer[offset + 11] = position.z
+	buffer[offset + 12] = custom.x
+	buffer[offset + 13] = custom.y
+	buffer[offset + 14] = custom.z
+	buffer[offset + 15] = custom.w
