@@ -2,5 +2,7 @@
     "map_size": 256,
     "world_seed": 12345,
     "saven_path": "user://test_saven",
-    "save_before_quit": true
+    "save_before_quit": true,
+    "autosave_interval_seconds": 300,
+    "save_retention": 5
 }

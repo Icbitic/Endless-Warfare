@@ -14,7 +14,7 @@ flowchart LR
     Data --> Views[WorldRenderer / cached chunk meshes]
     Data --> Navigation[WorldPathfinder cache]
     Data --> Network
-    Data --> Saves[SaveService / versioned JSON]
+    Data --> Saves[SaveCoordinator / transactional SQLite]
 ```
 
 | Component | Owns | Does not own |
@@ -28,7 +28,7 @@ flowchart LR
 | `core/generation/` | Validated generation profiles, worker-owned archipelago, pools, soil, beach, ruin, road, farm and vegetation passes | New artwork, scene nodes or live world mutation |
 | `core/simulation/game_session.gd` | World lifetime, worker generation, command order, fixed host tick | Pawn AI or jobs; these do not exist yet |
 | `core/simulation/colony_network.gd` | ENet connection, protocol handshake, snapshots, authoritative deltas | Client authority over host state |
-| `core/persistence/` | Versioned serialization, validation, original-format import, file replacement | Arbitrary saved scene/script instantiation |
+| `core/persistence/` | Immutable capture, versioned codecs, transactional checkpoints, recovery and original-format import | Arbitrary saved scene/script instantiation |
 | `core/rendering/`, `game_world/rendering/` | Immutable build inputs, worker mesh jobs, bounded view cache | Gameplay state or saving |
 | `core/debug/`, `ui/console/` | Typed command parsing, bounded history, native controls and keyboard focus | Tile rules |
 | `core/modding/` | Package validation, dependency order, versioned SDK, session-local callbacks and JSON state | Per-thing nodes or client simulation authority |
@@ -76,9 +76,13 @@ When adding colonists later, introduce stable data IDs and explicit state record
 
 ## Persistence
 
-`SaveService` serializes a versioned envelope containing world size/seed, chunk records, camera state, tick, pause state, stable content IDs, the mod profile and JSON mod state. Version 2 reads earlier version-1 saves and remaps mod handles. Missing definitions and changed code-mod hashes reject loading before replacement. It validates numeric ranges, duplicate coordinates, tile/layer IDs, and camera fields before returning a replacement world. A malformed save leaves the running world untouched. Files are written to `.tmp`, the last successful file is retained as `.bak`, and a same-filesystem rename replaces the save.
+`SaveCoordinator` owns one background persistence operation and the loaded database identity/checkpoint token for each destination. `SaveCapture` copies only changed chunk buffers at a main-thread simulation boundary. `SaveDatabase` validates the captured state, reuses unchanged compressed chunk blobs, and commits a complete checkpoint, references, retention and garbage collection in one SQLite WAL transaction. FULL synchronization and macOS fullfsync are enabled; stale writers are rejected under the write lock. Main-thread view and simulation state never enter the worker.
 
-`LegacySaveImporter` recognizes only the original map data and camera fields. It never loads a scene path from save data. Scene-tree order, plant-node names, and the prototype's `Persist` group no longer define saved state. Breaking schema changes require an explicit version and migration; breaking networking changes require a protocol version update. Additive optional metadata remains compatible with older saves and readers.
+`SaveChunkCodec` uses bounded, explicitly little-endian records and Zstandard compression. Raw/compressed SHA-256 digests plus a checkpoint manifest detect damaged bytes, missing references and reordered/mismatched chunks. Loading uses a consistent read transaction and creates an independent validated world before main-thread replacement. Corrupt checkpoints can recover an earlier complete checkpoint or the independent verified backup. Missing mods, changed code-mod hashes and unsupported schemas block loading without silently rolling back. A backup recovery protects the damaged primary and requires `saveas` to continue.
+
+Disk schema 1 is independent of the version-2 JSON document codec used by networking and old saves. `world.json`, its backup and original `saven.ews` files remain read-only migration sources. Interactive save/load, periodic autosave and shutdown use worker operations. Shutdown waits for an existing operation, captures the latest state, and quits only after success or an explicit discard decision. See [PERSISTENCE.md](PERSISTENCE.md) for the storage contract and tests.
+
+`LegacySaveImporter` recognizes only the original map data and camera fields. It never loads a scene path from save data. Scene-tree order, plant-node names, and the prototype's `Persist` group no longer define saved state. Breaking schema changes require an explicit version and migration; breaking networking changes require a protocol version update. Documented optional fields retain backward compatibility; changes to the envelope need an explicit version and migration.
 
 Optional `world.generation` metadata stores the generator version, validated profile and central clearing position. Numeric types are normalized on decode. Older saves may omit this field. Terrain, ruins, farm soil/crops/fences and vegetation remain ordinary saved cells and overlay records, so loading does not rerun generation and networking transfers the finished data.
 
@@ -90,7 +94,7 @@ Session state records whether the current world came from a remote host. This fl
 
 ## Current limits
 
-- The generator still computes the complete finite world. Rendering streams visible chunks; **world data is not paged to disk**. JSON serialization, validation, and snapshot construction are synchronous.
+- The generator still computes the complete finite world. Rendering streams visible chunks; **world data is not paged to disk**. Changed buffers and mod state are captured on the main thread; serialization, compression, SQLite writes and load validation run on a worker. Core world data remains fully resident in memory.
 - The supported dimension guard is 4096 cells. This is an input bound, not a measured real-time performance guarantee at 4096×4096.
 - Generation timing is measured by the 512×512 core benchmark and the multi-seed generation test, including geography, connectivity, ruins and vegetation. The earlier 0.33-second migration measurement used the retired generator. These tests do not measure colony AI or establish a 4096×4096 frame-rate guarantee. See `TERRAIN_GENERATION.md` and `MODERNIZATION.md` for scope and separate rendering checks.
 - Navigation searches build a padded rectangular region, cache at most four regions, and reject searches above 262,144 cells with `ERR_OUT_OF_MEMORY`. A valid detour outside the search rectangle may be missed. Add hierarchical routing and a per-tick request budget before large numbers of moving agents.
@@ -107,6 +111,7 @@ Session state records whether the current world came from a remote host. This fl
 - `generation_test.gd`: profile isolation, small/odd dimensions, guaranteed ocean margins at maximum roughness, protected clearings, separate islands, enclosed pools, purposeful road networks, bounded bridge chains, eleven accessible ruin families across room variants and rotations, connected collapse sections, concave and divided farms with reachable gates and beds, clustered vegetation, terrain/art constraints and generation metadata compatibility.
 - `camera_test.gd`: physical WASD/arrows, short taps, eased motion at 30/60/144 FPS, consistent speed across zooms, modifier/UI/window focus isolation, pointer-anchored wheel/pinch zoom, monotonic trackpad scroll with horizontal drift, direct dragging, click classification and bounds at overview/fractional/detail zoom; headless and native-window runs.
 - `camera_render_test.gd`: consecutive zoom-in/out frames compare the 3D terrain composite with the authored 2D atlas; verifies odd/even texture sizes retain the same world pixel grid.
+- `persistence_test.gd` / `persistence_suite.gd`, `persistence_benchmark.gd`, `persistence_fault_peer.gd` and `tools/test_persistence_faults.py`: transactional round trips, bounded history, incremental capture/storage, stable-ID mod remapping, corrupted checkpoint/backup recovery, failure injection, actual SIGKILL and competing writers; main-thread heartbeat and save capture measurements.
 - `desktop_controls_test.gd`: primary close/save, fullscreen routing, shortcut repeats, native text selection, painting isolation, production close/autosave and retained remote-world policy in separate processes; an optional isolated native input probe.
 - `services_test.gd`: quoted command parsing, typed/default arguments, invalid inputs, bounded UI history/output, native console toggling, disabled/incompatible/legacy packs and a real generated Godot 4 PCK.
 - `mods_test.gd`: external content/code examples, custom atlas art, behavior and system scheduling, commands, state cleanup, stable-ID remapping, save compatibility and invalid packages.

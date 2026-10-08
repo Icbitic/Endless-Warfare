@@ -7,6 +7,7 @@ var _names: Array[String] = []
 func bind_game(value):
 	game = value
 	_register("savegame", "_save", "Save the host world.")
+	_register("saveas", "_save_as", "Save into a new user:// directory and use it for this session.", [["directory", TYPE_STRING]])
 	_register("loadgame", "_load", "Load a validated host save.")
 	_register("newworld", "_new_world", "Host: replace the current world with a new map.", [["size", TYPE_INT], ["seed", TYPE_INT]])
 	_register("updatemap", "_refresh", "Refresh visible chunks.")
@@ -44,13 +45,22 @@ func _report(error):
 	Console.write_line("OK" if error == OK else "Error " + str(error))
 
 func _save():
-	_report(game.save_game())
+	_report(await game.save_game_async())
+
+func _save_as(directory: String):
+	_report(await game.save_as(directory))
 
 func _load():
-	_report(game.load_game())
+	_report(await game.load_game_async())
 
 func _new_world(size: int, seed_value: int):
-	_report(await game.session.new_world(size, seed_value))
+	if game._busy or game._closing:
+		_report(ERR_BUSY)
+		return
+	game._busy = true
+	var error = await game.session.new_world(size, seed_value)
+	game._busy = false
+	_report(error)
 
 func _refresh():
 	game.map.renderer.refresh()

@@ -99,7 +99,9 @@ func _flush_changes():
 
 func snapshot() -> Dictionary:
 	var records = []
-	for coords in chunks:
+	var coordinates = chunks.keys()
+	coordinates.sort_custom(func(a: Vector2i, b: Vector2i): return a.y * WorldTypes.MAX_WORLD_SIZE + a.x < b.y * WorldTypes.MAX_WORLD_SIZE + b.x)
+	for coords in coordinates:
 		records.append(chunks[coords].snapshot(coords))
 	var result = {"size": map_size, "seed": world_seed, "chunks": records}
 	if not generation_info.is_empty():

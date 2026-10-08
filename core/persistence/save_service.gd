@@ -3,37 +3,49 @@ extends RefCounted
 
 const FORMAT = "endless-warfare-colony"
 const VERSION = 2
-const FILE_NAME = "world.json"
+# The document codec remains version 2 for network/legacy compatibility.
+# Disk storage has its own independently versioned transactional schema.
+const FILE_NAME = "world.ewdb"
+const LEGACY_FILE_NAME = "world.json"
 const MAX_FILE_BYTES = 256 * 1024 * 1024
 
-static func save_game(directory: String, world: WorldData, camera: Dictionary, tick: int, paused: bool = false) -> Error:
-	var error = DirAccess.make_dir_recursive_absolute(directory)
-	if error != OK:
-		return error
-	var path = directory.path_join(FILE_NAME)
-	var temporary = path + ".tmp"
-	var file = FileAccess.open(temporary, FileAccess.WRITE)
-	if not file:
-		return FileAccess.get_open_error()
-	var document = encode(world, camera, tick, paused)
-	file.store_string(JSON.stringify(document, "", false))
-	file.flush()
-	error = file.get_error()
-	file.close()
-	if error != OK:
-		return error
-	# Rename on the same filesystem; retain the previous successful generation.
-	if FileAccess.file_exists(path):
-		error = DirAccess.copy_absolute(path, path + ".bak")
-		if error != OK:
-			return error
-	return DirAccess.rename_absolute(temporary, path)
+static func exists(directory: String) -> bool:
+	for name in [FILE_NAME, FILE_NAME + ".bak", LEGACY_FILE_NAME, LEGACY_FILE_NAME + ".bak", "saven.ews"]:
+		if FileAccess.file_exists(directory.path_join(name)):
+			return true
+	return false
+
+# Blocking tool/test API. Interactive saves use SaveCoordinator instead.
+static func save_game(directory: String, world: WorldData, camera: Dictionary, tick: int, paused: bool = false, expected_token: Dictionary = {}) -> Error:
+	var store = SaveDatabase.new()
+	var capture = SaveCapture.new().capture(world, camera, tick, paused)
+	return store.write(directory, capture, expected_token).error
 
 static func encode(world: WorldData, camera: Dictionary = {}, tick: int = 0, paused: bool = false) -> Dictionary:
 	return {"format": FORMAT, "version": VERSION, "world": world.snapshot(), "camera": camera, "tick": tick, "paused": paused, "content_ids": world.content.id_table(), "mods": world.content.profile(), "mod_state": world.mod_state.snapshot()}
 
 static func load_game(directory: String, registry: ContentRegistry = null) -> Dictionary:
-	var path = directory.path_join(FILE_NAME)
+	if registry == null:
+		registry = ContentRegistry.built_in()
+	if FileAccess.file_exists(directory.path_join(FILE_NAME)) or FileAccess.file_exists(directory.path_join(FILE_NAME + ".bak")):
+		return SaveDatabase.new().load_game(directory, registry)
+	var path = directory.path_join(LEGACY_FILE_NAME)
+	if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak"):
+		var imported = LegacySaveImporter.import_game(directory, registry)
+		if imported.error == OK:
+			imported.merge({"token": {}, "source": "saven.ews", "recovered": false})
+		return imported
+	var result = _load_json(path, registry)
+	if result.error != OK and recoverable(result.error) and FileAccess.file_exists(path + ".bak"):
+		var backup = _load_json(path + ".bak", registry)
+		if backup.error == OK:
+			backup.merge({"token": {}, "source": path + ".bak", "recovered": true, "warning": "Recovered the previous JSON save; the original was preserved."})
+			return backup
+	if result.error == OK:
+		result.merge({"token": {}, "source": path, "recovered": false})
+	return result
+
+static func _load_json(path: String, registry: ContentRegistry) -> Dictionary:
 	var file = FileAccess.open(path, FileAccess.READ)
 	if not file:
 		return failure(FileAccess.get_open_error(), "Cannot open save: " + path)
@@ -44,17 +56,24 @@ static func load_game(directory: String, registry: ContentRegistry = null) -> Di
 		return failure(ERR_FILE_CORRUPT, "Malformed save JSON")
 	return decode(parser.data, registry)
 
-static func decode(document, registry: ContentRegistry = null) -> Dictionary:
+# Compatibility errors are never permission to roll back to an older world.
+static func recoverable(error: Error) -> bool:
+	return error in [ERR_FILE_CORRUPT, ERR_INVALID_DATA, ERR_FILE_NOT_FOUND]
+
+static func begin_decode(document, registry: ContentRegistry = null) -> Dictionary:
 	if not document is Dictionary or document.get("format") != FORMAT:
 		return failure(ERR_FILE_UNRECOGNIZED, "Unrecognized save format")
 	if not integer(document.get("version"), 1, VERSION):
 		return failure(ERR_FILE_UNRECOGNIZED, "Unsupported save version")
+	for key in document:
+		if key not in ["format", "version", "world", "camera", "tick", "paused", "content_ids", "mods", "mod_state"]:
+			return failure(ERR_FILE_CORRUPT, "Unknown save document field")
 	if registry == null:
 		registry = ContentRegistry.built_in()
 	var mapping: Array[int] = []
 	var saved_owners = {"core": true}
 	if document.version == 1:
-		for tile in range(TileCatalog.DEFINITIONS.size()):
+		for tile in range(TileCatalog.LEGACY_CORE_COUNT):
 			mapping.append(tile)
 	else:
 		var compatibility = check_mods(document.get("mods"), registry)
@@ -80,6 +99,9 @@ static func decode(document, registry: ContentRegistry = null) -> Dictionary:
 	var data = document.get("world")
 	if not data is Dictionary or not integer(data.get("size"), 1, WorldTypes.MAX_WORLD_SIZE) or not integer(data.get("seed"), 0, 2147483647):
 		return failure(ERR_FILE_CORRUPT, "Invalid world metadata")
+	for key in data:
+		if key not in ["size", "seed", "generation", "chunks"]:
+			return failure(ERR_FILE_CORRUPT, "Unknown world metadata field")
 	var world = WorldData.new(int(data.size), int(data.seed), registry)
 	var generation: Variant = data.get("generation", {})
 	if not TerrainGenerationProfile.valid_metadata(generation, world.map_size):
@@ -88,37 +110,79 @@ static func decode(document, registry: ContentRegistry = null) -> Dictionary:
 		# JSON decodes integral fields as floats. Restore their canonical types so
 		# in-memory snapshots compare identically before and after a save/load.
 		world.generation_info = {"version": int(generation.version), "profile": TerrainGenerationProfile.from_dictionary(generation.profile).snapshot(), "start": [int(generation.start[0]), int(generation.start[1])]}
-	var records = data.get("chunks")
+	var camera = document.get("camera", {})
+	if not camera is Dictionary or (not camera.is_empty() and (camera.size() != 2 or not pair(camera.get("position"), -32768, 32768) or not pair(camera.get("zoom"), 0.25, 16))):
+		return failure(ERR_FILE_CORRUPT, "Invalid camera state")
+	if not integer(document.get("tick", 0), 0, 9007199254740991):
+		return failure(ERR_FILE_CORRUPT, "Invalid simulation tick")
+	if not document.get("paused", false) is bool:
+		return failure(ERR_FILE_CORRUPT, "Invalid pause state")
+	return {"error": OK, "world": world, "mapping": mapping, "saved_owners": saved_owners, "document": document, "camera": camera, "tick": int(document.get("tick", 0)), "paused": document.get("paused", false)}
+
+static func decode(document, registry: ContentRegistry = null) -> Dictionary:
+	var context = begin_decode(document, registry)
+	if context.error != OK:
+		return context
+	var world: WorldData = context.world
+	var mapping: Array[int] = context.mapping
+	var records = document.world.get("chunks")
 	var max_chunks = ceili(float(world.map_size) / WorldTypes.CHUNK_SIZE)
 	if not records is Array or records.size() > max_chunks * max_chunks:
 		return failure(ERR_FILE_CORRUPT, "Invalid chunk count")
 	for record in records:
 		if not record is Dictionary or not pair(record.get("coords"), 0, max_chunks - 1, true):
 			return failure(ERR_FILE_CORRUPT, "Invalid chunk coordinate")
-		var coords = Vector2i(record.coords[0], record.coords[1])
-		if world.chunks.has(coords):
-			return failure(ERR_FILE_CORRUPT, "Duplicate chunk")
-		var chunk = WorldChunkData.new()
 		var terrain = record.get("terrain")
-		if not terrain is Array or terrain.size() != WorldTypes.CHUNK_SIZE * WorldTypes.CHUNK_SIZE:
+		if not terrain is Array or terrain.size() != SaveChunkCodec.CELLS:
 			return failure(ERR_FILE_CORRUPT, "Invalid terrain array")
-		for i in range(terrain.size()):
-			if not integer(terrain[i], 0, mapping.size() - 1) or registry.layer_for(mapping[int(terrain[i])]) != 0:
+		for tile in terrain:
+			if not integer(tile, 0, mapping.size() - 1):
 				return failure(ERR_FILE_CORRUPT, "Invalid terrain ID")
-			chunk.terrain[i] = mapping[int(terrain[i])]
-		var objects = record.get("objects")
-		if not objects is Array or objects.size() > WorldTypes.CHUNK_SIZE * WorldTypes.CHUNK_SIZE * 5:
+		var entries = record.get("objects")
+		if not entries is Array or entries.size() > SaveChunkCodec.MAX_OBJECTS:
 			return failure(ERR_FILE_CORRUPT, "Invalid object array")
-		for object in objects:
-			if not object is Array or object.size() != 4:
+		var objects: Dictionary[Vector3i, int] = {}
+		for entry in entries:
+			if not entry is Array or entry.size() != 4 or not integer(entry[0], 0, 31) or not integer(entry[1], 0, 31) or not integer(entry[2], 1, 5) or not integer(entry[3], 0, mapping.size() - 1):
 				return failure(ERR_FILE_CORRUPT, "Invalid object record")
-			if not integer(object[0], 0, 31) or not integer(object[1], 0, 31) or not integer(object[2], 1, 5) or not integer(object[3], 0, mapping.size() - 1):
-				return failure(ERR_FILE_CORRUPT, "Invalid object values")
-			var pos = Vector3i(object[0], object[1], object[2])
-			if chunk.objects.has(pos) or registry.layer_for(mapping[int(object[3])]) != pos.z or not world.contains(coords * WorldTypes.CHUNK_SIZE + Vector2i(pos.x, pos.y)):
-				return failure(ERR_FILE_CORRUPT, "Invalid object layer or position")
-			chunk.objects[pos] = mapping[int(object[3])]
-		world.chunks[coords] = chunk
+			var position = Vector3i(entry[0], entry[1], entry[2])
+			if objects.has(position):
+				return failure(ERR_FILE_CORRUPT, "Duplicate object")
+			objects[position] = int(entry[3])
+		var result = restore_chunk(world, Vector2i(record.coords[0], record.coords[1]), PackedInt32Array(terrain), objects, mapping)
+		if result.error != OK:
+			return result
+	return finish_decode(context)
+
+static func restore_chunk(world: WorldData, coords: Vector2i, terrain: PackedInt32Array, objects: Dictionary, mapping: Array[int]) -> Dictionary:
+	var count = ceili(float(world.map_size) / WorldTypes.CHUNK_SIZE)
+	if coords.x < 0 or coords.y < 0 or coords.x >= count or coords.y >= count or world.chunks.has(coords):
+		return failure(ERR_FILE_CORRUPT, "Invalid/duplicate chunk coordinate")
+	if terrain.size() != SaveChunkCodec.CELLS or objects.size() > SaveChunkCodec.MAX_OBJECTS:
+		return failure(ERR_FILE_CORRUPT, "Invalid chunk size")
+	var chunk = WorldChunkData.new()
+	for i in range(terrain.size()):
+		var tile = terrain[i]
+		if tile < 0 or tile >= mapping.size() or world.content.layer_for(mapping[tile]) != 0:
+			return failure(ERR_FILE_CORRUPT, "Invalid terrain ID")
+		var position = coords * WorldTypes.CHUNK_SIZE + Vector2i(i % WorldTypes.CHUNK_SIZE, i / WorldTypes.CHUNK_SIZE)
+		if not world.contains(position) and mapping[tile] != WorldTypes.Tile.WATER:
+			return failure(ERR_FILE_CORRUPT, "Non-water terrain outside world bounds")
+		chunk.terrain[i] = mapping[tile]
+	for position in objects:
+		var tile = objects[position]
+		if not position is Vector3i or not tile is int or position.x < 0 or position.y < 0 or position.x >= 32 or position.y >= 32 or position.z < 1 or position.z > 5 or tile < 0 or tile >= mapping.size():
+			return failure(ERR_FILE_CORRUPT, "Invalid object record")
+		if world.content.layer_for(mapping[tile]) != position.z or not world.contains(coords * WorldTypes.CHUNK_SIZE + Vector2i(position.x, position.y)):
+			return failure(ERR_FILE_CORRUPT, "Invalid object layer or position")
+		chunk.objects[position] = mapping[tile]
+	world.chunks[coords] = chunk
+	return {"error": OK, "chunk": chunk}
+
+static func finish_decode(context: Dictionary) -> Dictionary:
+	var document: Dictionary = context.document
+	var world: WorldData = context.world
+	var saved_owners: Dictionary = context.saved_owners
 	if document.version == VERSION:
 		var state_error = world.mod_state.restore(document.get("mod_state"), world)
 		if state_error != OK:
@@ -126,14 +190,7 @@ static func decode(document, registry: ContentRegistry = null) -> Dictionary:
 		for key in document.mod_state.systems:
 			if not saved_owners.has(key.split(":")[0]):
 				return failure(ERR_FILE_CORRUPT, "State owner missing from saved mod profile")
-	var camera = document.get("camera", {})
-	if not camera is Dictionary or (not camera.is_empty() and (not pair(camera.get("position"), -32768, 32768) or not pair(camera.get("zoom"), 0.25, 16))):
-		return failure(ERR_FILE_CORRUPT, "Invalid camera state")
-	if not integer(document.get("tick", 0), 0, 9007199254740991):
-		return failure(ERR_FILE_CORRUPT, "Invalid simulation tick")
-	if not document.get("paused", false) is bool:
-		return failure(ERR_FILE_CORRUPT, "Invalid pause state")
-	return {"error": OK, "world": world, "camera": camera, "tick": int(document.get("tick", 0)), "paused": document.get("paused", false)}
+	return {"error": OK, "world": world, "camera": context.camera, "tick": context.tick, "paused": context.paused}
 
 static func check_mods(saved: Variant, registry: ContentRegistry) -> Dictionary:
 	if not saved is Array or saved.size() > 256:

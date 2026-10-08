@@ -11,7 +11,7 @@ The supported entry point is `Main.tscn`. This audit covers active project imple
 | World state | Sparse 32×32 packed terrain chunks and typed overlay dictionaries. Rules, batches, revision signals and stable IDs are independent of scene nodes. |
 | Navigation | Bounded, cached `AStarGrid2D` regions, invalidation from world edits. The original global navigation graph is archived. |
 | Multiplayer | ENet host authority, versioned handshake, fixed tick, bounded command queue, validation/rate limits and chunk snapshots with late-join deltas. |
-| Saves | Versioned validated data, temporary-file replacement and backup. Original map saves have a data-only importer. |
+| Saves | Background SQLite checkpoints, FULL synchronization, bounded recovery history, checksums, verified backup and stale-writer protection. Versioned JSON/network codecs and original-save imports remain compatible. See `PERSISTENCE.md`. |
 | Console | Native Godot 4 controls, `Callable` registry, typed/default arguments, quote-aware parsing, deterministic completion, 100-command history and 500-line output bounds. No third-party compatibility framework remains active. |
 | Settings/logging | Validated whitelisted settings and typed log levels with bounded records; native Godot log-file rotation. |
 | Mods | Versioned manifest, deterministic folder order, disabled/incompatible/duplicate rejection, Godot 4 PCK validation, namespaced entry scenes and single activation. Existing resources cannot be overwritten by a mounted pack. |

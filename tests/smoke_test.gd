@@ -95,11 +95,13 @@ func _run():
 	check(game.session.paused, "pause state persisted")
 	check(is_equal_approx(game.camera.zoom.x, expected_zoom), "camera persisted")
 	check(game.save_game() == OK, "second save succeeds")
-	check(FileAccess.file_exists(settings.saven_path.path_join("world.json.bak")), "previous save retained")
+	check(FileAccess.file_exists(settings.saven_path.path_join(SaveService.FILE_NAME + ".bak")), "verified independent backup retained")
 	var original_world = game.session.world
-	var file = FileAccess.open(settings.saven_path.path_join("world.json"), FileAccess.WRITE)
-	file.store_string('{"version":999}')
-	file.close()
+	var database = SQLite.new()
+	database.verbosity_level = 0
+	database.path = settings.saven_path.path_join(SaveService.FILE_NAME)
+	check(database.open_db() and database.query("PRAGMA user_version=999"), "future save fixture")
+	database.close_db()
 	check(game.load_game() != OK and game.session.world == original_world, "bad save leaves live state intact")
 	if "--visual" in OS.get_cmdline_user_args():
 		await wait_for_view()
@@ -123,8 +125,6 @@ func _run():
 	check(game.session.world != previous_world and game.session.world.map_size == 64 and game.session.world.world_seed == 777, "newworld console command generates and replaces the world")
 	check(game.session.world.generation_info.get("version") == TerrainGenerationProfile.VERSION and not game.session.paused, "newworld starts the current generator and resumes simulation")
 	await wait_for_view()
-	for name in ["world.json", "world.json.bak", "world.json.tmp"]:
-		DirAccess.remove_absolute(settings.saven_path.path_join(name))
-	DirAccess.remove_absolute(settings.saven_path)
+	ModFixture.remove_tree(settings.saven_path)
 	print("SMOKE_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)

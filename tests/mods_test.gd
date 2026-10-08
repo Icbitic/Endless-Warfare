@@ -115,6 +115,11 @@ func _run() -> void:
 	var document = SaveService.encode(world, {}, session.tick)
 	var restored = SaveService.decode(JSON.parse_string(JSON.stringify(document)), registry)
 	check(restored.error == OK and ModData.digest(restored.world.mod_state.snapshot()) == ModData.digest(world.mod_state.snapshot()), "scripted state and custom tiles survive JSON save round trip")
+	var save_directory = directory.path_join("saved-world")
+	check(SaveService.save_game(save_directory, world, {}, session.tick) == OK, "modded world transaction commits")
+	var disk_restored = SaveService.load_game(save_directory, registry)
+	check(disk_restored.error == OK and ModData.digest(disk_restored.world.mod_state.snapshot()) == ModData.digest(world.mod_state.snapshot()), "scripted state and custom terrain survive database round trip")
+	check(SaveService.load_game(save_directory).error == ERR_DOES_NOT_EXIST, "missing mods cannot fall back to a backup")
 	# Additive core art shifts mod handles; all historical tables remap by ID.
 	var farm_tiles = [WorldTypes.Tile.TILLED_SOIL, WorldTypes.Tile.YOUNG_CROPS, WorldTypes.Tile.RIPE_CROPS]
 	for omitted in [[WorldTypes.Tile.MUD, WorldTypes.Tile.BRIDGE] + farm_tiles, [WorldTypes.Tile.BRIDGE] + farm_tiles, farm_tiles]:
@@ -158,6 +163,8 @@ func _run() -> void:
 	check(extended.error == OK, "additional content mod loads")
 	var remapped = SaveService.decode(document, extended.configuration.content)
 	check(remapped.error == OK and remapped.world.get_cell(2, 2, 5) == extended.configuration.content.resolve("beacon:lamp") and registry.resolve("beacon:lamp") != extended.configuration.content.resolve("beacon:lamp"), "saved IDs remap when another mod shifts compact handles")
+	var disk_remapped = SaveService.load_game(save_directory, extended.configuration.content)
+	check(disk_remapped.error == OK and disk_remapped.world.get_cell(2, 2, 5) == extended.configuration.content.resolve("beacon:lamp"), "binary chunks remap stable IDs after mod handles shift")
 	ModFixture.remove_tree(extra)
 	session.command_finished.connect(func(_actor, _sequence, error): command_results.append(error))
 	check(session.enqueue_command({"type": "beacon:reset", "payload": {"position": [2, 2]}}, 2, 4) == OK, "queue initially valid command")
@@ -177,6 +184,7 @@ func _run() -> void:
 	file.close()
 	var changed = build()
 	check(changed.error == OK and SaveService.decode(document, changed.configuration.content).error == ERR_UNAVAILABLE, "changed code hash blocks implicit state migration")
+	check(SaveService.load_game(save_directory, changed.configuration.content).error == ERR_UNAVAILABLE, "changed code mod cannot trigger checkpoint or backup rollback")
 	file = FileAccess.open(script_path, FileAccess.WRITE)
 	file.store_string(original_script)
 	file.close()

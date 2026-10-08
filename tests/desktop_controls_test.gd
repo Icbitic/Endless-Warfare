@@ -113,6 +113,7 @@ func _run():
 	check(game.camera.position.is_zero_approx(), "close shortcuts do not move the camera")
 	key(KEY_S, true, primary_modifier())
 	key(KEY_S, false)
+	await game.persistence.wait_idle()
 	check(saves == 1 and FileAccess.file_exists(path.path_join(SaveService.FILE_NAME)), "primary+S reaches production saving")
 	var saved := SaveService.load_game(path, game.session.content)
 	check(saved.error == OK and saved.tick == 23, "keyboard save retains authoritative state")
@@ -137,6 +138,7 @@ func _run():
 	key(KEY_W, true, primary_modifier())
 	key(KEY_W, false)
 	check(saves == 2 and closes == 3 and console.input_line.text == before_text, "save/close work with console focus without inserting text")
+	await game.persistence.wait_idle()
 	console.toggle_console()
 
 	# Navigation gestures and Control-click (macOS secondary click) must not edit.
@@ -171,14 +173,16 @@ func _run():
 	check(game.camera.position.is_zero_approx(), "dragging a UI control does not pan the world")
 	overlay.queue_free()
 
-	for mode in ["primary-w", "primary-q", "window", "remote"]:
+	for mode in ["primary-w", "primary-q", "window", "remote", "inflight"]:
 		var output: Array = []
 		var child_path: String = path + "-" + mode
 		var exit_code := OS.execute(OS.get_executable_path(), ["--path", ProjectSettings.globalize_path("res://"), "--headless", "--script", "res://tests/desktop_controls_test.gd", "--", "--close-probe", child_path, mode], output, true)
 		var log_text := "\n".join(output)
 		check(exit_code == 0 and "DESKTOP_CLOSE: PASS" in log_text and not "ERROR:" in log_text, "production close process " + mode + ": " + log_text)
 		var result := SaveService.load_game(child_path, game.session.content)
-		check(result.error == OK and result.world.world_seed == 17 and result.tick == 23, "close autosave and retained remote-world policy: " + mode)
+		check(result.error == OK and result.world.world_seed == 17 and result.tick == (24 if mode == "inflight" else 23), "close autosave and retained remote-world policy: " + mode)
+		ModFixture.remove_tree(child_path)
+	ModFixture.remove_tree(path)
 	print("DESKTOP_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
 
@@ -188,13 +192,20 @@ func _close_probe(path: String, mode: String):
 	if mode == "remote":
 		check(game.save_game() == OK, "local save before joining")
 		check(game.session.replace_world(WorldData.new(256, 18, game.session.content), 0, true) == OK, "retained remote world")
+	if mode == "inflight":
+		game.save_game_async()
+		game.session.tick = 24
+		game.session.world.set_cell(127, 128, 0, WorldTypes.Tile.LAND)
 	if mode == "window":
 		game.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	else:
 		key(KEY_Q if mode == "primary-q" else KEY_W, true, primary_modifier())
 	check(game._closing and game.camera.position.is_zero_approx(), "actual close callback runs without camera movement")
 	print("DESKTOP_CLOSE: ", "PASS" if failures == 0 else "FAIL", " ", mode)
-	quit(0 if failures == 0 else 1)
+	# Let the production close coroutine finish the active write, capture the
+	# latest state, commit it and then terminate this process.
+	if failures > 0:
+		quit(1)
 
 func _native_probe(path: String):
 	make_game(path)

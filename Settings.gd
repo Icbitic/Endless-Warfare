@@ -5,6 +5,8 @@ var map_size: int = 256
 var world_seed: int = 12345
 var saven_path: String = "user://test_saven"
 var save_before_quit: bool = true
+var autosave_interval_seconds: int = 300
+var save_retention: int = SaveDatabase.DEFAULT_RETENTION
 
 func _ready() -> void:
 	var file = FileAccess.open("res://settings.json", FileAccess.READ)
@@ -23,6 +25,10 @@ func _ready() -> void:
 		saven_path = data.saven_path
 	if data.get("save_before_quit") is bool:
 		save_before_quit = data.save_before_quit
+	if SaveService.integer(data.get("autosave_interval_seconds"), 0, 3600):
+		autosave_interval_seconds = int(data.autosave_interval_seconds)
+	if SaveService.integer(data.get("save_retention"), 2, SaveDatabase.MAX_RETENTION):
+		save_retention = int(data.save_retention)
 
 func check_compatibility(supported: Variant) -> bool:
 	if supported is String:

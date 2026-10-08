@@ -21,3 +21,4 @@ data_*/
 .godot/
 .DS_Store
 builds/
+__pycache__/

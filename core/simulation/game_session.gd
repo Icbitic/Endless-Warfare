@@ -69,8 +69,7 @@ func new_world(size: int, seed_value: int, generation_profile: TerrainGeneration
 	if generated == null:
 		status_changed.emit("World generation failed")
 		return ERR_CANT_CREATE
-	paused = false
-	error = replace_world(generated, 0)
+	error = replace_world(generated, 0, false, false)
 	if error != OK:
 		return error
 	status_changed.emit("World ready")
@@ -80,7 +79,9 @@ func _generate(size: int, seed_value: int, profile: TerrainGenerationProfile) ->
 	var result = WorldData.new(size, seed_value, content)
 	return result if TerrainGenerator.new().generate(result, profile) == OK else null
 
-func replace_world(value: WorldData, saved_tick: int, remote: bool = false) -> Error:
+func replace_world(value: WorldData, saved_tick: int, remote: bool = false, saved_paused: Variant = null) -> Error:
+	if value == null or saved_tick < 0 or saved_tick > 9007199254740991 or (saved_paused != null and not saved_paused is bool):
+		return ERR_INVALID_PARAMETER
 	if value.content.fingerprint() != content.fingerprint():
 		return ERR_UNAVAILABLE
 	if mod_runtime:
@@ -88,6 +89,8 @@ func replace_world(value: WorldData, saved_tick: int, remote: bool = false) -> E
 	world = value
 	world_origin_remote = remote
 	tick = saved_tick
+	if saved_paused != null:
+		paused = saved_paused
 	_commands.clear()
 	_accumulator = 0.0
 	pathfinder.bind_world(world)

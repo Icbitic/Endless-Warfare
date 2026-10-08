@@ -184,8 +184,7 @@ func _finish_snapshot():
 		return
 	var paused = _incoming.paused
 	_incoming.clear()
-	session.replace_world(decoded.world, decoded.tick, true)
-	session.paused = paused
+	session.replace_world(decoded.world, decoded.tick, true, paused)
 	_apply_cells(_buffered_cells)
 	_buffered_cells.clear()
 	_apply_state(_buffered_state.values())

@@ -8,8 +8,12 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
+import stat
+import zipfile
+from test_persistence_faults import run_suite as persistence_faults
 
 ROOT = Path(__file__).resolve().parents[1]
 ERROR = re.compile(r"SCRIPT ERROR:|^ERROR:", re.M)
@@ -25,10 +29,10 @@ def main():
     logs = Path(tempfile.mkdtemp(prefix="endless-validation-"))
     print(f"Logs: {logs}", flush=True)
 
-    def run(name, options, graphical=False, timeout=90, packed=False):
+    def run(name, options, graphical=False, timeout=90, packed=False, executable=None):
         log = logs / f"{name}.log"
         with log.open("w") as output:
-            command = ([args.godot] if packed else base) + ([] if graphical else ["--headless"]) + options
+            command = ([str(executable or args.godot)] if packed else base) + ([] if graphical else ["--headless"]) + options
             result = subprocess.run(command, cwd=logs if packed else ROOT,
                                     stdout=output, stderr=subprocess.STDOUT, timeout=timeout)
         text = log.read_text()
@@ -36,7 +40,7 @@ def main():
             raise RuntimeError(f"{name} failed:\n{text[-12000:]}")
         print(f"PASS {name}", flush=True)
         for line in text.splitlines():
-            if line.startswith("SHADOW_") or line.startswith(("BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "CORE_RESULT:", "GENERATION_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
+            if line.startswith("SHADOW_") or line.startswith(("PERSISTENCE_RESULT:", "PERSISTENCE_BENCHMARK:", "BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "CORE_RESULT:", "GENERATION_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
                 print(line, flush=True)
 
     run("import", ["--import"])
@@ -44,6 +48,9 @@ def main():
     run("shadow-assets", ["--script", "tools/remove_baked_shadows.gd", "--", "--check"])
     run("beach-art", ["--script", "tools/build_beach_art.gd", "--", "--check"])
     run("core", ["--script", "tests/core_test.gd"])
+    run("persistence", ["--script", "tests/persistence_test.gd"])
+    persistence_faults(args.godot, logs / "persistence-faults")
+    run("persistence-benchmark", ["--script", "tests/persistence_benchmark.gd"])
     run("generation", ["--script", "tests/generation_test.gd"])
     run("beaches", ["--script", "tests/beaches_test.gd"])
     run("camera", ["--script", "tests/camera_test.gd"])
@@ -78,8 +85,56 @@ def main():
                 manifest["enabled"] = True
                 info.write_text(json.dumps(manifest, indent=2) + "\n")
             pack = logs / "modding.pck"
-            run("export", ["--export-pack", "Linux", str(pack)])
+            # Native extensions must be exported for the platform running the
+            # packed tests; a Linux PCK is not executable on macOS anymore.
+            preset = "macOS" if sys.platform == "darwin" else "Windows Desktop" if sys.platform == "win32" else "Linux"
+            run("export", ["--export-pack", preset, str(pack)])
+            # A PCK cannot contain loadable native libraries. Stage the pinned
+            # platform libraries alongside it; the release app is tested below.
+            native = logs / "addons" / "godot-sqlite" / "bin"
+            native.mkdir(parents=True)
+            platform = "macos" if sys.platform == "darwin" else "windows" if sys.platform == "win32" else "linux"
+            for source in (ROOT / "addons" / "godot-sqlite" / "bin").glob(f"libgdsqlite.{platform}.*"):
+                if source.is_dir():
+                    shutil.copytree(source, native / source.name)
+                else:
+                    shutil.copy2(source, native / source.name)
+            run("packed-persistence", ["--main-pack", str(pack), "--script", str(ROOT / "tests" / "persistence_test.gd")], packed=True)
             run("packed-mods", ["--main-pack", str(pack), "--script", str(ROOT / "tests" / "packed_mods_check.gd"), "--", f"res://mods/{fixture_name}"], packed=True)
+            if sys.platform == "darwin":
+                # Release templates ignore --script. Export the identical game
+                # code with a test-only entry scene and isolated user data.
+                stage = logs / "release-project"
+                shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(
+                    ".git", ".godot", "builds", "legacy", "tests", "__pycache__"))
+                (stage / "tests").mkdir()
+                for name in ("persistence_suite.gd", "persistence_entry.tscn"):
+                    shutil.copy2(ROOT / "tests" / name, stage / "tests" / name)
+                config = stage / "project.godot"
+                config.write_text(config.read_text().replace('run/main_scene="res://Main.tscn"',
+                    'run/main_scene="res://tests/persistence_entry.tscn"').replace(
+                    'config/custom_user_dir_name=".endlesswarfare"',
+                    f'config/custom_user_dir_name=".endlesswarfare-verification-{os.getpid()}"'))
+                presets = stage / "export_presets.cfg"
+                presets.write_text(presets.read_text().replace("tests/*,", ""))
+                bundle_zip = logs / "EndlessWarfare.zip"
+                run("macos-release-export", ["--path", str(stage), "--export-release", "macOS", str(bundle_zip)], packed=True, timeout=180)
+                with zipfile.ZipFile(bundle_zip) as archive:
+                    archive.extractall(logs / "release")
+                    for entry in archive.infolist():
+                        path = logs / "release" / entry.filename
+                        if path.is_file() and (entry.external_attr >> 16) & stat.S_IXUSR:
+                            path.chmod(path.stat().st_mode | stat.S_IXUSR)
+                binaries = list((logs / "release").glob("*.app/Contents/MacOS/*"))
+                if len(binaries) != 1:
+                    raise RuntimeError("Unexpected macOS release executable layout")
+                report = logs / "release-persistence.json"
+                run("macos-release-persistence", ["--", "--persistence-report", str(report)], packed=True, executable=binaries[0])
+                if not report.is_file():
+                    raise RuntimeError("Release test entry did not execute")
+                status = json.loads(report.read_text())
+                if status["failures"] or status["debug_build"] or f".endlesswarfare-verification-{os.getpid()}" not in status["user_directory"]:
+                    raise RuntimeError(f"Invalid release verification result: {status}")
             if args.visual:
                 run("packed-beaches", ["--main-pack", str(pack), "--resolution", "1048x1048", "--script", str(ROOT / "tests" / "beach_render_test.gd"), "--", str(logs / "packed-beaches")], graphical=True, packed=True)
                 run("packed-foliage", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "foliage_lighting_test.gd"), "--", str(logs / "packed-foliage")], graphical=True, packed=True)

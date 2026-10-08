@@ -25,6 +25,8 @@ func set_cell(local: Vector2i, layer: int, tile: int):
 
 func snapshot(coords: Vector2i) -> Dictionary:
 	var entries = []
-	for pos in objects:
+	var positions = objects.keys()
+	positions.sort_custom(func(a: Vector3i, b: Vector3i): return a.z * 1024 + a.y * 32 + a.x < b.z * 1024 + b.y * 32 + b.x)
+	for pos in positions:
 		entries.append([pos.x, pos.y, pos.z, objects[pos]])
 	return {"coords": [coords.x, coords.y], "terrain": Array(terrain), "objects": entries}

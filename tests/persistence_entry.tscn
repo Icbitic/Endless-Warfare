@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/persistence_suite.gd" id="1"]
+
+[node name="PersistenceVerification" type="Node"]
+script = ExtResource("1")
