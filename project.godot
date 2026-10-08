@@ -16,8 +16,10 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name=".endlesswarfare"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/use_filter=false
-boot_splash/image="res://bootsplash.png"
-config/icon="res://icon.png"
+boot_splash/image="res://asset/branding/endless-warfare-256.png"
+config/icon="res://asset/branding/endless-warfare-256.png"
+config/macos_native_icon="res://asset/branding/endless-warfare.icns"
+config/windows_native_icon="res://asset/branding/endless-warfare.ico"
 
 [autoload]
 
