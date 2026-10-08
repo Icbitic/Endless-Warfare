@@ -86,6 +86,175 @@ func settle(frames: int = 60):
 	for _frame in range(frames):
 		camera._process(1.0 / 60.0)
 
+func check_drag_sampling():
+	var tracker := DragMomentum.new()
+	var velocity := Vector2(1200, -300)
+	for frequency in [30, 60, 125, 1000]:
+		tracker.begin(0)
+		var previous := 0
+		for step in range(1, frequency + 1):
+			var now := roundi(step * 1000000.0 / frequency)
+			tracker.sample(velocity * ((now - previous) / 1000000.0), now)
+			previous = now
+		check(tracker.release_velocity(1000000, 40, 2400).distance_to(velocity) < 0.1,
+			"drag speed is consistent with " + str(frequency) + " samples per second")
+		check(tracker._times.size() <= DragMomentum.MAX_SAMPLES, "high-rate pointer history stays bounded")
+	tracker.begin(0)
+	tracker.sample(Vector2(96, 0), 80000)
+	check(tracker.release_velocity(120000, 40, 2400).is_equal_approx(Vector2(600, 0)), "pausing before release reduces the glide")
+	check(tracker.release_velocity(200000, 40, 2400).is_zero_approx(), "holding the map still removes old momentum")
+	tracker.begin(0)
+	tracker.sample(Vector2(200, 0), 80000)
+	tracker.sample(Vector2(-96, 0), 160000)
+	check(tracker.release_velocity(160000, 40, 2400).is_equal_approx(Vector2(-1200, 0)), "recent reversal replaces earlier drag direction")
+	tracker.begin(0)
+	tracker.sample(Vector2(2, 0), 80000)
+	check(tracker.release_velocity(80000, 40, 2400).is_zero_approx(), "precise slow drags do not cause a creeping glide")
+	tracker.begin(0)
+	tracker.sample(Vector2(800, 600), 80000)
+	var limited := tracker.release_velocity(80000, 40, 2400)
+	check(is_equal_approx(limited.length(), 2400.0) and limited.normalized().is_equal_approx(Vector2(0.8, 0.6)), "fast flings are capped without changing direction")
+	tracker.begin(0)
+	tracker.sample(Vector2(30, 0), 0)
+	check(tracker.release_velocity(0, 40, 2400).is_zero_approx(), "same-timestamp events cannot create an infinite fling")
+	tracker.begin(0)
+	tracker.sample(Vector2(96, 0), 80000)
+	tracker.sample(Vector2(NAN, 0), 81000)
+	tracker.sample(Vector2(100000, 0), 40000)
+	check(tracker.release_velocity(80000, 40, 2400).is_equal_approx(Vector2(1200, 0)), "invalid or out-of-order motion cannot corrupt momentum")
+
+func start_glide(velocity: Vector2 = Vector2(1200, 0), level: float = 2.0):
+	reset_view(level)
+	wheel(MOUSE_BUTTON_MIDDLE, root.get_visible_rect().size * 0.5)
+	# Recorded timestamps keep frame-rate comparisons independent of OS input
+	# batching. Timed events below also exercise the complete release pipeline.
+	var now := Time.get_ticks_usec()
+	camera._drag_momentum.begin(now - 80000)
+	camera._drag_momentum.sample(velocity * 0.04, now - 40000)
+	camera._drag_momentum.sample(velocity * 0.04, now)
+	camera._release_drag(false, now)
+	wheel(MOUSE_BUTTON_MIDDLE, root.get_visible_rect().size * 0.5, 1.0, false)
+
+func check_drag_inertia(point: Vector2):
+	check_drag_sampling()
+	var velocity := Vector2(1000, -300)
+	var destinations: Array[Vector2] = []
+	for fps in [30, 60, 144]:
+		start_glide(velocity)
+		var previous_speed := camera._inertia_velocity.length()
+		for _frame in range(fps):
+			var before := camera.position
+			camera._process(1.0 / fps)
+			check((camera.position - before).dot(velocity) >= 0.0 and camera._inertia_velocity.length() <= previous_speed + 0.01,
+				"released drag slows monotonically without reversing or oscillating")
+			previous_speed = camera._inertia_velocity.length()
+		var expected := velocity.normalized() * ((velocity.length() - WorldCamera.DRAG_STOP_SPEED) / camera.drag_inertia_friction) / 2.0
+		check(camera.position.distance_to(expected) < 0.02 and camera._inertia_velocity.is_zero_approx(), "glide reaches its bounded stop at " + str(fps) + " FPS")
+		destinations.append(camera.position)
+	check(destinations[0].distance_to(destinations[2]) < 0.02, "drag inertia travel is independent of frame rate")
+	for level in [1.0, 2.35, 6.0]:
+		start_glide(velocity, level)
+		settle()
+		check((camera.position * level).distance_to(destinations[0] * 2.0) < 0.02, "glide travels the same screen distance at every zoom")
+
+	start_glide()
+	wheel(MOUSE_BUTTON_MIDDLE, point)
+	var stopped := camera.position
+	camera._process(0.1)
+	check(camera.position == stopped and camera._inertia_velocity.is_zero_approx(), "grabbing the map immediately stops an existing glide")
+	wheel(MOUSE_BUTTON_MIDDLE, point, 1.0, false)
+	start_glide()
+	send_key(KEY_A, true)
+	camera._process(0.1)
+	send_key(KEY_A, false)
+	check(camera.position.x < 0.0 and camera._inertia_velocity.is_zero_approx(), "keyboard movement takes over without fighting the glide")
+	start_glide()
+	var anchor := world_at(point)
+	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	settle()
+	check(camera._inertia_velocity.is_zero_approx() and world_at(point).distance_to(anchor) < 0.02, "zoom cancels inertia and preserves the pointer anchor")
+	start_glide()
+	camera._on_focus_exited()
+	camera._on_focus_entered()
+	camera._process(0.1)
+	check(camera.position.is_zero_approx(), "focus changes discard inertia instead of reviving it")
+	start_glide()
+	camera.input_enabled = false
+	camera._process(0.1)
+	camera.input_enabled = true
+	check(camera.position.is_zero_approx(), "opening the console or disabling controls stops inertia")
+	start_glide()
+	root.mouse_exited.emit()
+	camera._process(0.1)
+	check(camera.position.is_zero_approx(), "leaving the window stops inertia")
+	start_glide()
+	camera.restore_view(Vector2(50, 20), Vector2(2, 2))
+	camera._process(0.1)
+	check(camera.position == Vector2(50, 20), "restoring a saved view discards old momentum")
+	start_glide()
+	camera.center_on_world()
+	camera._process(0.1)
+	check(camera.position.is_zero_approx(), "centering the map discards old momentum")
+	start_glide()
+	var field := LineEdit.new()
+	root.add_child(field)
+	field.grab_focus()
+	camera._process(0.1)
+	check(camera.position.is_zero_approx(), "focused UI stops a glide before moving the camera")
+	field.release_focus()
+	field.queue_free()
+	await process_frame
+
+	start_glide(Vector2(1200, 600))
+	var limit := 1024.0 - root.get_visible_rect().size.x * 0.5 / camera.zoom.x
+	camera.position.x = limit - 1.0
+	camera._process(0.1)
+	check(is_equal_approx(camera.position.x, limit) and camera._inertia_velocity.x == 0.0 and camera._inertia_velocity.y > 0.0,
+		"map edges stop the blocked momentum axis and retain motion along the edge")
+	stopped = camera.position
+	camera._process(0.1)
+	check(camera.position.x == stopped.x and camera.position.y > stopped.y, "gliding along a boundary does not bounce or accumulate blocked velocity")
+
+	# Timed input covers mouse and click-drag trackpad releases, including
+	# devices whose motion events omit relative deltas and button masks.
+	for button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE]:
+		reset_view()
+		var clicks_before := clicked_points.size()
+		wheel(button, point)
+		for step in range(1, 7):
+			await create_timer(0.016).timeout
+			motion(Vector2.ZERO, point + Vector2(16, -8) * step, 0)
+			camera._process(1.0 / 60.0)
+			check(camera.position.is_equal_approx(Vector2(-8, 4) * step), "held drag follows the pointer without added smoothing or inertia")
+		wheel(button, point + Vector2(96, -48), 1.0, false)
+		var release_speed := camera._inertia_velocity.length()
+		stopped = camera.position
+		camera._process(1.0 / 60.0)
+		check(camera.position.x < stopped.x and camera.position.y > stopped.y and release_speed > 100.0 and camera._inertia_velocity.length() < release_speed,
+			"mouse/trackpad release starts a smooth glide in the dragged direction")
+		check(clicked_points.size() == clicks_before, "an inertial drag never emits a painting click")
+		settle()
+		check(camera._inertia_velocity.is_zero_approx(), "real input glide settles promptly")
+
+	reset_view()
+	wheel(MOUSE_BUTTON_LEFT, point)
+	await create_timer(0.016).timeout
+	motion(Vector2.ZERO, point + Vector2(48, 0), 0)
+	await create_timer(0.12).timeout
+	wheel(MOUSE_BUTTON_LEFT, point + Vector2(48, 0), 1.0, false)
+	stopped = camera.position
+	camera._process(0.1)
+	check(camera.position == stopped and camera._inertia_velocity.is_zero_approx(), "drag then hold still releases without an unwanted fling")
+	reset_view()
+	wheel(MOUSE_BUTTON_MIDDLE, point)
+	await create_timer(0.016).timeout
+	motion(Vector2.ZERO, point + Vector2(48, 0), 0)
+	wheel(MOUSE_BUTTON_MIDDLE, point + Vector2(48, 0), 1.0, false, false, true)
+	stopped = camera.position
+	camera._process(0.1)
+	check(camera.position == stopped and camera._inertia_velocity.is_zero_approx(), "canceled releases discard sampled momentum")
+	reset_view()
+
 func _run():
 	camera = load("res://game_world/camera.tscn").instantiate()
 	root.add_child(camera)
@@ -292,7 +461,7 @@ func _run():
 	wheel(MOUSE_BUTTON_LEFT, point, 1.0, false)
 	stopped = camera.position
 	motion(Vector2(80, -40), point, 0)
-	check(camera.position == stopped and clicked_points.size() == clicks_before, "a completed drag never emits an editor click or adds inertia")
+	check(camera.position == stopped and clicked_points.size() == clicks_before, "a completed drag never emits an editor click or follows unpressed motion")
 	wheel(MOUSE_BUTTON_MIDDLE, point)
 	motion(Vector2(20, 10), point + Vector2(20, 10), MOUSE_BUTTON_MASK_MIDDLE)
 	check(camera.position.is_equal_approx(stopped - Vector2(10, 5)), "middle-button drag works without a keyboard: " + str(camera.position))
@@ -331,6 +500,7 @@ func _run():
 	motion(Vector2(20, 10), point, MOUSE_BUTTON_MASK_MIDDLE)
 	wheel(MOUSE_BUTTON_MIDDLE, point, 1.0, false)
 	check(camera.position.is_zero_approx(), "focus loss also cancels mouse drags")
+	await check_drag_inertia(point)
 
 	for level in [1.0, 2.35, 6.0]:
 		reset_view(level)

@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Compare the production 3D terrain composite with the authored 2D atlas while
-# zoom changes every frame. Static, even-sized captures miss odd/even wobble.
+# zooming and gliding. Static captures miss odd/even and fractional-pan wobble.
 var failures := 0
 var view: SubViewport
 var reference: SubViewport
@@ -79,8 +79,12 @@ func _run():
 	var even := 0
 	var compared := 0
 	var maximum_mismatches := 0
-	for direction in [1.0, -1.0]:
-		camera._request_zoom(pow(1.18, direction), Vector2(389, 227))
+	for phase in range(4):
+		if phase < 2:
+			camera._request_zoom(pow(1.18, 1.0 if phase == 0 else -1.0), Vector2(389, 227))
+		else:
+			camera._inertia_velocity = Vector2(640, -160) * (1.0 if phase == 2 else -1.0)
+		var before := camera.position
 		var destination := camera.target_zoom.x
 		for frame in range(40):
 			# This fixture tests rendering even when desktop automation changes
@@ -116,12 +120,14 @@ func _run():
 					mismatches += int(actual.get_pixel(x, y) != expected.get_pixel(x, y))
 			maximum_mismatches = maxi(maximum_mismatches, mismatches)
 			if mismatches > 0:
-				check(false, "moving zoom frame %d has %d displaced terrain pixels" % [frame, mismatches])
+				check(false, "camera phase %d frame %d has %d displaced terrain pixels" % [phase, frame, mismatches])
 				# One pair is sufficient to diagnose the failure without flooding disk.
 				actual.save_png("/tmp/endless-camera-actual.png")
 				expected.save_png("/tmp/endless-camera-expected.png")
 				break
 		check(is_equal_approx(camera.zoom.x, destination), "each rendered zoom sequence reaches its target")
+		if phase >= 2:
+			check(camera.position.distance_to(before) > 30.0 and camera._inertia_velocity.is_zero_approx(), "rendered glide moves across fractional pixels and settles")
 	check(odd > 0 and even > 0 and compared > 10000, "zoom regression includes odd/even viewport sizes and visible terrain")
 	print("CAMERA_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; compared=", compared, "; max_mismatches=", maximum_mismatches, "; odd=", odd, "; even=", even)
 	quit(0 if failures == 0 else 1)

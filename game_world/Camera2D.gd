@@ -5,6 +5,7 @@ signal transported(position: Vector2)
 signal world_clicked(position: Vector2)
 
 const MOVE_ACTIONS: Array[StringName] = [&"camera_left", &"camera_right", &"camera_up", &"camera_down"]
+const DRAG_STOP_SPEED := 8.0
 
 # Speed is measured in viewport pixels so zooming does not change control feel.
 @export var movement_pixels_per_second: float = 1200.0
@@ -17,6 +18,9 @@ const MOVE_ACTIONS: Array[StringName] = [&"camera_left", &"camera_right", &"came
 @export var gesture_zoom_sensitivity: float = 0.006
 @export var zoom_response: float = 18.0
 @export var drag_threshold_pixels: float = 6.0
+@export var drag_inertia_friction: float = 8.0
+@export var drag_minimum_speed: float = 40.0
+@export var drag_maximum_speed: float = 2400.0
 
 var world_size: int = 256
 var input_enabled: bool = true:
@@ -26,6 +30,8 @@ var input_enabled: bool = true:
 			cancel_controls()
 var target_zoom: Vector2 = Vector2(2, 2)
 var _velocity := Vector2.ZERO
+var _inertia_velocity := Vector2.ZERO
+var _drag_momentum := DragMomentum.new()
 var _held_inputs: Dictionary = {}
 var _tap_strengths: Dictionary = {}
 var _window_focused := true
@@ -70,6 +76,9 @@ func _process(delta: float) -> void:
 	var direction := _movement_vector() if _can_control() else Vector2.ZERO
 	if _drag_button != MOUSE_BUTTON_NONE:
 		direction = Vector2.ZERO
+		_drag_momentum.sample(Vector2.ZERO, Time.get_ticks_usec())
+	elif not direction.is_zero_approx():
+		_inertia_velocity = Vector2.ZERO
 	var speed := movement_pixels_per_second / zoom.x
 	if _shift_held:
 		speed *= fast_movement_multiplier
@@ -82,6 +91,7 @@ func _process(delta: float) -> void:
 	_velocity = desired + (_velocity - desired) * decay
 	if _velocity.length_squared() < 0.01:
 		_velocity = Vector2.ZERO
+	_advance_drag_inertia(dt)
 	var old_zoom := zoom
 	zoom = zoom.lerp(target_zoom, 1.0 - exp(-zoom_response * dt))
 	if absf(zoom.x - target_zoom.x) < 0.0001:
@@ -118,6 +128,9 @@ func _input(event: InputEvent) -> void:
 	if not _can_control() or _shortcut_modifiers_held:
 		cancel_controls()
 		return
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE]:
+		# A new grab stops a glide even if the GUI consumes the press afterward.
+		_inertia_velocity = Vector2.ZERO
 	if _drag_button != MOUSE_BUTTON_NONE:
 		if event is InputEventMouseMotion:
 			if not event.position.is_finite():
@@ -135,11 +148,13 @@ func _input(event: InputEvent) -> void:
 					_dragged = true
 					_pan_by(-_drag_distance)
 					Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+				else:
+					_drag_momentum.sample(Vector2.ZERO, Time.get_ticks_usec())
 			get_viewport().set_input_as_handled()
 		elif event is InputEventMouseButton and event.button_index == _drag_button and not event.pressed:
 			var clicked: bool = _drag_button == MOUSE_BUTTON_LEFT and not _dragged and not event.canceled
 			var clicked_position := _press_world_position
-			_end_drag()
+			_release_drag(event.canceled, Time.get_ticks_usec())
 			get_viewport().set_input_as_handled()
 			if clicked:
 				world_clicked.emit(clicked_position)
@@ -166,6 +181,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dragged = _drag_button == MOUSE_BUTTON_MIDDLE
 			_drag_distance = Vector2.ZERO
 			_drag_previous_position = event.position
+			_drag_momentum.begin(Time.get_ticks_usec())
 			_press_world_position = get_viewport().get_canvas_transform().affine_inverse() * event.position
 			_velocity = Vector2.ZERO
 			# Direct manipulation must not continue a previous zoom ease-out.
@@ -219,6 +235,7 @@ func _accept_movement(event: InputEvent) -> bool:
 			_tap_strengths[action] = maxf(_tap_strengths.get(action, 0.0), strength)
 	if strengths.is_empty():
 		return false
+	_inertia_velocity = Vector2.ZERO
 	_held_inputs[_input_id(event)] = strengths
 	return true
 
@@ -234,6 +251,7 @@ func _movement_vector() -> Vector2:
 func _request_zoom(factor: float, anchor: Vector2) -> void:
 	if not is_finite(factor) or factor <= 0.0 or not anchor.is_finite():
 		return
+	_inertia_velocity = Vector2.ZERO
 	target_zoom = Vector2.ONE * clampf(target_zoom.x * clampf(factor, 0.25, 4.0), minimum_zoom, maximum_zoom)
 	_zoom_anchor = anchor.clamp(Vector2.ZERO, get_viewport_rect().size)
 
@@ -241,11 +259,36 @@ func _pan_by(screen_delta: Vector2) -> void:
 	if not screen_delta.is_finite():
 		return
 	_velocity = Vector2.ZERO
+	var previous := position
 	position += screen_delta / zoom
 	_clamp_position()
+	_drag_momentum.sample((position - previous) * zoom, Time.get_ticks_usec())
 	force_update_scroll()
 
+func _advance_drag_inertia(dt: float) -> void:
+	var speed := _inertia_velocity.length()
+	if speed <= DRAG_STOP_SPEED:
+		_inertia_velocity = Vector2.ZERO
+		return
+	var friction := maxf(drag_inertia_friction, 0.01)
+	# Integrate only up to the stopping threshold, retaining identical travel
+	# at different frame rates instead of dropping the final frame's movement.
+	var stop_time := log(speed / DRAG_STOP_SPEED) / friction
+	var elapsed := minf(dt, stop_time)
+	var decay := exp(-friction * elapsed)
+	position += _inertia_velocity * ((1.0 - decay) / friction) / zoom
+	_inertia_velocity = _inertia_velocity * decay if dt < stop_time else Vector2.ZERO
+
+func _release_drag(canceled: bool, time_usec: int) -> void:
+	var momentum := Vector2.ZERO
+	if _dragged and not canceled:
+		momentum = _drag_momentum.release_velocity(time_usec, drag_minimum_speed, drag_maximum_speed)
+	_end_drag()
+	_inertia_velocity = momentum
+
 func _end_drag() -> void:
+	_inertia_velocity = Vector2.ZERO
+	_drag_momentum.clear()
 	if _drag_button != MOUSE_BUTTON_NONE:
 		_drag_button = MOUSE_BUTTON_NONE
 		_dragged = false
@@ -287,8 +330,10 @@ func _clamp_position() -> void:
 	position = position.clamp(-movement_limit, movement_limit)
 	if position.x != unclamped.x:
 		_velocity.x = 0.0
+		_inertia_velocity.x = 0.0
 	if position.y != unclamped.y:
 		_velocity.y = 0.0
+		_inertia_velocity.y = 0.0
 
 func teleport_to_cell(cell: Vector2i) -> void:
 	cancel_controls()
