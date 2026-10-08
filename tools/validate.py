@@ -40,7 +40,7 @@ def main():
             raise RuntimeError(f"{name} failed:\n{text[-12000:]}")
         print(f"PASS {name}", flush=True)
         for line in text.splitlines():
-            if line.startswith(("SHADOW_", "INFINITE_", "OCEAN_RENDER_", "OCEAN_WATER_", "NETWORK_INFINITE_", "VEGETATION_")) or line.startswith(("PERSISTENCE_RESULT:", "PERSISTENCE_BENCHMARK:", "BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "MUD_RENDER_RESULT:", "CORE_RESULT:", "GENERATION_RESULT:", "OCEAN_RESULT:", "OCEAN_SAMPLE:", "TERRAIN_STREAM_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "DEAD_TREE_SHADOW_RESULT:", "DEAD_TREE_CONTACT ", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
+            if line.startswith(("SHADOW_", "INFINITE_", "OCEAN_RENDER_", "OCEAN_WATER_", "NETWORK_INFINITE_", "VEGETATION_", "SHRUB_ZOOM_", "BATHYMETRY_")) or line.startswith(("PERSISTENCE_RESULT:", "PERSISTENCE_BENCHMARK:", "BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "MUD_RENDER_RESULT:", "CORE_RESULT:", "GENERATION_RESULT:", "OCEAN_RESULT:", "OCEAN_SAMPLE:", "TERRAIN_STREAM_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "DEAD_TREE_SHADOW_RESULT:", "DEAD_TREE_CONTACT ", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
                 print(line, flush=True)
 
     run("import", ["--import"])
@@ -55,6 +55,7 @@ def main():
     run("vegetation", ["--script", "tests/vegetation_test.gd"])
     run("ocean-generation", ["--script", "tests/ocean_generation_test.gd"], timeout=180)
     run("terrain-stream", ["--script", "tests/terrain_stream_test.gd"], timeout=180)
+    run("bathymetry", ["--script", "tests/bathymetry_test.gd"])
     run("infinite-ocean", ["--script", "tests/infinite_ocean_test.gd"], timeout=240)
     run("beaches", ["--script", "tests/beaches_test.gd"])
     run("camera", ["--script", "tests/camera_test.gd"])
@@ -73,6 +74,8 @@ def main():
         run("foliage-lighting", ["--resolution", "600x600", "--script", "tests/foliage_lighting_test.gd", "--", str(logs / "foliage-pixels")], True)
         run("object-shadows", ["--resolution", "600x600", "--script", "tests/object_shadow_test.gd", "--", str(logs / "object-shadows")], True)
         run("dead-tree-shadows", ["--resolution", "600x600", "--script", "tests/dead_tree_shadow_test.gd", "--", str(logs / "dead-tree-shadows")], True)
+        run("shrub-zoom", ["--resolution", "600x600", "--script", "tests/shrub_zoom_test.gd", "--", str(logs / "shrub-zoom")], True)
+        run("cloud-scale", ["--resolution", "768x576", "--script", "tests/cloud_scale_test.gd", "--", str(logs / "cloud-scale")], True)
         run("clouds", ["--resolution", "600x600", "--script", "tests/cloud_render_test.gd", "--", str(logs / "cloud-pixels")], True)
         run("visual", ["--resolution", "1280x800", "--script", "tests/smoke_test.gd", "--", "--visual"], True)
         run("streaming-stress", ["--resolution", "1280x800", "--disable-vsync", "--script", "tests/streaming_stress.gd"], True)
@@ -114,7 +117,7 @@ def main():
                 # code with a test-only entry scene and isolated user data.
                 stage = logs / "release-project"
                 shutil.copytree(ROOT, stage, ignore=shutil.ignore_patterns(
-                    ".git", ".godot", "builds", "legacy", "tests", "__pycache__"))
+                    ".git", ".godot", "builds", "tests", "__pycache__"))
                 (stage / "tests").mkdir()
                 for name in ("persistence_suite.gd", "persistence_entry.tscn"):
                     shutil.copy2(ROOT / "tests" / name, stage / "tests" / name)
@@ -149,6 +152,8 @@ def main():
                 run("packed-foliage", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "foliage_lighting_test.gd"), "--", str(logs / "packed-foliage")], graphical=True, packed=True)
                 run("packed-object-shadows", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "object_shadow_test.gd"), "--", str(logs / "packed-object-shadows")], graphical=True, packed=True)
                 run("packed-dead-tree-shadows", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "dead_tree_shadow_test.gd"), "--", str(logs / "packed-dead-tree-shadows")], graphical=True, packed=True)
+                run("packed-shrub-zoom", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "shrub_zoom_test.gd"), "--", str(logs / "packed-shrub-zoom")], graphical=True, packed=True)
+                run("packed-cloud-scale", ["--main-pack", str(pack), "--resolution", "768x576", "--script", str(ROOT / "tests" / "cloud_scale_test.gd"), "--", str(logs / "packed-cloud-scale")], graphical=True, packed=True)
                 run("packed-clouds", ["--main-pack", str(pack), "--resolution", "600x600", "--script", str(ROOT / "tests" / "cloud_render_test.gd"), "--", str(logs / "packed-cloud-pixels")], graphical=True, packed=True)
         finally:
             shutil.rmtree(fixture)

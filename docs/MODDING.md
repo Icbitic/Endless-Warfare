@@ -117,7 +117,7 @@ from a required code mod; saves and peers then require that code mod too.
 `"visual": {"base": "core:clean_floor"}` reuses the original core art and autotiling in the
 same layer. Terrain definitions can use `"visual": {"base": "core:mud"}` for
 natural mud with grass/water corner transitions. `core:sand` and `core:wet_sand` provide dry/damp beach ground on layer 0; same-layer visual inheritance includes all five-material corner transitions and defaults to no meadow blades. Both core sands are walkable and support objects. Visual inheritance still leaves gameplay flags under the mod definition's control. `core:mud` is terrain (layer 0);
-`core:mud_road` remains a legacy path (layer 1). Gameplay layers are independent
+`core:mud_road` is a path (layer 1). Gameplay layers are independent
 of the atlas group containing the original artwork. A path definition can use
 `"visual": {"base": "core:bridge"}` with `"spans_water": true` and
 `"walkable": true` to reuse original bridge caps, decks and horizontal supports.
@@ -226,7 +226,7 @@ retain their exact payload hash and SDK version for existing saves; automatic
 code-state migration awaits a future migration API. Renaming IDs breaks saves.
 Failed loads preserve files and disable startup autosave.
 
-Network protocol 8 requires the exact ordered profile and resulting registry
+Network protocol 9 requires the exact ordered profile and resulting registry
 fingerprint before world transfer. Hashes include manifests, definitions,
 assets and code; root `README.md` and generated/hidden metadata are excluded.
 Mismatches receive a readable rejection and keep their local world. The game
@@ -260,5 +260,4 @@ folders as raw files, preserving script/asset hashes and paths in builds.
 
 Schema-1 scene-pack manifests are unsupported and rejected by the startup
 loader. Their loading/activation adapter has been removed. Convert source packs
-to the schema-2 content/code SDK. Original Godot-3 binary samples remain in
-`legacy/mods/` and still require their missing source projects.
+to the schema-2 content/code SDK. The obsolete Godot 3 binary samples are removed from the checkout.

@@ -32,7 +32,7 @@ func local_player_id() -> String:
 func assign_home(player: String) -> Error:
 	if not is_authority() or not world or not world.is_ocean():
 		return ERR_UNAVAILABLE
-	return world.claims.assign(player, world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.get("ocean_island_scale", 1.0), world.generation_info.profile.get("ocean_cluster_layout", 0))
+	return world.claims.assign(player, world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.ocean_island_scale)
 
 func _ready():
 	terrain_stream = TerrainStream.new()
@@ -103,7 +103,7 @@ func replace_world(value: WorldData, saved_tick: int, remote: bool = false, save
 	if value.is_ocean() and (not value.is_procedural() or not TerrainGenerationProfile.valid_metadata(value.generation_info, 0)):
 		return ERR_INVALID_PARAMETER
 	if value.is_ocean() and not remote and is_authority():
-		var claim_error = value.claims.assign(local_player_id(), value.world_seed, value.generation_info.profile.ocean_density, value.generation_info.profile.get("ocean_island_scale", 1.0), value.generation_info.profile.get("ocean_cluster_layout", 0))
+		var claim_error = value.claims.assign(local_player_id(), value.world_seed, value.generation_info.profile.ocean_density, value.generation_info.profile.ocean_island_scale)
 		if claim_error != OK:
 			return claim_error
 	if mod_runtime:
@@ -176,7 +176,7 @@ func validate_command(command: Dictionary, actor: int) -> Error:
 		for claim in world.claims.homes.values():
 			if claim.player == player:
 				continue
-			var recipe = OceanAtlas.recipe_for(claim.island, world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.get("ocean_island_scale", 1.0), world.generation_info.profile.get("ocean_cluster_layout", 0))
+			var recipe = OceanAtlas.recipe_for(claim.island, world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.ocean_island_scale)
 			if recipe.bounds.has_point(position_cell):
 				return ERR_UNAUTHORIZED
 	return OK

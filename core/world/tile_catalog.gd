@@ -2,7 +2,6 @@ class_name TileCatalog
 extends RefCounted
 
 # Stable gameplay IDs are independent of atlas source IDs and scene paths.
-const LEGACY_CORE_COUNT = 14
 const DEFINITIONS = [
 	["LAND", 0, 0], ["WATER", 0, 1],
 	["DIRT_ROAD", 1, 0], ["STONE_ROAD", 1, 1],

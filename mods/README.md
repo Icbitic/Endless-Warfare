@@ -10,4 +10,4 @@ the SDK, saves and multiplayer matching. Disabled examples are in
 
 Code mods are trusted GDScript. All peers must independently install matching
 files. Schema-1 scene packs are unsupported; their adapter has been removed.
-Godot-3 binaries remain in `legacy/mods/` and require source to migrate.
+Godot 3 binaries and scene-pack manifests are unsupported.

@@ -100,23 +100,6 @@ func _run():
 	session.step()
 	check(first.get_cell(0, 0, 0) == 0 and session.tick == 1, "commands applied on fixed tick")
 
-	var directory = "user://legacy-test-" + str(OS.get_process_id())
-	DirAccess.make_dir_recursive_absolute(directory)
-	var terrain = []
-	for x in range(16):
-		var column = []
-		column.resize(16)
-		column.fill(0)
-		terrain.append(column)
-	var legacy = {"0": {"filename": "res://game_world/Map.tscn", "chunks_data": {"map_size": 16, "terrian": terrain, "objects": {"(2, 3, 5)": 11}}}}
-	var file = FileAccess.open(directory.path_join("saven.ews"), FileAccess.WRITE)
-	file.store_string(JSON.stringify(legacy))
-	file.close()
-	var migrated = LegacySaveImporter.import_game(directory)
-	check(migrated.error == OK and migrated.world.get_cell(2, 3, 5) == 11, "legacy save imported as data")
-	DirAccess.remove_absolute(directory.path_join("saven.ews"))
-	DirAccess.remove_absolute(directory)
-
 	var started = Time.get_ticks_msec()
 	var large = WorldData.new(512, 12345)
 	TerrainGenerator.new().generate(large)

@@ -3,15 +3,12 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 19
-const ADDITIVE_SETTINGS = ["mud_density", "island_density", "farm_density", "beach_density", "ocean_density", "ocean_island_scale", "ocean_coast_complexity", "ocean_cluster_layout", "vegetation_ecology"]
+const VERSION = 20
 const DEFAULTS = {
 	"coast_roughness": 0.55, "river_probability": 0.0, "pond_density": 1.0,
 	"mud_density": 1.0, "island_density": 1.0, "farm_density": 1.0,
 	"beach_density": 1.0, "ocean_density": 1.0, "ocean_island_scale": 0.35,
 	"ocean_coast_complexity": 1.0,
-	"ocean_cluster_layout": 1,
-	"vegetation_ecology": 1,
 	"tree_density": 0.28, "bush_density": 0.035, "dead_tree_ratio": 0.07,
 	"forest_scale": 56, "ruin_density": 1.0, "ruin_spacing": 44,
 	"starting_clearance": 12, "max_ruins": 256,
@@ -25,8 +22,6 @@ var island_density: float = DEFAULTS.island_density
 var ocean_density: float = DEFAULTS.ocean_density
 var ocean_island_scale: float = DEFAULTS.ocean_island_scale
 var ocean_coast_complexity: float = DEFAULTS.ocean_coast_complexity
-var ocean_cluster_layout: int = DEFAULTS.ocean_cluster_layout
-var vegetation_ecology: int = DEFAULTS.vegetation_ecology
 var farm_density: float = DEFAULTS.farm_density
 var tree_density: float = DEFAULTS.tree_density
 var bush_density: float = DEFAULTS.bush_density
@@ -56,16 +51,14 @@ func ocean_margin(size: int) -> int:
 static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 	if not value is Dictionary:
 		return null
-	if value.size() < DEFAULTS.size() - ADDITIVE_SETTINGS.size() or value.size() > DEFAULTS.size():
+	if value.size() != DEFAULTS.size():
 		return null
 	for key in value:
 		if not DEFAULTS.has(key):
 			return null
 	var profile = TerrainGenerationProfile.new()
 	for key in DEFAULTS:
-		# Missing additive settings describe historical worlds, never new defaults.
-		var historical_default = 1.0 if key == "ocean_island_scale" else 0.0
-		var number: Variant = value.get(key, historical_default) if key in ADDITIVE_SETTINGS else value.get(key)
+		var number: Variant = value.get(key)
 		if not (number is int or number is float) or not is_finite(float(number)) or absf(float(number)) > 1000000.0:
 			return null
 		if DEFAULTS[key] is int and float(number) != floor(float(number)):
@@ -87,10 +80,6 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 		return null
 	if profile.ocean_coast_complexity < 0.0 or profile.ocean_coast_complexity > 1.0:
 		return null
-	if profile.ocean_cluster_layout not in [0, 1]:
-		return null
-	if profile.vegetation_ecology not in [0, 1]:
-		return null
 	if profile.farm_density < 0.0 or profile.farm_density > 3.0:
 		return null
 	if profile.dead_tree_ratio < 0.0 or profile.dead_tree_ratio > 0.7 or profile.ruin_density < 0.0 or profile.ruin_density > 4.0:
@@ -104,41 +93,23 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 static func valid_metadata(value: Variant, size: int) -> bool:
 	if not value is Dictionary:
 		return false
-	if value.is_empty(): # Saves made before generation metadata remain supported.
+	if value.is_empty(): # Hand-authored finite worlds have no procedural recipe.
 		return true
 	var version: Variant = value.get("version")
-	if value.size() not in [3, 4] or not SaveService.integer(version, 2, VERSION) or from_dictionary(value.get("profile")) == null:
+	if value.size() not in [3, 4] or not SaveService.integer(version, VERSION, VERSION) or from_dictionary(value.get("profile")) == null:
 		return false
 	for key in value:
 		if key not in ["version", "profile", "start", "geography", "streaming"]:
 			return false
-	if version >= 7 and not value.profile.has("mud_density"):
+	if value.has("geography") and not OceanGeography.valid(value.geography, size):
 		return false
-	if version >= 9 and not value.profile.has("island_density"):
+	if value.has("streaming") and (not ProceduralTerrain.valid_descriptor(value.streaming, size, int(version)) or value.has("geography") or value.profile.ocean_density <= 0.0):
 		return false
-	if version >= 10 and not value.profile.has("farm_density"):
-		return false
-	if version >= 12 and not value.profile.has("beach_density"):
-		return false
-	if version >= 13 and not value.profile.has("ocean_density"):
-		return false
-	if version >= 16 and not value.profile.has("ocean_island_scale"):
-		return false
-	if version >= 17 and not value.profile.has("ocean_coast_complexity"):
-		return false
-	if version >= 18 and not value.profile.has("ocean_cluster_layout"):
-		return false
-	if version >= 19 and not value.profile.has("vegetation_ecology"):
-		return false
-	if value.has("geography") and (version < 13 or not OceanGeography.valid(value.geography, size)):
-		return false
-	if value.has("streaming") and (version < 14 or not ProceduralTerrain.valid_descriptor(value.streaming, size, int(version)) or value.has("geography") or value.profile.ocean_density <= 0.0):
-		return false
-	if version >= 13 and size >= OceanLayoutPass.MIN_SIZE and value.profile.ocean_density > 0.0 and not value.has("geography") and not value.has("streaming"):
+	if size >= OceanLayoutPass.MIN_SIZE and value.profile.ocean_density > 0.0 and not value.has("geography") and not value.has("streaming"):
 		return false
 	var start: Variant = value.get("start")
 	if size == 0:
-		return int(version) in [15, 16, 17, 18, 19] and value.has("streaming") and SaveService.pair(start, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true)
+		return value.has("streaming") and SaveService.pair(start, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true)
 	if not start is Array or start.size() != 2:
 		return false
 	for coordinate in start:

@@ -38,6 +38,9 @@ func _run() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	renderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
+	renderer.cloud_scale = 48.0
+	renderer.cloud_height = 64.0
+	renderer.cloud_speed = 2.5
 	renderer.volumetric_foliage = false
 	renderer.environmental_animation = false
 	renderer.foliage_lighting = false
@@ -140,7 +143,6 @@ func _check_receivers() -> void:
 	check(grass == 0, "pure sandy ground has no meadow blades")
 	renderer.cloud_shadows = true
 	renderer.cloud_coverage = 0.85
-	renderer.cloud_scale = 48
 	var first = await _capture(1)
 	renderer.set_animation_time(20.0)
 	var second = await _capture(1)

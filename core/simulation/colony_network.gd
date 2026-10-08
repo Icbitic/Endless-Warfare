@@ -3,7 +3,7 @@ extends Node
 
 # Cooperative, host-authoritative ENet. All RPCs share the reliable ordered channel.
 signal connection_status(message: String)
-const PROTOCOL = 8
+const PROTOCOL = 9
 const MAX_PEERS = 8
 const COMMANDS_PER_SECOND = 30
 var session
@@ -277,7 +277,7 @@ func _receive_claims(records: Array) -> void:
 	if not _incoming.is_empty():
 		_incoming.world.claims = records
 	elif ready_for_commands and session.world and session.world.is_ocean():
-		session.world.claims.restore(records, session.world.world_seed, session.world.generation_info.profile.ocean_density, session.world.generation_info.profile.get("ocean_island_scale", 1.0), session.world.generation_info.profile.get("ocean_cluster_layout", 0))
+		session.world.claims.restore(records, session.world.world_seed, session.world.generation_info.profile.ocean_density, session.world.generation_info.profile.ocean_island_scale)
 
 @rpc("authority", "call_remote", "reliable")
 func _receive_state(records: Array) -> void:

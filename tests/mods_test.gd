@@ -121,24 +121,12 @@ func _run() -> void:
 	var disk_restored = SaveService.load_game(save_directory, registry)
 	check(disk_restored.error == OK and ModData.digest(disk_restored.world.mod_state.snapshot()) == ModData.digest(world.mod_state.snapshot()), "scripted state and custom terrain survive database round trip")
 	check(SaveService.load_game(save_directory).error == ERR_DOES_NOT_EXIST, "missing mods cannot fall back to a backup")
-	# Additive core art shifts mod handles; all historical tables remap by ID.
-	var farm_tiles = [WorldTypes.Tile.TILLED_SOIL, WorldTypes.Tile.YOUNG_CROPS, WorldTypes.Tile.RIPE_CROPS]
-	for omitted in [[WorldTypes.Tile.MUD, WorldTypes.Tile.BRIDGE] + farm_tiles, [WorldTypes.Tile.BRIDGE] + farm_tiles, farm_tiles]:
-		var previous_core = document.duplicate(true)
-		previous_core.content_ids = document.content_ids.filter(func(id): return registry.resolve(id) not in omitted)
-		for chunk in previous_core.world.chunks:
-			for index in range(chunk.terrain.size()):
-				chunk.terrain[index] = previous_core.content_ids.find(document.content_ids[chunk.terrain[index]])
-			for object in chunk.objects:
-				object[3] = previous_core.content_ids.find(document.content_ids[object[3]])
-		var previous_restored = SaveService.decode(JSON.parse_string(JSON.stringify(previous_core)), registry)
-		check(previous_restored.error == OK and previous_restored.world.snapshot() == world.snapshot(), "pre-mud, pre-bridge and pre-farm tables remap mod terrain and scripted objects correctly")
 	check(SaveService.decode(document).error != OK, "missing required mods reject save before replacing world")
 	var stripped_profile = document.duplicate(true)
 	stripped_profile.mods = []
 	check(SaveService.decode(stripped_profile, registry).error == ERR_FILE_CORRUPT, "save cannot omit owners to bypass code-mod compatibility")
-	var legacy = {"format": SaveService.FORMAT, "version": 1, "world": WorldData.new(32, 3).snapshot(), "camera": {}, "tick": 0}
-	check(SaveService.decode(legacy, registry).error == OK, "version-1 saves can open with a new mod set")
+	var unsupported = {"format": SaveService.FORMAT, "version": 1, "world": WorldData.new(32, 3).snapshot(), "camera": {}, "tick": 0}
+	check(SaveService.decode(unsupported, registry).error == ERR_FILE_UNRECOGNIZED, "previous save versions are rejected even with matching mods")
 	var tiles_path = directory.path_join("orchard/defs/tiles.json")
 	var original_tiles: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(tiles_path))
 	var patched_tiles = original_tiles.duplicate(true)

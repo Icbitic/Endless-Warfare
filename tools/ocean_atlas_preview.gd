@@ -96,7 +96,7 @@ func _closeups(directory: String, first: Dictionary, source: Dictionary, whole_i
 	viewport.add_child(renderer)
 	var world = WorldData.new(0, seed_value)
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": TerrainGenerationProfile.new().snapshot(),
-		"start": [first.center.x, first.center.y], "streaming": ProceduralTerrain.descriptor(null, true)}
+		"start": [first.center.x, first.center.y], "streaming": ProceduralTerrain.descriptor()}
 	var stream = TerrainStream.new()
 	stream.prefetch_regions = 0
 	root.add_child(stream)

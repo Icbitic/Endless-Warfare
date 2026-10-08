@@ -56,7 +56,7 @@ func _run():
 	remove_tree(base)
 	_test_codec()
 	_test_transactions()
-	_test_compatibility()
+	_test_current_format()
 	await _test_worker()
 	await _test_game()
 	await _test_protected_startup()
@@ -153,31 +153,23 @@ func _test_transactions():
 	check(loaded.error == OK and loaded.recovered and loaded.write_blocked and loaded.tick == 17, "independent backup recovers a physically damaged database")
 	check(FileAccess.get_sha256(path) == damaged, "recovery preserves corrupt original for diagnosis")
 
-func _test_compatibility():
-	var directory = base.path_join("json-import")
+func _test_current_format():
+	var directory = base.path_join("unsupported-format")
 	DirAccess.make_dir_recursive_absolute(directory)
 	var world = fixture()
-	var legacy = directory.path_join(SaveService.LEGACY_FILE_NAME)
-	var file = FileAccess.open(legacy, FileAccess.WRITE)
-	file.store_string(JSON.stringify(SaveService.encode(world, {}, 71, true)))
-	file.close()
-	var hash = FileAccess.get_sha256(legacy)
-	var imported = SaveService.load_game(directory)
-	check(imported.error == OK and imported.tick == 71 and imported.world.snapshot() == world.snapshot(), "version 2 JSON import")
-	check(SaveService.save_game(directory, imported.world, imported.camera, imported.tick, imported.paused) == OK, "legacy import migrates on next successful save")
-	check(FileAccess.get_sha256(legacy) == hash and SaveService.load_game(directory).tick == 71, "migration preserves original JSON bytes")
-	var backup = legacy + ".bak"
-	DirAccess.copy_absolute(legacy, backup)
-	DirAccess.remove_absolute(directory.path_join(SaveService.FILE_NAME))
-	DirAccess.remove_absolute(directory.path_join(SaveService.FILE_NAME + ".bak"))
-	file = FileAccess.open(legacy, FileAccess.WRITE)
-	file.store_string("{")
-	file.close()
-	check(SaveService.load_game(directory).get("recovered", false), "legacy JSON backup recovery")
-	file = FileAccess.open(legacy, FileAccess.WRITE)
-	file.store_string(JSON.stringify({"format": SaveService.FORMAT, "version": 999}))
-	file.close()
-	check(SaveService.load_game(directory).error == ERR_FILE_UNRECOGNIZED, "unsupported JSON version cannot fall back silently")
+	# Retired JSON and prototype files are not loaded or offered as checkpoints.
+	for name in ["world.json", "world.json.bak", "saven.ews"]:
+		var file = FileAccess.open(directory.path_join(name), FileAccess.WRITE)
+		file.store_string(JSON.stringify(SaveService.encode(world)))
+		file.close()
+	check(not SaveService.exists(directory), "only database checkpoints count as saves")
+	check(SaveService.load_game(directory).error == ERR_FILE_NOT_FOUND, "retired save files are not imported")
+	for version in [1, 2, SaveService.VERSION + 1]:
+		var document = SaveService.encode(world)
+		document.version = version
+		check(SaveService.decode(document).error == ERR_FILE_UNRECOGNIZED, "only the current document version can load")
+	check(SaveService.save_game(directory, world, {}, 71, true) == OK, "current checkpoint can be written without migration")
+	check(SaveService.load_game(directory).tick == 71, "current checkpoint loads directly")
 
 func _test_worker():
 	var directory = base.path_join("worker")
@@ -247,9 +239,9 @@ func _test_protected_startup():
 	settings.saven_path = base.path_join("protected")
 	settings.map_size = 16
 	DirAccess.make_dir_recursive_absolute(settings.saven_path)
-	var original = settings.saven_path.path_join(SaveService.LEGACY_FILE_NAME)
+	var original = settings.saven_path.path_join(SaveService.FILE_NAME)
 	var file = FileAccess.open(original, FileAccess.WRITE)
-	file.store_string(JSON.stringify({"format": SaveService.FORMAT, "version": 999}))
+	file.store_string("invalid checkpoint")
 	file.close()
 	var original_hash = FileAccess.get_sha256(original)
 	var game = load("res://Main.tscn").instantiate()
@@ -258,8 +250,8 @@ func _test_protected_startup():
 	root.add_child(game)
 	await game.start_game()
 	check(game.session.world != null and not game._automatic_saves_allowed, "failed startup exposes a fresh world with automatic writes disabled")
-	check(await game.save_game_async() == ERR_FILE_CORRUPT, "manual save cannot shadow an unreadable original with a new database")
-	check(FileAccess.get_sha256(original) == original_hash and not FileAccess.file_exists(settings.saven_path.path_join(SaveService.FILE_NAME)), "failed startup preserves original bytes and destination")
+	check(await game.save_game_async() == ERR_FILE_CORRUPT, "manual save cannot overwrite an unreadable original")
+	check(FileAccess.get_sha256(original) == original_hash and FileAccess.file_exists(settings.saven_path.path_join(SaveService.FILE_NAME)), "failed startup preserves original bytes and destination")
 	check(await game.save_as(base.path_join("protected-copy")) == OK, "protected fresh world can save into a new destination")
 	game.queue_free()
 	await process_frame

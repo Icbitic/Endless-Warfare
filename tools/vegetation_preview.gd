@@ -1,7 +1,7 @@
 extends SceneTree
 
-# Fixed-clock captures of the production renderer, with identical geography
-# and artwork on both sides. No user save or settings file is changed.
+# Fixed-clock views of current vegetation in the production renderer.
+# No user save or settings file is changed.
 var renderers: Array[WorldRenderer] = []
 
 func _initialize():
@@ -18,11 +18,8 @@ func _run():
 	DirAccess.make_dir_recursive_absolute(directory)
 	var profile = TerrainGenerationProfile.new()
 	var arch = OceanAtlas.archipelago(Vector2i.ZERO, 12345)
-	var old_profile = profile.copy()
-	old_profile.vegetation_ecology = 0
-	var old = OceanTerrain.generate_island(arch.islands[0], 12345, old_profile, ContentRegistry.built_in(), arch)
 	var current = OceanTerrain.generate_island(arch.islands[0], 12345, profile, ContentRegistry.built_in(), arch)
-	if old.error != OK or current.error != OK:
+	if current.error != OK:
 		quit(1)
 		return
 	var canvas = SubViewport.new()
@@ -35,12 +32,17 @@ func _run():
 	canvas.add_child(background)
 	_label(canvas, Vector2(20, 12), "Vegetation shaped by the ground", 26)
 	_label(canvas, Vector2(20, 46), "Seed 12345 / Same island, artwork and lighting. Coastal mud stays open; firmer ground supports woodland.", 17)
-	var coast = _focus(old.world, true)
-	var inland = _focus(old.world, false)
-	_panel(canvas, Vector2(20, 110), old.world, coast, "Before / exposed muddy coast")
-	_panel(canvas, Vector2(760, 110), current.world, coast, "After / sparse growth on wet mud")
-	_panel(canvas, Vector2(20, 570), old.world, inland, "Before / inland woodland")
-	_panel(canvas, Vector2(760, 570), current.world, inland, "After / woodland on firmer ground")
+	var coast = _focus(current.world, true)
+	var inland = _focus(current.world, false)
+	_panel(canvas, Vector2(20, 110), current.world, coast, "Exposed muddy coast")
+	_panel(canvas, Vector2(760, 110), current.world, coast, "Coastal growth / close-up")
+	_panel(canvas, Vector2(20, 570), current.world, inland, "Inland woodland")
+	_panel(canvas, Vector2(760, 570), current.world, inland, "Woodland / close-up")
+	for index in [1, 3]:
+		var renderer = renderers[index]
+		var focus = coast if index == 1 else inland
+		renderer.scale = Vector2.ONE * 6.0
+		renderer.position = Vector2(350, 200) - (Vector2(focus) + Vector2.ONE * 0.5) * WorldTypes.CELL_SIZE * 6.0
 	var display = TextureRect.new()
 	display.texture = canvas.get_texture()
 	display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -57,7 +59,7 @@ func _run():
 	for _frame in range(4):
 		await process_frame
 	RenderingServer.force_draw(false)
-	if canvas.get_texture().get_image().save_png(directory.path_join("vegetation-comparison.png")) != OK:
+	if canvas.get_texture().get_image().save_png(directory.path_join("vegetation.png")) != OK:
 		quit(1)
 		return
 	print("VEGETATION_PREVIEW: PASS; ", ProjectSettings.globalize_path(directory))

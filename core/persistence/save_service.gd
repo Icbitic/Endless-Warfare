@@ -2,15 +2,13 @@ class_name SaveService
 extends RefCounted
 
 const FORMAT = "endless-warfare-colony"
-const VERSION = 2
-# The document codec remains version 2 for network/legacy compatibility.
-# Disk storage has its own independently versioned transactional schema.
+const VERSION = 3
+# Only the current document format is supported. Disk storage has its own
+# independently versioned transactional schema and corruption recovery.
 const FILE_NAME = "world.ewdb"
-const LEGACY_FILE_NAME = "world.json"
-const MAX_FILE_BYTES = 256 * 1024 * 1024
 
 static func exists(directory: String) -> bool:
-	for name in [FILE_NAME, FILE_NAME + ".bak", LEGACY_FILE_NAME, LEGACY_FILE_NAME + ".bak", "saven.ews"]:
+	for name in [FILE_NAME, FILE_NAME + ".bak"]:
 		if FileAccess.file_exists(directory.path_join(name)):
 			return true
 	return false
@@ -27,34 +25,7 @@ static func encode(world: WorldData, camera: Dictionary = {}, tick: int = 0, pau
 static func load_game(directory: String, registry: ContentRegistry = null) -> Dictionary:
 	if registry == null:
 		registry = ContentRegistry.built_in()
-	if FileAccess.file_exists(directory.path_join(FILE_NAME)) or FileAccess.file_exists(directory.path_join(FILE_NAME + ".bak")):
-		return SaveDatabase.new().load_game(directory, registry)
-	var path = directory.path_join(LEGACY_FILE_NAME)
-	if not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak"):
-		var imported = LegacySaveImporter.import_game(directory, registry)
-		if imported.error == OK:
-			imported.merge({"token": {}, "source": "saven.ews", "recovered": false})
-		return imported
-	var result = _load_json(path, registry)
-	if result.error != OK and recoverable(result.error) and FileAccess.file_exists(path + ".bak"):
-		var backup = _load_json(path + ".bak", registry)
-		if backup.error == OK:
-			backup.merge({"token": {}, "source": path + ".bak", "recovered": true, "warning": "Recovered the previous JSON save; the original was preserved."})
-			return backup
-	if result.error == OK:
-		result.merge({"token": {}, "source": path, "recovered": false})
-	return result
-
-static func _load_json(path: String, registry: ContentRegistry) -> Dictionary:
-	var file = FileAccess.open(path, FileAccess.READ)
-	if not file:
-		return failure(FileAccess.get_open_error(), "Cannot open save: " + path)
-	if file.get_length() > MAX_FILE_BYTES:
-		return failure(ERR_FILE_CORRUPT, "Save exceeds the supported size")
-	var parser = JSON.new()
-	if parser.parse(file.get_as_text()) != OK:
-		return failure(ERR_FILE_CORRUPT, "Malformed save JSON")
-	return decode(parser.data, registry)
+	return SaveDatabase.new().load_game(directory, registry)
 
 # Compatibility errors are never permission to roll back to an older world.
 static func recoverable(error: Error) -> bool:
@@ -63,7 +34,7 @@ static func recoverable(error: Error) -> bool:
 static func begin_decode(document, registry: ContentRegistry = null) -> Dictionary:
 	if not document is Dictionary or document.get("format") != FORMAT:
 		return failure(ERR_FILE_UNRECOGNIZED, "Unrecognized save format")
-	if not integer(document.get("version"), 1, VERSION):
+	if not integer(document.get("version"), VERSION, VERSION):
 		return failure(ERR_FILE_UNRECOGNIZED, "Unsupported save version")
 	for key in document:
 		if key not in ["format", "version", "world", "camera", "tick", "paused", "content_ids", "mods", "mod_state"]:
@@ -72,30 +43,25 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 		registry = ContentRegistry.built_in()
 	var mapping: Array[int] = []
 	var saved_owners = {"core": true}
-	if document.version == 1:
-		for tile in range(TileCatalog.LEGACY_CORE_COUNT):
-			mapping.append(tile)
-	else:
-		var compatibility = check_mods(document.get("mods"), registry)
-		if compatibility.error != OK:
-			return compatibility
-		for mod in document.mods:
-			saved_owners[mod.id] = true
-		var ids = document.get("content_ids")
-		# Appended core definitions must not invalidate an older content table.
-		if not ids is Array or ids.size() < TileCatalog.LEGACY_CORE_COUNT or ids.size() > ContentRegistry.MAX_DEFINITIONS:
-			return failure(ERR_FILE_CORRUPT, "Invalid content ID table")
-		var seen = {}
-		for id in ids:
-			if not ModData.content_id(id) or seen.has(id):
-				return failure(ERR_FILE_CORRUPT, "Invalid/duplicate content ID")
-			if not saved_owners.has(id.split(":")[0]):
-				return failure(ERR_FILE_CORRUPT, "Content owner missing from saved mod profile")
-			seen[id] = true
-			var tile = registry.resolve(id)
-			if tile < 0:
-				return failure(ERR_DOES_NOT_EXIST, "Missing content definition: " + id)
-			mapping.append(tile)
+	var compatibility = check_mods(document.get("mods"), registry)
+	if compatibility.error != OK:
+		return compatibility
+	for mod in document.mods:
+		saved_owners[mod.id] = true
+	var ids = document.get("content_ids")
+	if not ids is Array or ids.size() < TileCatalog.DEFINITIONS.size() or ids.size() > ContentRegistry.MAX_DEFINITIONS:
+		return failure(ERR_FILE_CORRUPT, "Invalid content ID table")
+	var seen = {}
+	for id in ids:
+		if not ModData.content_id(id) or seen.has(id):
+			return failure(ERR_FILE_CORRUPT, "Invalid/duplicate content ID")
+		if not saved_owners.has(id.split(":")[0]):
+			return failure(ERR_FILE_CORRUPT, "Content owner missing from saved mod profile")
+		seen[id] = true
+		var tile = registry.resolve(id)
+		if tile < 0:
+			return failure(ERR_DOES_NOT_EXIST, "Missing content definition: " + id)
+		mapping.append(tile)
 	var data = document.get("world")
 	if not data is Dictionary or not integer(data.get("size"), 0, WorldTypes.MAX_WORLD_SIZE) or not integer(data.get("seed"), 0, 2147483647):
 		return failure(ERR_FILE_CORRUPT, "Invalid world metadata")
@@ -104,9 +70,9 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 			return failure(ERR_FILE_CORRUPT, "Unknown world metadata field")
 	var world = WorldData.new(int(data.size), int(data.seed), registry)
 	var generation: Variant = data.get("generation", {})
-	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and int(generation.version) not in [14, 15, 16, 17, 18, 19]:
+	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and int(generation.version) != TerrainGenerationProfile.VERSION:
 		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain generator version")
-	if generation is Dictionary and generation.get("streaming") is Dictionary and integer(generation.streaming.get("version"), 1, 9007199254740991) and int(generation.streaming.version) not in [1, 2]:
+	if generation is Dictionary and generation.get("streaming") is Dictionary and integer(generation.streaming.get("version"), 1, 9007199254740991) and int(generation.streaming.version) != ProceduralTerrain.VERSION:
 		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain streaming version")
 	if not TerrainGenerationProfile.valid_metadata(generation, world.map_size):
 		return failure(ERR_FILE_CORRUPT, "Invalid generation metadata")
@@ -121,9 +87,9 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 		if generation.has("geography"):
 			world.generation_info.geography = OceanGeography.canonical(generation.geography)
 		if generation.has("streaming"):
-			world.generation_info.streaming = ProceduralTerrain.descriptor(registry, world.is_ocean())
+			world.generation_info.streaming = ProceduralTerrain.descriptor(registry)
 	if world.is_ocean():
-		if world.claims.restore(data.get("claims"), world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.get("ocean_island_scale", 1.0), world.generation_info.profile.get("ocean_cluster_layout", 0)) != OK:
+		if world.claims.restore(data.get("claims"), world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.ocean_island_scale) != OK:
 			return failure(ERR_FILE_CORRUPT, "Invalid island claims")
 	elif data.has("claims"):
 		return failure(ERR_FILE_CORRUPT, "Finite worlds do not contain ocean claims")
@@ -229,13 +195,12 @@ static func finish_decode(context: Dictionary) -> Dictionary:
 	var document: Dictionary = context.document
 	var world: WorldData = context.world
 	var saved_owners: Dictionary = context.saved_owners
-	if document.version == VERSION:
-		var state_error = world.mod_state.restore(document.get("mod_state"), world)
-		if state_error != OK:
-			return failure(state_error, "Invalid or incompatible mod state")
-		for key in document.mod_state.systems:
-			if not saved_owners.has(key.split(":")[0]):
-				return failure(ERR_FILE_CORRUPT, "State owner missing from saved mod profile")
+	var state_error = world.mod_state.restore(document.get("mod_state"), world)
+	if state_error != OK:
+		return failure(state_error, "Invalid or incompatible mod state")
+	for key in document.mod_state.systems:
+		if not saved_owners.has(key.split(":")[0]):
+			return failure(ERR_FILE_CORRUPT, "State owner missing from saved mod profile")
 	return {"error": OK, "world": world, "camera": context.camera, "tick": context.tick, "paused": context.paused}
 
 static func check_mods(saved: Variant, registry: ContentRegistry) -> Dictionary:

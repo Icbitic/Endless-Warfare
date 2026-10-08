@@ -8,12 +8,9 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 	if context.profile.tree_density == 0.0 and context.profile.bush_density == 0.0:
 		return counts
 	var forest = context.noise(41, context.profile.forest_scale, 3)
-	var moisture = context.noise(42, context.profile.forest_scale * 1.7)
 	var seed_value = context.stage_seed(43)
-	var habitat = context.habitat() if context.profile.vegetation_ecology == 1 else null
-	var candidate_limit = context.profile.tree_density + context.profile.bush_density * 1.85
-	if habitat != null:
-		candidate_limit = context.profile.tree_density * 1.12 + context.profile.bush_density * 1.85 * 1.25
+	var habitat = context.habitat()
+	var candidate_limit = context.profile.tree_density * 1.12 + context.profile.bush_density * 1.85 * 1.25
 	# Avoid six world/dictionary lookups per candidate. Previous passes have
 	# finished their overlays, so this worker-owned occupancy buffer is stable.
 	var occupied = PackedByteArray()
@@ -35,17 +32,13 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 			if ground == WorldTypes.Tile.WET_SAND or not world.content.flag(ground, "supports_objects"):
 				continue
 			var woodland = clampf((forest.get_noise_2d(x, y) + 0.15) * 1.7, 0.0, 1.0)
-			var wetness = moisture.get_noise_2d(x, y)
+			var wetness = habitat.moisture[cell]
 			var shore = not context.is_land(x - 2, y) or not context.is_land(x + 2, y) or not context.is_land(x, y - 2) or not context.is_land(x, y + 2)
 			var trees = context.profile.tree_density * woodland * woodland
-			if shore and habitat == null:
-				trees *= 0.15
 			var bushes = context.profile.bush_density * (0.35 + woodland + (0.5 if shore else 0.0))
-			if habitat != null:
-				var weights = habitat.vegetation_weights(cell, ground)
-				trees *= weights.x
-				bushes *= weights.y
-				wetness = habitat.moisture[cell]
+			var weights = habitat.vegetation_weights(cell, ground)
+			trees *= weights.x
+			bushes *= weights.y
 			if ground == WorldTypes.Tile.SAND:
 				trees *= 0.03
 				bushes *= 0.05

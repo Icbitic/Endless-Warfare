@@ -7,7 +7,7 @@ const DEFAULT_RETENTION = 5
 const MAX_RETENTION = 16
 const MAX_METADATA_BYTES = 20 * 1024 * 1024
 const MAX_DATABASE_BYTES = 2 * 1024 * 1024 * 1024
-const MAX_CHECKPOINT_BYTES = SaveService.MAX_FILE_BYTES
+const MAX_CHECKPOINT_BYTES = 256 * 1024 * 1024
 const SCHEMA = """
 CREATE TABLE save_info (singleton INTEGER PRIMARY KEY CHECK(singleton=1), format TEXT NOT NULL, database_id TEXT NOT NULL) STRICT;
 CREATE TABLE blobs (hash TEXT PRIMARY KEY CHECK(length(hash)=64), raw_size INTEGER NOT NULL CHECK(raw_size>0), payload_hash TEXT NOT NULL CHECK(length(payload_hash)=64), payload BLOB NOT NULL) STRICT;

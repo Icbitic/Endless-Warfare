@@ -33,18 +33,12 @@ func _run() -> void:
 	_check_layout_scale()
 	_check_persistence(first)
 	_check_untrusted(first)
-	# Historical version-12 worlds retain the old geography and old defaults.
-	var old_profile = TerrainGenerationProfile.new()
-	old_profile.ocean_density = 0.0
-	var old = WorldData.new(512, 42)
-	check(TerrainGenerator.new().generate(old, old_profile) == OK, "compact layout remains an explicit profile option")
-	var document = SaveService.encode(old)
-	document.world.generation.version = 12
-	document.world.generation.profile.erase("ocean_density")
-	var restored = SaveService.decode(JSON.parse_string(JSON.stringify(document)))
-	check(restored.error == OK and restored.world.snapshot().chunks == old.snapshot().chunks, "version-12 worlds load without regenerating any stored cells")
-	if restored.error == OK:
-		check(restored.world.generation_info.profile.ocean_density == 0.0 and not restored.world.generation_info.has("geography"), "historical saves do not silently acquire ocean regions")
+	var compact_profile = TerrainGenerationProfile.new()
+	compact_profile.ocean_density = 0.0
+	var compact = WorldData.new(512, 42)
+	check(TerrainGenerator.new().generate(compact, compact_profile) == OK, "compact layout remains an explicit profile option")
+	var restored = SaveService.decode(SaveService.encode(compact))
+	check(restored.error == OK and restored.world.snapshot() == compact.snapshot(), "current compact maps round trip without regeneration")
 	print("OCEAN_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
 

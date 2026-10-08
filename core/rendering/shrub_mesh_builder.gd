@@ -43,6 +43,34 @@ static func make_mesh() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
 
+static func make_shadow_mesh() -> ArrayMesh:
+	# One coherent woody/leaf volume sits inside the five visible leaf masses.
+	# Intersecting, nearly coincident crown facets are poor shadow-map casters:
+	# refitting the atlas during zoom makes them shadow each other differently.
+	# An interior hull keeps cast shadows and external reception in the real
+	# light pipeline without turning the crown into a self-shadow acne pattern.
+	var vertices = PackedVector3Array()
+	var normals = PackedVector3Array()
+	var tags = PackedVector2Array()
+	var center = Vector3(0.0, 0.40, 0.0)
+	var radius = Vector3(0.32, 0.27, 0.24)
+	for ring in range(4):
+		for side in range(8):
+			var a = _sphere_point(ring, side, center, radius)
+			var b = _sphere_point(ring, side + 1, center, radius)
+			var c = _sphere_point(ring + 1, side, center, radius)
+			var d = _sphere_point(ring + 1, side + 1, center, radius)
+			_triangle(a, b, c, center, Vector2(1, 1), vertices, normals, tags)
+			_triangle(b, d, c, center, Vector2(1, 1), vertices, normals, tags)
+	var arrays = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = tags
+	var mesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
 static func _sphere_point(ring: int, side: int, center: Vector3, radius: Vector3) -> Vector3:
 	var latitude = ring * PI / 4.0
 	var longitude = side * TAU / 8.0 + 0.2

@@ -22,21 +22,18 @@ commit leaves the new one. A save is a state snapshot, not an event journal or
 a replay log.
 
 The database's `application_id` is `0x45575356`, and `user_version` is disk schema
-1. The independently versioned JSON document codec remains version 2, preserving
-existing JSON imports. Network transport is independently versioned (currently protocol 8).
+1. The document codec used for checkpoint metadata and network snapshots is
+version **3**; network transport is independently versioned at protocol **9**.
+Only the current formats are supported.
 
-New open-ocean worlds use size zero, generator 19 and streaming descriptor 2.
-Generator versions 15–18 remain supported. Missing historical
-`vegetation_ecology` selects the original vegetation rules (0); new worlds
-persist rule 1 explicitly. Captured version-15 and version-18 saves verify
-exact regeneration of their original terrain, vegetation and depth.
-Checkpoint metadata stores stable island claims, signed sparse edit addresses,
-and an integer camera origin alongside its local position. Complete terrain,
-bathymetry and feature caches are disposable. Claims validate against the
-seeded atlas before replacement; duplicate players/islands and invalid centers
-are rejected. The local private player credential lives outside the save in
-`user://player.identity`. Finite generator-14/descriptor-1 worlds continue using
-their retained generator; fully stored worlds retain their cells.
+Open-ocean worlds use size zero, generator **20** and streaming descriptor **3**.
+Every profile field is required. Checkpoint metadata stores stable island claims,
+signed sparse edit addresses, and an integer camera origin alongside its local
+position. Complete terrain, bathymetry and feature caches are disposable. Claims
+validate against the seeded atlas before replacement; duplicate players/islands
+and invalid centers are rejected. The local private player credential lives
+outside the save in `user://player.identity`. Current finite procedural worlds
+use the same descriptor; fully stored worlds preserve their cells.
 
 | Table | Purpose |
 | --- | --- |
@@ -119,15 +116,15 @@ the current session to it. Change `saven_path` in `settings.json` if this should
 also become the startup default. The same command can continue a fresh world
 after a failed startup load without hiding the unreadable original.
 
-Without a database, the loader reads `world.json`, its checked fallback `.bak`,
-or the known original `saven.ews` map/camera schema. The first successful save
-creates the database; legacy files remain byte-for-byte intact. Saves never
-instantiate serialized scene paths or engine objects. Breaking schema changes
-require an explicit version/migration, with fixtures from the previous format.
+Loading reads only `world.ewdb` or its verified database backup. Old JSON and
+prototype save imports, historical generation branches and migration adapters
+have been removed. Saves never instantiate serialized scene paths or engine
+objects. Changes to a persisted baseline or document contract require a version
+bump; unsupported versions fail before replacing the current world.
 
 ## Limits and release validation
 
-- New procedural oceans keep only demanded baseline regions in memory. Checkpoints store the exact-version descriptor, generation-rule hash, claims and bounded sparse edits, including tombstones. Loading validates compatibility before replacement, regenerates regions on demand and reapplies edits. Cosmetic names and artwork can change; changed generation rules require migration or a retained implementation. Open-ocean coordinates are signed; general entity paging is not implemented. Old fully materialized saves retain their original chunks.
+- New procedural oceans keep only demanded baseline regions in memory. Checkpoints store the exact-version descriptor, generation-rule hash, claims and bounded sparse edits, including tombstones. Loading validates compatibility before replacement, regenerates regions on demand and reapplies edits. Cosmetic names and artwork can change; changed generation rules require a new world and a version bump. Open-ocean coordinates are signed; general entity paging is not implemented. Current fully materialized worlds store ordinary chunks.
 - Finite maps have at most 4096 cells per side; open-ocean addresses support
   ±1 billion cells per axis. Checkpoint decoded size is at most 256 MiB,
   metadata at most 20 MiB, and database pages at most 2 GiB. Mod state retains

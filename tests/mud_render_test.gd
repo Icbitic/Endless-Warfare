@@ -45,6 +45,9 @@ func _run() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	renderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
+	renderer.cloud_scale = 48.0
+	renderer.cloud_height = 64.0
+	renderer.cloud_speed = 2.5
 	renderer.position = Vector2(16, 16)
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	renderer.environmental_animation = false
@@ -109,7 +112,6 @@ func _run() -> void:
 	renderer._set_environment_parameter("environment_debug", 0)
 	renderer.cloud_shadows = true
 	renderer.cloud_coverage = 0.85
-	renderer.cloud_scale = 48.0
 	renderer.wind_strength = 0.0
 	renderer.environmental_animation = true
 	renderer.set_animation_time(0.0)

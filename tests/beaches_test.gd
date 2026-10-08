@@ -15,7 +15,7 @@ func _run() -> void:
 	root.get_node("Settings").save_before_quit = false
 	for seed_value in [1, 42, 12345, 99]:
 		_check_generation(seed_value)
-	_check_compatibility()
+	_check_profile()
 	_check_materials()
 	print("BEACHES_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
@@ -77,26 +77,18 @@ func _check_generation(seed_value: int) -> void:
 	var decoded = SaveService.decode(JSON.parse_string(JSON.stringify(SaveService.encode(world))))
 	check(decoded.error == OK and decoded.world.snapshot() == world.snapshot(), "sand terrain and profile survive JSON persistence")
 
-func _check_compatibility() -> void:
+func _check_profile() -> void:
 	var profile = TerrainGenerationProfile.new()
 	profile.beach_density = 0.0
-	var old = WorldData.new(128, 42)
-	TerrainGenerator.new().generate(old, profile)
-	var document = SaveService.encode(old)
-	document.content_ids.resize(19) # Before the two appended beach handles.
-	document.world.generation.version = 11
-	document.world.generation.profile.erase("beach_density")
-	var result = SaveService.decode(JSON.parse_string(JSON.stringify(document)))
-	check(result.error == OK, "pre-beach tables and version-11 metadata remain readable")
-	if result.error == OK:
-		check(result.world.snapshot().chunks == old.snapshot().chunks and result.world.generation_info.version == 11 and result.world.generation_info.profile.beach_density == 0.0, "historical worlds retain every cell and never acquire beaches on load")
-	var current = SaveService.encode(old)
+	var world = WorldData.new(128, 42)
+	TerrainGenerator.new().generate(world, profile)
+	var current = SaveService.encode(world)
 	for value in [-1.0, 3.1, NAN, "sand"]:
 		var invalid = current.duplicate(true)
 		invalid.world.generation.profile.beach_density = value
 		check(SaveService.decode(invalid).error != OK, "invalid beach density is rejected")
 	current.world.generation.profile.erase("beach_density")
-	check(SaveService.decode(current).error != OK, "version-12 metadata requires beach density")
+	check(SaveService.decode(current).error != OK, "current metadata requires beach density")
 	var registry = ContentRegistry.new()
 	check(registry.patch_tile("fixture", "core:sand", {"walkable": false}) == OK and registry.freeze([], {}) == OK, "mods can change sand gameplay flags")
 	var disabled = WorldData.new(128, 42, registry)
@@ -135,7 +127,7 @@ func _check_materials() -> void:
 					var image = atlas.get_region(Rect2i(region))
 					check(region.size == Vector2(8, 8) and Rect2(Vector2.ZERO, atlas.get_size()).encloses(region), "material corner has a valid native-pixel region")
 					if materials.all(func(material): return material < 3):
-						check(region == visuals.terrain_region(land, Vector2i(17, 31), soil), "all 81 legacy corner combinations retain their variants")
+						check(region == visuals.terrain_region(land, Vector2i(17, 31), soil), "all 81 original corner combinations retain their variants")
 					else:
 						var shore = atlas.get_region(Rect2i(visuals.terrain_region(land, Vector2i.ZERO)))
 						for y in range(8):

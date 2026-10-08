@@ -139,7 +139,7 @@ func _pause(value):
 func _stats():
 	if game.session.world:
 		var world = game.session.world
-		Console.write_line("World: %s; seed: %s; generator: %s; data chunks: %s; active view chunks: %s; visible plants: %s; tick: %s" % ["open ocean" if world.is_ocean() else "%d cells per side" % world.map_size, world.world_seed, world.generation_info.get("version", "legacy"), world.chunks.size(), game.map.renderer.active_chunks.size(), game.map.renderer.visible_plant_count(), game.session.tick])
+		Console.write_line("World: %s; seed: %s; generator: %s; data chunks: %s; active view chunks: %s; visible plants: %s; tick: %s" % ["open ocean" if world.is_ocean() else "%d cells per side" % world.map_size, world.world_seed, world.generation_info.get("version", "hand-authored"), world.chunks.size(), game.map.renderer.active_chunks.size(), game.map.renderer.visible_plant_count(), game.session.tick])
 		if world.is_ocean():
 			Console.write_line("Home islands: %d; focus: %s; resident regions: %d" % [world.claims.homes.size(), game.camera.focus_cell(), world.regions.size()])
 func _listmods():
@@ -150,7 +150,7 @@ func _island_sites() -> Array:
 	if world.is_ocean():
 		var result = []
 		var cell: Vector2i = game.camera.focus_cell()
-		for arch in OceanAtlas.query(Rect2i(cell - Vector2i.ONE * 12000, Vector2i.ONE * 24000), world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.get("ocean_island_scale", 1.0), world.generation_info.profile.get("ocean_cluster_layout", 0)):
+		for arch in OceanAtlas.query(Rect2i(cell - Vector2i.ONE * 12000, Vector2i.ONE * 24000), world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.ocean_island_scale):
 			result.append_array(arch.islands)
 		result.sort_custom(func(a, b): return Vector2(a.center - cell).length_squared() < Vector2(b.center - cell).length_squared())
 		return result

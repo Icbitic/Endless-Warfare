@@ -107,7 +107,7 @@ func _ready() -> void:
 	canopy.height = 1.0
 	canopy.radial_segments = 8
 	canopy.rings = 5
-	caster_meshes = [wall, canopy, shrub_mesh]
+	caster_meshes = [wall, canopy, ShrubMeshBuilder.make_shadow_mesh()]
 	set_sun(_sun_slope)
 	sync_camera()
 
@@ -129,9 +129,19 @@ func set_parameter(key: String, value: Variant) -> void:
 			material.set_shader_parameter(key, value)
 	if clouds:
 		clouds.set_parameter(key, value)
+		if key in ["cloud_altitude", "cloud_scale"]:
+			_sync_shadow_depth()
+
+func _sync_shadow_depth() -> void:
+	if sun and clouds:
+		# Extend the light's near range toward high casters without enlarging
+		# its ground footprint or moving the presentation camera.
+		var light_length = Vector3(_sun_slope.x, 1.0, _sun_slope.y * FoliageChunkBuilder.GROUND_SCALE).length()
+		sun.directional_shadow_pancake_size = maxf(20.0, clouds.cast_height() * light_length)
 
 func set_sun(slope: Vector2) -> void:
 	_sun_slope = slope
+	_sync_shadow_depth()
 	if clouds:
 		clouds.set_parameter("cloud_sun_slope", slope)
 	if sun:
@@ -238,7 +248,7 @@ func sync_camera() -> void:
 	display.visible = is_visible_in_tree()
 	var render_origin = rect.position if camera_relative else Vector2.ZERO
 	if clouds:
-		var phase = _phase_origin.posmod(CloudLayer.PERIOD) if camera_relative else Vector2.ZERO
+		var phase = Vector2(fposmod(float(cell_origin.x * WorldTypes.CELL_SIZE), clouds.period()), fposmod(float(cell_origin.y * WorldTypes.CELL_SIZE), clouds.period())) if camera_relative else Vector2.ZERO
 		clouds.set_render_origin(render_origin + phase)
 		clouds.sync_region(Rect2(rect.position + phase, rect.size))
 	if rect == _last_rect:

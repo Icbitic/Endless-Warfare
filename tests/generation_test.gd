@@ -67,46 +67,13 @@ func _run():
 	check(restored.error == OK, "generation metadata and decorated world validate through JSON")
 	if restored.error == OK:
 		check(restored.world.snapshot() == first.snapshot(), "all generated data survives save round trip")
-	var old_document = document.duplicate(true)
-	old_document.world.erase("generation")
-	check(SaveService.decode(old_document).error == OK, "older saves without generation metadata remain supported")
-	var legacy_document = SaveService.encode(grass_only)
-	legacy_document.content_ids.resize(TileCatalog.LEGACY_CORE_COUNT)
-	legacy_document.world.generation.profile.erase("mud_density")
-	legacy_document.world.generation.profile.erase("island_density")
-	legacy_document.world.generation.profile.erase("farm_density")
-	legacy_document.world.generation.profile.erase("beach_density")
-	grass_only.set_cell(64, 64, 1, WorldTypes.Tile.MUD_ROAD)
-	legacy_document.world.chunks = grass_only.snapshot().chunks
-	for old_version in [2, 3, 4, 5, 6]:
-		var old_generated = legacy_document.duplicate(true)
-		old_generated.world.generation.version = old_version
-		var previous = SaveService.decode(JSON.parse_string(JSON.stringify(old_generated)))
-		check(previous.error == OK, "previous generated saves remain supported")
-		if previous.error == OK:
-			check(previous.world.generation_info.version == old_version and previous.world.snapshot().chunks == grass_only.snapshot().chunks, "loading preserves the original generator version and all stored cells")
-			check(previous.world.generation_info.profile.mud_density == 0.0 and previous.world.get_cell(64, 64, 1) == WorldTypes.Tile.MUD_ROAD, "historical profiles and mud-road cells remain readable")
-	for old_version in [7, 8]:
-		var previous_paths = document.duplicate(true)
-		previous_paths.world.generation.version = old_version
-		previous_paths.world.generation.profile.erase("island_density")
-		previous_paths.world.generation.profile.erase("farm_density")
-		previous_paths.world.generation.profile.erase("beach_density")
-		var loaded_paths = SaveService.decode(JSON.parse_string(JSON.stringify(previous_paths)))
-		check(loaded_paths.error == OK and loaded_paths.world.snapshot().chunks == first.snapshot().chunks and loaded_paths.world.generation_info.version == old_version, "version-7/8 terrain and stored paths load without regeneration")
-		if loaded_paths.error == OK:
-			check(loaded_paths.world.generation_info.profile.island_density == 0.0, "historical worlds retain their island setting")
-	var previous_islands = document.duplicate(true)
-	previous_islands.world.generation.version = 9
-	previous_islands.world.generation.profile.erase("farm_density")
-	previous_islands.world.generation.profile.erase("beach_density")
-	var loaded_islands = SaveService.decode(JSON.parse_string(JSON.stringify(previous_islands)))
-	check(loaded_islands.error == OK and loaded_islands.world.snapshot().chunks == first.snapshot().chunks and loaded_islands.world.generation_info.profile.farm_density == 0.0, "version-9 islands load without adding farms or regenerating cells")
-	var previous_farms = document.duplicate(true)
-	previous_farms.world.generation.version = 10
-	previous_farms.world.generation.profile.erase("beach_density")
-	var loaded_farms = SaveService.decode(JSON.parse_string(JSON.stringify(previous_farms)))
-	check(loaded_farms.error == OK and loaded_farms.world.snapshot().chunks == first.snapshot().chunks and loaded_farms.world.generation_info.version == 10, "version-10 farms load without changing stored layouts or cells")
+	for old_version in [1, 2]:
+		var unsupported = document.duplicate(true)
+		unsupported.version = old_version
+		check(SaveService.decode(unsupported).error == ERR_FILE_UNRECOGNIZED, "previous save codecs are rejected")
+	var old_generation = document.duplicate(true)
+	old_generation.world.generation.version = TerrainGenerationProfile.VERSION - 1
+	check(SaveService.decode(old_generation).error != OK, "previous generation recipes are rejected")
 	var invalid = document.duplicate(true)
 	invalid.world.generation.profile.max_ruins = 1000000000000.0
 	check(SaveService.decode(invalid).error != OK, "untrusted oversized profile rejected")

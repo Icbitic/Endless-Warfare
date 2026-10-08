@@ -49,21 +49,21 @@ extends Node2D
 	set(value):
 		cloud_coverage = clampf(value, 0.0, 1.0)
 		_set_environment_parameter("cloud_coverage", cloud_coverage)
-@export_range(32.0, 192.0) var cloud_scale: float = 96.0:
+@export_range(32.0, 4096.0) var cloud_scale: float = 1536.0:
 	set(value):
-		cloud_scale = clampf(value, 32.0, 192.0)
+		cloud_scale = clampf(value, 32.0, 4096.0)
 		_set_environment_parameter("cloud_scale", cloud_scale)
-@export_range(0.0, 12.0) var cloud_speed: float = 2.5:
+@export_range(0.0, 64.0) var cloud_speed: float = 16.0:
 	set(value):
-		cloud_speed = clampf(value, 0.0, 12.0)
+		cloud_speed = clampf(value, 0.0, 64.0)
 		_set_environment_parameter("cloud_speed", cloud_speed)
 @export var cloud_direction = Vector2(1.0, 0.35):
 	set(value):
 		cloud_direction = value.normalized() if not value.is_zero_approx() else Vector2.RIGHT
 		_set_environment_parameter("cloud_direction", cloud_direction)
-@export_range(16.0, 256.0) var cloud_height: float = 64.0:
+@export_range(16.0, 4096.0) var cloud_height: float = 2048.0:
 	set(value):
-		cloud_height = clampf(value, 16.0, 256.0)
+		cloud_height = clampf(value, 16.0, 4096.0)
 		_set_environment_parameter("cloud_altitude", cloud_height * FoliageChunkBuilder.HEIGHT_SCALE)
 var world: WorldData
 var cell_origin = Vector2i.ZERO

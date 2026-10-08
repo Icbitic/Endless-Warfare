@@ -38,12 +38,10 @@ func _run() -> void:
 	var source = OceanTerrain.generate_island(recipe, world.world_seed, profile, world.content)
 	check(source.error == OK and source.report.land_cells >= 3000, "home is a substantial connected landmass")
 	_check_shape(source, recipe)
-	_check_legacy_scale(source)
 	_check_coast_variants()
 	var region = ProceduralTerrain.region_at(start)
 	OceanTerrain.clear_cache()
 	var original: Dictionary = ProceduralTerrain.generate_region(region, 0, world.world_seed, profile, world.content)
-	_check_legacy_vegetation(original)
 	check(_digest(original) == _digest({"chunks": world.chunks}), "independent regeneration is identical, including bathymetry")
 	var before = _digest(original)
 	world.set_cell(start.x, start.y, 2, WorldTypes.Tile.CLEAN_FLOOR)
@@ -116,55 +114,6 @@ func _spread_ratio(arch: Dictionary) -> float:
 	var difference = sqrt((xx - yy) * (xx - yy) + 4.0 * xy * xy)
 	return (trace - difference) / maxf(1.0, trace + difference)
 
-func _check_legacy_scale(smaller: Dictionary) -> void:
-	# Captured from version 15 before adding scale: claims and the complete
-	# initial region must regenerate exactly, rather than moving saved shores.
-	var fixture = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/ocean_v15.json"))
-	var loaded = SaveService.decode(fixture.document)
-	check(loaded.error == OK, "actual version-15 ocean save remains loadable")
-	if loaded.error != OK:
-		return
-	var world: WorldData = loaded.world
-	var profile = TerrainGenerationProfile.from_dictionary(world.generation_info.profile)
-	check(world.generation_info.version == 15 and profile.ocean_island_scale == 1.0 and profile.ocean_coast_complexity == 0.0 and profile.ocean_cluster_layout == 0, "historical ocean defaults to original island scale and coastline")
-	var arch = OceanAtlas.archipelago(Vector2i.ZERO, world.world_seed, profile.ocean_density, profile.ocean_island_scale, profile.ocean_cluster_layout)
-	check(JSON.stringify(arch).sha256_text() == fixture.atlas_digest, "legacy recipes, island IDs and claim centers remain identical")
-	var start: Array = world.generation_info.start
-	var coords = ProceduralTerrain.region_at(Vector2i(start[0], start[1]))
-	var region = ProceduralTerrain.generate_region(coords, 0, world.world_seed, profile, world.content)
-	check(_digest(region) == fixture.region_digest, "legacy baseline cells, decorations and depth remain byte-identical")
-	var original = OceanTerrain.generate_island(arch.islands[0], world.world_seed, profile, world.content)
-	var ratio = float(smaller.report.land_cells) / original.report.land_cells
-	check(ratio > 0.1 and ratio < 0.4, "new default reduces home land area substantially while keeping room to play")
-	print("INFINITE_ISLAND_SIZE: original_cells=", original.report.land_cells, "; smaller_cells=", smaller.report.land_cells, "; area_ratio=", ratio)
-	var missing = SaveService.encode(session.world)
-	missing.world.generation.profile.erase("ocean_island_scale")
-	check(SaveService.decode(missing).error == ERR_FILE_CORRUPT, "current generation requires an explicit persisted island scale")
-	missing = SaveService.encode(session.world)
-	missing.world.generation.profile.erase("ocean_coast_complexity")
-	check(SaveService.decode(missing).error == ERR_FILE_CORRUPT, "current generation requires an explicit persisted coastline rule")
-	missing = SaveService.encode(session.world)
-	missing.world.generation.profile.erase("ocean_cluster_layout")
-	check(SaveService.decode(missing).error == ERR_FILE_CORRUPT, "current generation requires an explicit persisted island arrangement")
-	var invalid = SaveService.encode(session.world)
-	invalid.world.generation.profile.ocean_island_scale = 0.0
-	check(SaveService.decode(invalid).error != OK, "invalid island scale is rejected before generation")
-	invalid = SaveService.encode(session.world)
-	invalid.world.generation.profile.ocean_coast_complexity = 2.0
-	check(SaveService.decode(invalid).error != OK, "invalid coastal complexity is rejected before generation")
-	invalid = SaveService.encode(session.world)
-	invalid.world.generation.profile.ocean_cluster_layout = 2
-	check(SaveService.decode(invalid).error != OK, "unknown island arrangement is rejected before generation")
-	var intermediate = fixture.document.duplicate(true)
-	intermediate.world.generation.version = 16
-	intermediate.world.generation.profile.ocean_island_scale = 0.5
-	var restored = SaveService.decode(intermediate)
-	check(restored.error == OK and restored.world.generation_info.profile.ocean_coast_complexity == 0.0, "version-16 scaled oceans retain their historical coastline")
-	intermediate.world.generation.version = 17
-	intermediate.world.generation.profile.ocean_coast_complexity = 1.0
-	restored = SaveService.decode(intermediate)
-	check(restored.error == OK and restored.world.generation_info.profile.ocean_cluster_layout == 0, "version-17 oceans retain their historical arrangement")
-
 func _check_coast_variants() -> void:
 	var indented = 0
 	for number in [1, 42, 12345, 7777, 934095, 8675309]:
@@ -193,40 +142,6 @@ func _check_coast_variants() -> void:
 		check(perimeter < source.report.land_cells * 0.6, "coast detail leaves substantial land instead of pixel fragments")
 		print("INFINITE_COAST_SAMPLE: seed=", number, "; land=", source.report.land_cells, "; concavity=", concavity, "; perimeter=", perimeter)
 	check(indented >= 4, "most islands have substantial bays and peninsulas instead of convex blobs")
-
-func _check_legacy_vegetation(current: Dictionary) -> void:
-	# Captured from the actual version-18 build before changing vegetation.
-	var fixture = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/ocean_v18.json"))
-	var loaded = SaveService.decode(fixture.document)
-	check(loaded.error == OK, "version-18 ocean saves remain readable")
-	if loaded.error != OK:
-		return
-	var world: WorldData = loaded.world
-	var profile = TerrainGenerationProfile.from_dictionary(world.generation_info.profile)
-	check(profile.vegetation_ecology == 0, "old worlds select historical vegetation rules")
-	var start: Array = world.generation_info.start
-	var region = ProceduralTerrain.generate_region(ProceduralTerrain.region_at(Vector2i(start[0], start[1])), 0, world.world_seed, profile, world.content)
-	check(_digest(region) == fixture.region_digest, "version-18 terrain, vegetation, depth and structures regenerate byte-identically")
-	check(_digest(region) != _digest(current), "new worlds use the upgraded vegetation baseline")
-	var unchanged = region.chunks.keys() == current.chunks.keys()
-	for coords in region.chunks:
-		var old_chunk: WorldChunkData = region.chunks[coords]
-		var new_chunk: WorldChunkData = current.chunks[coords]
-		unchanged = unchanged and old_chunk.terrain == new_chunk.terrain and old_chunk.elevation == new_chunk.elevation
-		var old_objects = old_chunk.objects.duplicate()
-		var new_objects = new_chunk.objects.duplicate()
-		for objects in [old_objects, new_objects]:
-			for key in objects.keys():
-				if key.z == WorldTypes.Layer.PLANT:
-					objects.erase(key)
-		unchanged = unchanged and old_objects == new_objects
-	check(unchanged, "vegetation changes preserve coastlines, soil, depth, roads, ruins and farms")
-	var missing = SaveService.encode(session.world)
-	missing.world.generation.profile.erase("vegetation_ecology")
-	check(SaveService.decode(missing).error == ERR_FILE_CORRUPT, "new worlds require their explicit vegetation rules")
-	var invalid = SaveService.encode(session.world)
-	invalid.world.generation.profile.vegetation_ecology = 2
-	check(SaveService.decode(invalid).error != OK, "unknown vegetation rules are rejected before regeneration")
 
 func _check_claims(world: WorldData) -> void:
 	var second = "second-player".sha256_text()
@@ -272,9 +187,26 @@ func _check_saves(world: WorldData) -> void:
 	bad = document.duplicate(true)
 	bad.world.claims[0].island = "0:0/9999999"
 	check(SaveService.decode(bad).error != OK, "nonexistent claims rejected")
-	var legacy = WorldData.new(1024, 42)
-	legacy.generation_info = {"version": 14, "profile": TerrainGenerationProfile.new().snapshot(), "start": [512, 512], "streaming": ProceduralTerrain.descriptor()}
-	check(SaveService.decode(SaveService.encode(legacy)).error == OK, "version-14 finite streamed worlds remain loadable")
+	var bounded = WorldData.new(1024, 42)
+	bounded.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": TerrainGenerationProfile.new().snapshot(), "start": [512, 512], "streaming": ProceduralTerrain.descriptor()}
+	check(SaveService.decode(SaveService.encode(bounded)).error == OK, "current finite streamed worlds use the same document format")
+	for field in ["version", "streaming"]:
+		bad = document.duplicate(true)
+		if field == "version":
+			bad.world.generation.version = TerrainGenerationProfile.VERSION - 1
+		else:
+			bad.world.generation.streaming.version = ProceduralTerrain.VERSION - 1
+		check(SaveService.decode(bad).error == ERR_UNAVAILABLE, "unsupported procedural versions fail before regeneration")
+
+	var invalid_settings = {"ocean_island_scale": 0.0, "ocean_coast_complexity": 2.0}
+	for setting in invalid_settings:
+		bad = document.duplicate(true)
+		bad.world.generation.profile.erase(setting)
+		check(SaveService.decode(bad).error == ERR_FILE_CORRUPT, "current oceans require every geography setting")
+		bad = document.duplicate(true)
+		bad.world.generation.profile[setting] = invalid_settings[setting]
+		check(SaveService.decode(bad).error != OK, "invalid geography settings fail before generation")
+
 
 func _check_seam(world: WorldData, recipe: Dictionary, source: Dictionary, profile: TerrainGenerationProfile) -> void:
 	var start: Vector2i = recipe.center

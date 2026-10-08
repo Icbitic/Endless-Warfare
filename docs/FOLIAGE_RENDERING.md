@@ -111,8 +111,11 @@ Grass tips can be lit above shaded ground; moving crowns change the silhouette
 cast on grass and clean floors. Wall boxes and rounded canopies are presentation
 proxies for the pixel sprites. Shrubs use five overlapping leaf masses, seeded
 width/orientation/colour variation, a fixed woody centre, a small toon palette
-and gentle crown movement. Their visible and shadow geometry match, and shrubs
-receive shadows from other nearby objects.
+and gentle crown movement. A separate continuous faceted hull sits inside those visible leaf masses, sharing
+instance scale, orientation, wind and clock. Nearly coincident leaf/caster facets
+previously produced self-shadow flashing as the shadow map changed during zoom;
+the interior hull removes that overlap while preserving real shadows cast onto
+other surfaces. Visible leaves still receive shadows from other objects.
 
 Each tree canopy has a two-pixel-wide grounded trunk caster that reaches into
 the crown. It shares the existing box batch and remains fixed during wind;
@@ -155,7 +158,9 @@ map; there is no fullscreen darkening overlay or receiver noise mask. Grass and
 shrubs receive the shadow at their actual height, while terrain and sprite cards
 use the same light and pixel palette. Shadow edges follow the native render grid.
 
-Each sky field is a 2048-pixel periodic area with 64 potential instances, spread
+Field spacing and periodic extent scale with the cloud bodies. At the default
+1536-pixel body size (192 cells), each field spans 32,768 native pixels and has
+64 potential instances, spread
 along loosely curved bands with generous clear space. Three family batches share
 their meshes, instance buffers and one material across nearby fields. Coverage
 selects which instances cast; GPU vertex motion wraps them between adjoining
@@ -163,6 +168,15 @@ fields. Clouds drift at 12 Hz with slightly different speeds, slow crosswind
 meandering and coherent breathing and shear. Tails face upwind. There is no
 per-vertex noise or small-scale flicker. Streaming includes offscreen cloud bodies
 whose shadows can enter the view, using the current sun slope, altitude and size.
+The default native-pixel altitude is 2048 (256 cells), and drift is 16 native
+pixels per second (2 cells/second). Nominal cloud size is comparable to a home
+island, with broad sunny gaps between shadows. The light near-depth range extends
+to elevated cloud geometry; the ground camera retains its native-pixel alignment.
+Required sky bounds translate toward the sun by altitude rather than padding
+symmetrically, keeping the number of field nodes bounded. Integer origin modulo
+the scaled period keeps shadows identical across floating-origin rebases, even
+for non-power-of-two cloud sizes.
+
 Sky fields stream independently of terrain chunks; camera movement only adds or
 removes a few field nodes when their required bounds change. Playback does not
 update CPU transforms, allocate nodes or rebuild terrain.
@@ -185,10 +199,10 @@ save data, mod state or network synchronization.
 - `cloud_coverage`: fraction of potential cloud instances, from 0 to 1;
   default 0.42. This is not an overcast percentage of the screen.
 - `cloud_scale`, `cloud_height`: size and native-pixel altitude controls;
-  defaults 96 and 64. Width varies by family and seeded instance scale. The
+  defaults 1536 and 2048. Width varies by family and seeded instance scale. The
   layer converts altitude to presentation coordinates.
 - `cloud_speed`, `cloud_direction`: native pixels per second and a normalized
-  map-space direction; defaults 2.5 and `(1, 0.35)`. Zero speed freezes cloud
+  map-space direction; defaults 16 and `(1, 0.35)`. Zero speed freezes cloud
   position and shape; the animation toggle freezes clouds as well as foliage.
 - `set_animation_time(seconds)`: freeze the clock; omit the argument to return
   to GPU time.
@@ -238,7 +252,16 @@ It verifies disabled profiles/shadow maps, stable contact during wind,
 unchanged world/node/mesh state and exact fractional-zoom rebuilds. Native and
 exported-pack runs capture closeups for visual review.
 
-`cloud_render_test.gd` checks actual shadow-map casting, including exact removal
+`shrub_zoom_test.gd` sweeps 72 fractional zoom levels at a fixed world position
+and clock with three sun directions, shadows off/on, and wind. It detects changes
+inside bush crowns separately from legitimate moving shadow edges, including in
+the exported PCK.
+
+`cloud_scale_test.gd` checks production-size clouds, their elevated shadow depth
+range, moving ground shadows, field bounds and shared buffers at several scales,
+exact rebasing pixels, and unchanged terrain/build state.
+
+`cloud_render_test.gd` uses a compact diagnostic sky to check actual shadow-map casting, including exact removal
 of cloud effects when the sun's shadow map is disabled. It measures shadows on
 water, mud, floors, roads, bridges, grass, trees, shrubs and both crop stages
 over a sampled field of drift, including long sunny intervals;

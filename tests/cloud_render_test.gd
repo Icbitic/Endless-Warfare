@@ -77,6 +77,9 @@ func _run() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	renderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
+	renderer.cloud_scale = 96.0
+	renderer.cloud_height = 64.0
+	renderer.cloud_speed = 2.5
 	renderer.position = Vector2(16, 16)
 	renderer.wind_strength = 0.0
 	renderer.cloud_coverage = 1.0
