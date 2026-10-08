@@ -8,7 +8,7 @@ A Godot **4.7.2** terrain/world prototype, migrated from the original Godot 3 pr
 
 Open `project.godot` in Godot 4.7.2 and press **F5**. The Compatibility renderer is used for the pixel artwork and the 3D foliage pass. Generation runs on a worker thread; nearby chunk geometry is built on the worker pool and uploaded within a per-frame budget. Recently visited chunks remain cached, and grass is batched into shared `MultiMesh` tufts.
 
-The app uses a pixel-art watchtower and island icon, with a compact emblem for small sizes, native macOS/Windows icon bundles, and a matching boot splash. See [icon artwork and rebuilding](asset/branding/README.md).
+The app uses the same pixel-art tower, gold flag and island emblem at every icon size, with native macOS/Windows icon bundles and a matching boot splash. See [icon artwork and rebuilding](asset/branding/README.md).
 
 - Move: physical WASD / arrow keys, with gentle acceleration and quick braking. Hold **Shift** to move faster; **Home** centers the map.
 - Pan: **left-click and drag** with a mouse or trackpad; middle-button drag also works. Release while moving for a short, smooth glide; grab again to stop it. No keyboard modifier is needed.

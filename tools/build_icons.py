@@ -20,8 +20,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default=os.environ.get("GODOT_BIN", "godot"))
     args = parser.parse_args()
-    subprocess.run([args.godot, "--headless", "--path", str(ROOT), "--script",
-                    "tools/build_icons.gd"], cwd=ROOT, check=True)
+    result = subprocess.run([args.godot, "--headless", "--path", str(ROOT), "--script",
+                             "tools/build_icons.gd"], cwd=ROOT, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    print(result.stdout, end="", flush=True)
+    result.check_returncode()
+    # Godot can return zero for script parse errors. Never package stale PNGs.
+    if "ICON_SIZES_RESULT: PASS" not in result.stdout or "ERROR:" in result.stdout:
+        raise RuntimeError("Godot icon conversion did not complete successfully")
 
     rasters = {}
     for size in SIZES:

@@ -2,18 +2,19 @@
 
 A ruined watchtower, gold banner and grassy island connect the app identity to
 the game's ruins, beaches and colony-building setting. Slate, olive, sandstone
-and teal match the world palette. The detailed icon includes a cypress and
-coastline; the compact emblem keeps broad tower and island shapes for small sizes.
+and teal match the world palette. The selected emblem uses broad tower and
+island shapes with a gold pennant and transparent background at every size.
 
 ## Files and integration
 
-- `endless-warfare-source.png`: original full artwork, unchanged.
-- `endless-warfare-compact-source.png`: original compact artwork, unchanged.
-- `endless-warfare-{16,24,32,48}.png`: compact emblem for small window/file icons.
-- `endless-warfare-{64,128,256,512,1024}.png`: detailed app icon.
+- `endless-warfare-compact-source.png`: selected source artwork, unchanged and
+  byte-identical to the user's chosen `exec-e22cdaf2-ed0a-4e64-9291-a2b6156b25a5.png`.
+- `endless-warfare-source.png`: retained alternate artwork, unused by the build.
+- `endless-warfare-{16,24,32,48,64,128,256,512,1024}.png`: the selected emblem
+  for project, window and platform icons.
 - `endless-warfare.icns`: macOS icon with standard and Retina representations.
 - `endless-warfare.ico`: Windows icon with seven RGBA PNG representations.
-- `prompts.json`: exact prompts for the two selected source artworks.
+- `prompts.json`: exact prompts and the active source selection.
 
 The 256px PNG is the project/window icon and boot splash. Native icon settings
 and desktop export presets select ICNS on macOS and ICO on Windows. Linux uses
@@ -22,8 +23,9 @@ Source artwork and prompt documentation are excluded from exported game packs.
 
 Sources were created with Codex's built-in image generation tool, then visually
 selected. No external API, CLI image generation or game texture replacement was
-used. The conversion step establishes 128px and 32px pixel grids respectively,
-then uses nearest-neighbor scaling throughout. It preserves source files and
+used. The conversion step establishes a 32px grid for small icons and a 128px
+grid for larger icons from the same selected source, then uses nearest-neighbor
+scaling throughout. It preserves source files and
 alpha transparency, without smoothing or redrawing their contents.
 
 ## Rebuild the platform files
