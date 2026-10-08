@@ -35,8 +35,15 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 				elif shape == TileVisuals.ShadowShape.SPRITE:
 					var region = _region(tile, layer, index, cells, visuals, coords * FoliageChunkBuilder.SIZE + Vector2i(x, y))
 					var animation = visuals.animation_region(region)
+					var bottom_margin = visuals.sprite_bottom_margin(region) if animation.kind == EnvironmentAnimationAtlas.Kind.STILL else 0.0
 					region = animation.region
 					var center = Vector3(x * 8 - animation.padding + region.size.x * 0.5, 0.08, (y * 8 + 8) * FoliageChunkBuilder.GROUND_SCALE)
+					if animation.kind == EnvironmentAnimationAtlas.Kind.STILL:
+						# Static silhouette cards stand at the opaque sprite foot,
+						# not the transparent bottom of its texture rectangle. Let
+						# the lowest solid row overlap bare ground and raised floors.
+						center.y = -height * bottom_margin / region.size.y - 0.06
+						center.z -= bottom_margin * FoliageChunkBuilder.GROUND_SCALE
 					var scale_value = Vector3(region.size.x, height, region.size.x * FoliageChunkBuilder.GROUND_SCALE)
 					var bounds = Vector4(region.position.x / visuals.texture_size.x, region.position.y / visuals.texture_size.y, region.size.x / visuals.texture_size.x, region.size.y / visuals.texture_size.y)
 					FoliageChunkBuilder._append_instance(sprites[int(animation.kind != EnvironmentAnimationAtlas.Kind.STILL)], center, scale_value, bounds)

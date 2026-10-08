@@ -131,6 +131,14 @@ are evaluated independently. Objects inheriting bush art receive the spatial
 shrub; custom mod sprites retain their own artwork and get a silhouette profile
 by default. A mod can override the profile or explicitly disable its shadow.
 
+Static silhouette cards stand at their lowest opaque row. `TileVisuals` caches
+that row alongside the immutable footprint data, using the same alpha cutoff
+as the shadow shader. Workers subtract transparent bottom margins from both
+the vertical placement and map-space foot, with a slight overlap into the
+receiving surface. Dead trees, including mod definitions inheriting their art,
+therefore retain real shadow contact on mud, grass and raised floors without changing the art,
+adding a painted contact patch or creating another caster/node.
+
 Grass receives these shadows but does not cast
 individual blade shadows, keeping the pass affordable and avoiding noisy
 micro-shadows. A caster edit updates the shared shadow map; receiving chunks do
@@ -222,6 +230,13 @@ across a chunk boundary. Receiver-pixel flood fills verify the connection from
 tree feet to canopy shadows on floors and bare ground, including during wind;
 meadow captures verify contact and shaded leaves at their receiving height.
 It runs both natively and against the exported PCK.
+
+`dead_tree_shadow_test.gd` reproduces the former transparent-margin gap and
+checks receiver-pixel connectivity from foot to branches on floors, grass and
+mud at a chunk junction, at three sun directions and a mod-defined height.
+It verifies disabled profiles/shadow maps, stable contact during wind,
+unchanged world/node/mesh state and exact fractional-zoom rebuilds. Native and
+exported-pack runs capture closeups for visual review.
 
 `cloud_render_test.gd` checks actual shadow-map casting, including exact removal
 of cloud effects when the sun's shadow map is disabled. It measures shadows on

@@ -36,6 +36,7 @@ var _grass_masks: Dictionary = {}
 var terrain_surface_mask: Texture2D
 var _spatial_bushes = PackedByteArray()
 var _shadow_footprints: Dictionary = {}
+var _opaque_bottoms: Dictionary = {}
 
 func _init(registry: ContentRegistry = null) -> void:
 	if registry == null:
@@ -351,6 +352,9 @@ func spatial_bush(tile: int) -> bool:
 func shadow_footprint(region: Rect2) -> Array:
 	return _shadow_footprints.get(region, [])
 
+func sprite_bottom_margin(region: Rect2) -> float:
+	return region.size.y - _opaque_bottoms.get(region, region.size.y)
+
 func _compile_shadow_footprints() -> void:
 	# Merge solid atlas texels into rectangles once. Fence rails/posts retain
 	# their actual footprint instead of casting a solid eight-pixel wall.
@@ -372,11 +376,14 @@ func _compile_shadow_footprints() -> void:
 	for region: Rect2 in regions:
 		var rectangles: Array[Rect2i] = []
 		var previous = {}
+		var opaque_bottom = 0
 		for y in range(int(region.size.y)):
 			var row = {}
 			var x = 0
 			while x < int(region.size.x):
 				var pixel = image.get_pixel(int(region.position.x) + x, int(region.position.y) + y)
+				if pixel.a >= 0.5:
+					opaque_bottom = y + 1
 				if pixel.a < 0.5 or pixel == ground:
 					x += 1
 					continue
@@ -398,6 +405,7 @@ func _compile_shadow_footprints() -> void:
 					rectangles.append(Rect2i(start, y, x - start, 1))
 			previous = row
 		_shadow_footprints[region] = rectangles
+		_opaque_bottoms[region] = opaque_bottom
 
 func _compile_receiver_masks() -> void:
 	var regions: Array[Rect2] = []
