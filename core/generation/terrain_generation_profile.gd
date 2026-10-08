@@ -3,14 +3,15 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 18
-const ADDITIVE_SETTINGS = ["mud_density", "island_density", "farm_density", "beach_density", "ocean_density", "ocean_island_scale", "ocean_coast_complexity", "ocean_cluster_layout"]
+const VERSION = 19
+const ADDITIVE_SETTINGS = ["mud_density", "island_density", "farm_density", "beach_density", "ocean_density", "ocean_island_scale", "ocean_coast_complexity", "ocean_cluster_layout", "vegetation_ecology"]
 const DEFAULTS = {
 	"coast_roughness": 0.55, "river_probability": 0.0, "pond_density": 1.0,
 	"mud_density": 1.0, "island_density": 1.0, "farm_density": 1.0,
 	"beach_density": 1.0, "ocean_density": 1.0, "ocean_island_scale": 0.35,
 	"ocean_coast_complexity": 1.0,
 	"ocean_cluster_layout": 1,
+	"vegetation_ecology": 1,
 	"tree_density": 0.28, "bush_density": 0.035, "dead_tree_ratio": 0.07,
 	"forest_scale": 56, "ruin_density": 1.0, "ruin_spacing": 44,
 	"starting_clearance": 12, "max_ruins": 256,
@@ -25,6 +26,7 @@ var ocean_density: float = DEFAULTS.ocean_density
 var ocean_island_scale: float = DEFAULTS.ocean_island_scale
 var ocean_coast_complexity: float = DEFAULTS.ocean_coast_complexity
 var ocean_cluster_layout: int = DEFAULTS.ocean_cluster_layout
+var vegetation_ecology: int = DEFAULTS.vegetation_ecology
 var farm_density: float = DEFAULTS.farm_density
 var tree_density: float = DEFAULTS.tree_density
 var bush_density: float = DEFAULTS.bush_density
@@ -87,6 +89,8 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 		return null
 	if profile.ocean_cluster_layout not in [0, 1]:
 		return null
+	if profile.vegetation_ecology not in [0, 1]:
+		return null
 	if profile.farm_density < 0.0 or profile.farm_density > 3.0:
 		return null
 	if profile.dead_tree_ratio < 0.0 or profile.dead_tree_ratio > 0.7 or profile.ruin_density < 0.0 or profile.ruin_density > 4.0:
@@ -124,6 +128,8 @@ static func valid_metadata(value: Variant, size: int) -> bool:
 		return false
 	if version >= 18 and not value.profile.has("ocean_cluster_layout"):
 		return false
+	if version >= 19 and not value.profile.has("vegetation_ecology"):
+		return false
 	if value.has("geography") and (version < 13 or not OceanGeography.valid(value.geography, size)):
 		return false
 	if value.has("streaming") and (version < 14 or not ProceduralTerrain.valid_descriptor(value.streaming, size, int(version)) or value.has("geography") or value.profile.ocean_density <= 0.0):
@@ -132,7 +138,7 @@ static func valid_metadata(value: Variant, size: int) -> bool:
 		return false
 	var start: Variant = value.get("start")
 	if size == 0:
-		return int(version) in [15, 16, 17, 18] and value.has("streaming") and SaveService.pair(start, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true)
+		return int(version) in [15, 16, 17, 18, 19] and value.has("streaming") and SaveService.pair(start, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true)
 	if not start is Array or start.size() != 2:
 		return false
 	for coordinate in start:

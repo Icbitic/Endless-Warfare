@@ -22,7 +22,9 @@ func settle() -> void:
 	check(renderer.is_idle() and game.session.terrain_stream.is_idle(), "terrain and geometry settle after travel")
 	await process_frame
 	await process_frame
-	await RenderingServer.frame_post_draw
+	# Occluded macOS windows can suspend automatic drawing. Force a complete
+	# frame before checking pixels rather than waiting for an absent callback.
+	RenderingServer.force_draw(false)
 	var area = renderer.visible_cell_rect()
 	var first = WorldData.chunk_at(area.position)
 	var last = WorldData.chunk_at(area.end - Vector2i.ONE)
@@ -62,7 +64,7 @@ func _run() -> void:
 	spatial_before.save_png("/tmp/endless-ocean-spatial-before.png")
 	await process_frame
 	await process_frame
-	await RenderingServer.frame_post_draw
+	RenderingServer.force_draw(false)
 	check(before.get_data() == root.get_texture().get_image().get_data(), "fixed presentation clock produces stable frames")
 	var origin = game.camera.cell_origin
 	var shift = Vector2i(256, -256)

@@ -104,7 +104,7 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 			return failure(ERR_FILE_CORRUPT, "Unknown world metadata field")
 	var world = WorldData.new(int(data.size), int(data.seed), registry)
 	var generation: Variant = data.get("generation", {})
-	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and int(generation.version) not in [14, 15, 16, 17, 18]:
+	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and int(generation.version) not in [14, 15, 16, 17, 18, 19]:
 		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain generator version")
 	if generation is Dictionary and generation.get("streaming") is Dictionary and integer(generation.streaming.get("version"), 1, 9007199254740991) and int(generation.streaming.version) not in [1, 2]:
 		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain streaming version")

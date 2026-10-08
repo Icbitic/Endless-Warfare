@@ -40,7 +40,7 @@ def main():
             raise RuntimeError(f"{name} failed:\n{text[-12000:]}")
         print(f"PASS {name}", flush=True)
         for line in text.splitlines():
-            if line.startswith(("SHADOW_", "INFINITE_", "OCEAN_RENDER_", "OCEAN_WATER_", "NETWORK_INFINITE_")) or line.startswith(("PERSISTENCE_RESULT:", "PERSISTENCE_BENCHMARK:", "BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "CORE_RESULT:", "GENERATION_RESULT:", "OCEAN_RESULT:", "OCEAN_SAMPLE:", "TERRAIN_STREAM_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
+            if line.startswith(("SHADOW_", "INFINITE_", "OCEAN_RENDER_", "OCEAN_WATER_", "NETWORK_INFINITE_", "VEGETATION_")) or line.startswith(("PERSISTENCE_RESULT:", "PERSISTENCE_BENCHMARK:", "BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "CORE_RESULT:", "GENERATION_RESULT:", "OCEAN_RESULT:", "OCEAN_SAMPLE:", "TERRAIN_STREAM_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
                 print(line, flush=True)
 
     run("import", ["--import"])
@@ -52,6 +52,7 @@ def main():
     persistence_faults(args.godot, logs / "persistence-faults")
     run("persistence-benchmark", ["--script", "tests/persistence_benchmark.gd"])
     run("generation", ["--script", "tests/generation_test.gd"])
+    run("vegetation", ["--script", "tests/vegetation_test.gd"])
     run("ocean-generation", ["--script", "tests/ocean_generation_test.gd"], timeout=180)
     run("terrain-stream", ["--script", "tests/terrain_stream_test.gd"], timeout=180)
     run("infinite-ocean", ["--script", "tests/infinite_ocean_test.gd"], timeout=240)

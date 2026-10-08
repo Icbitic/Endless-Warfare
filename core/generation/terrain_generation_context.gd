@@ -26,6 +26,8 @@ var farms: Array[Dictionary] = []
 var cultivated = PackedByteArray()
 var river_count: int = 0
 var pond_count: int = 0
+var _habitat: TerrainHabitat
+var _ocean_water = PackedByteArray()
 
 func _init(world: WorldData, settings: TerrainGenerationProfile):
 	size = world.map_size
@@ -50,6 +52,16 @@ func noise(salt: int, scale: float, octaves: int = 2) -> FastNoiseLite:
 	field.fractal_octaves = octaves
 	field.fractal_gain = 0.5
 	return field
+
+func habitat() -> TerrainHabitat:
+	if _habitat == null:
+		_habitat = TerrainHabitat.new(self)
+	return _habitat
+
+func ocean_water() -> PackedByteArray:
+	if _ocean_water.is_empty():
+		_ocean_water = BeachesPass.ocean_mask(self)
+	return _ocean_water
 
 func is_land(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < size and y < size and land[y * size + x] != 0
@@ -82,6 +94,10 @@ func island_at(pos: Vector2i) -> int:
 	return island_ids[pos.y * size + pos.x] if is_land(pos.x, pos.y) else -1
 
 func find_islands() -> void:
+	# The landscape can be revised while connecting islands or adding pools.
+	# Ground-condition caches belong to the final mask, never an earlier pass.
+	_habitat = null
+	_ocean_water = PackedByteArray()
 	mainland.resize(land.size())
 	mainland.fill(0)
 	mainland_cells = 0

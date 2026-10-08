@@ -23,9 +23,13 @@ a replay log.
 
 The database's `application_id` is `0x45575356`, and `user_version` is disk schema
 1. The independently versioned JSON document codec remains version 2, preserving
-existing JSON imports. Network transport is independently versioned (currently protocol 7).
+existing JSON imports. Network transport is independently versioned (currently protocol 8).
 
-Open-ocean worlds use size zero, generator 15 and streaming descriptor 2.
+New open-ocean worlds use size zero, generator 19 and streaming descriptor 2.
+Generator versions 15–18 remain supported. Missing historical
+`vegetation_ecology` selects the original vegetation rules (0); new worlds
+persist rule 1 explicitly. Captured version-15 and version-18 saves verify
+exact regeneration of their original terrain, vegetation and depth.
 Checkpoint metadata stores stable island claims, signed sparse edit addresses,
 and an integer camera origin alongside its local position. Complete terrain,
 bathymetry and feature caches are disposable. Claims validate against the

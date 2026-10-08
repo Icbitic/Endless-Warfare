@@ -5,9 +5,15 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 	var counts = {"trees": 0, "dead_trees": 0, "bushes": 0}
 	if not world.content.flag(WorldTypes.Tile.LAND, "supports_objects"):
 		return counts
+	if context.profile.tree_density == 0.0 and context.profile.bush_density == 0.0:
+		return counts
 	var forest = context.noise(41, context.profile.forest_scale, 3)
 	var moisture = context.noise(42, context.profile.forest_scale * 1.7)
 	var seed_value = context.stage_seed(43)
+	var habitat = context.habitat() if context.profile.vegetation_ecology == 1 else null
+	var candidate_limit = context.profile.tree_density + context.profile.bush_density * 1.85
+	if habitat != null:
+		candidate_limit = context.profile.tree_density * 1.12 + context.profile.bush_density * 1.85 * 1.25
 	# Avoid six world/dictionary lookups per candidate. Previous passes have
 	# finished their overlays, so this worker-owned occupancy buffer is stable.
 	var occupied = PackedByteArray()
@@ -23,7 +29,7 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 			if context.land[cell] == 0 or occupied[cell] != 0 or context.reserved(pos) or (not context.cultivated.is_empty() and context.cultivated[cell] != 0):
 				continue
 			var roll = _random_cell(cell, seed_value)
-			if roll >= context.profile.tree_density + context.profile.bush_density * 1.85:
+			if roll >= candidate_limit:
 				continue
 			var ground = world.get_cell(x, y, WorldTypes.Layer.TERRAIN)
 			if ground == WorldTypes.Tile.WET_SAND or not world.content.flag(ground, "supports_objects"):
@@ -32,9 +38,14 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 			var wetness = moisture.get_noise_2d(x, y)
 			var shore = not context.is_land(x - 2, y) or not context.is_land(x + 2, y) or not context.is_land(x, y - 2) or not context.is_land(x, y + 2)
 			var trees = context.profile.tree_density * woodland * woodland
-			if shore:
+			if shore and habitat == null:
 				trees *= 0.15
 			var bushes = context.profile.bush_density * (0.35 + woodland + (0.5 if shore else 0.0))
+			if habitat != null:
+				var weights = habitat.vegetation_weights(cell, ground)
+				trees *= weights.x
+				bushes *= weights.y
+				wetness = habitat.moisture[cell]
 			if ground == WorldTypes.Tile.SAND:
 				trees *= 0.03
 				bushes *= 0.05

@@ -12,7 +12,7 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 			return counts
 	# Only water connected to the outside ocean seeds beaches. Pools retain
 	# their original soil and a two-cell unsanded buffer, even near the coast.
-	var ocean = ocean_mask(context)
+	var ocean = context.ocean_water()
 	var distance = PackedByteArray()
 	distance.resize(context.land.size())
 	distance.fill(255)

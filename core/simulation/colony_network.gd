@@ -3,7 +3,7 @@ extends Node
 
 # Cooperative, host-authoritative ENet. All RPCs share the reliable ordered channel.
 signal connection_status(message: String)
-const PROTOCOL = 7
+const PROTOCOL = 8
 const MAX_PEERS = 8
 const COMMANDS_PER_SECOND = 30
 var session

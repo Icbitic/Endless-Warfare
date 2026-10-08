@@ -25,6 +25,8 @@ New worlds are an open fantasy ocean with widely separated archipelagos, shared 
 
 New groupings contain several irregular clusters with dozens of islands each, plus sparse outliers. Seed 12345 has 233 islands in five local clusters. Islands have smaller envelopes (35% of the previous default) and varied, branching coastlines with deep bays and tapered peninsulas. Sea distances stay wide. At seed 12345 the home island has 11,370 land cells across a 137×151-cell land envelope, down from 63,079 cells. Persisted layout, size and coastline settings preserve existing saves exactly.
 
+Vegetation follows shared soil moisture and distance from water. Exposed coastal mud stays predominantly open; ordinary trees avoid wet muddy margins, bushes favor firmer banks, and sheltered pool edges support more growth than the coast. Grassland retains woodland and clearings. This uses the existing artwork; historical saves keep their original vegetation rules.
+
 `home` returns to your island. `islands` lists nearby islands with their claim status; `tpisland <index>` visits a listed island. `depth <x> <y>` reports the elevation of loaded terrain, and `worldstats` reports residency and the camera's absolute coordinates. Travel uses an integer floating origin, so distant locations retain pixel precision. The supported address range is ±1 billion cells on each axis, generated on demand; it is effectively unbounded for play, not a preallocated map.
 
 Set `map_size: 0` and `world_seed` in `settings.json` for a new open ocean (the default). Positive sizes create finite maps. Existing saves keep their own dimensions, seed and generation rules; use `newocean` to see the new geography.
@@ -85,3 +87,5 @@ Godot 4.7.2 export presets and pinned SQLite native libraries are included for m
 See [the modernization audit and performance results](docs/MODERNIZATION.md) for the completed upgrade, and [the architecture guide](docs/ARCHITECTURE.md) for ownership, extension points, and measured limits.
 
 Generate bird's-eye previews with `Godot --path . --script tools/ocean_atlas_preview.gd -- builds/ocean/birds-eye 12345 --birds-eye`. This produces labeled ocean, archipelago and local-cluster charts with scale bars, six-seed grouping and silhouette galleries, and a whole-island view using the real renderer and existing artwork. Charts query only local recipes and elevation; they do not load the intervening ocean into a live world.
+
+Compare historical and current vegetation on the same island with `Godot --path . --script tools/vegetation_preview.gd -- builds/vegetation`. It captures coastal and inland scenes with fixed lighting through the production renderer.
