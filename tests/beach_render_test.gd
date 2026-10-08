@@ -42,6 +42,7 @@ func _run() -> void:
 	renderer.environmental_animation = false
 	renderer.foliage_lighting = false
 	renderer.cloud_shadows = false
+	renderer.mud_detail_enabled = false # Compare the unchanged authored atlas.
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	viewport.add_child(renderer)
 	# All 625 corners on an odd-sized map, with display quads on chunk seams.

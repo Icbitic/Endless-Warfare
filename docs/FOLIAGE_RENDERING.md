@@ -59,11 +59,28 @@ shader samples broad, seeded patches at the same map coordinates on the ground
 and leaves. Colour borders use a four-pixel grid; patches continue across chunks.
 
 The terrain shader replaces the authored grass speckles with that meadow colour
-through a mask compiled from the existing atlas. Only grass pixels in canonical
-terrain regions are marked, including their resting animation copies. Banks,
-mud, rocks, water and overlays keep their artwork. Hiding procedural grass also
+through the red channel of a packed terrain mask compiled from the existing
+atlas. Only grass pixels in canonical terrain regions are marked, including
+their animation copies. Banks, rocks, water and overlays keep their artwork. Hiding procedural grass also
 disables this replacement, restoring the original ground for atlas comparisons.
 Meadow mask compilation changes no PNG and imports no reference artwork.
+
+The mask's green channel marks only the flat interior colour of natural mud.
+`mud_surface.gdshaderinc` adds broken sediment strokes, asymmetric clods and
+occasional stones in a restrained earth palette. Broad noise controls the
+spacing of marks, never large dark blobs. Pixel relief normals respond to the
+actual sun through the terrain light function; tree, fence and cloud geometry
+still cast their real shadow maps onto the same surface. The small clods use
+normal shading, not extra shadow-casting geometry. The 2D fallback shares the
+surface field and uses the configured sun direction for its relief shading.
+Canonical region masks protect road/farm art and custom mod sprites even when
+they share the mud colour; `visual.base: core:mud` inherits the treatment.
+Sampling uses quantized absolute native pixels, seeded at world binding, with
+wrapped lattice corners at the bounded presentation phase. Detail survives
+chunk eviction, fractional zoom and floating-origin rebasing without per-frame
+CPU work, extra nodes or save/network state. `mud_detail_enabled = false`
+restores authored mud for exact atlas comparisons. Existing worlds receive the
+new rendering automatically; no regeneration is needed.
 
 Terrain layers use small depth offsets;
 fully transparent overlay pixels discard, and partial alpha retains the
@@ -215,6 +232,18 @@ camera pan, fractional zoom, sun direction, altitude, toggles and rebuilds.
 Playback preserves the world snapshot, mesh-build count and node count. This
 test also runs against the exported PCK.
 
+`mud_render_test.gd` checks confinement to natural mud, untouched water/banks and
+overlay/custom-mod artwork, inherited mud, seeded restoration, directional
+relief, and real object/cloud shadow reception. It compares chunked detail with
+an unpartitioned quad at four zooms, checks exact rebuilds and 2D/3D agreement,
+and runs natively and from an exported PCK. Capture the same production coast
+before and after the surface treatment with:
+
+```sh
+/path/to/Godot --path . --resolution 1480x1000 \
+  --script tools/mud_preview.gd -- /tmp/mud-preview
+```
+
 The 2026-10-08 revision is verified on Godot 4.7.2 Compatibility on Apple M2.
 The full validation includes a 512×512 world pan at 1280×800 and 2,400 world
 pixels/s, plus native and exported-pack foliage captures. These are prototype
@@ -223,6 +252,12 @@ With clouds enabled, the latest run retained 96 cached chunks with zero missing
 visible frames, 17.336 ms total frame time and 0.868 ms renderer CPU time at the
 95th percentile. Its largest renderer update was 1.119 ms; the upload budget is
 soft, so one mesh upload can exceed it.
+
+The 2026-10-09 mud revision passed the same fast-pan check with zero missing
+visible frames, 96 cached chunks, 17.067 ms frame time and 1.003 ms renderer CPU
+time at the 95th percentile (1.627 ms largest renderer update). Native and
+exported-pack mud checks also passed, and ocean travel rebasing changed zero
+image pixels at a fixed presentation clock.
 
 Capture the production meadow, woodland and farms with:
 

@@ -113,7 +113,7 @@ func _ready() -> void:
 
 func configure(visuals: TileVisuals) -> void:
 	terrain_material.set_shader_parameter("atlas", visuals.texture)
-	terrain_material.set_shader_parameter("grass_surface_mask", visuals.grass_surface_mask)
+	terrain_material.set_shader_parameter("terrain_surface_mask", visuals.terrain_surface_mask)
 	terrain_material.set_shader_parameter("water_frames", visuals.water_frames)
 	terrain_material.set_shader_parameter("water_color", visuals.water_color)
 	plant_material.set_shader_parameter("atlas", visuals.texture)

@@ -1,7 +1,9 @@
 shader_type canvas_item;
 
 #include "res://core/rendering/foliage_wind.gdshaderinc"
+#include "res://core/rendering/mud_surface.gdshaderinc"
 uniform bool foliage_lighting = true;
+uniform sampler2D terrain_surface_mask : filter_nearest, repeat_disable;
 uniform sampler2D water_frames : filter_nearest, repeat_disable;
 uniform vec4 water_color = vec4(0.3254902, 0.4705882, 0.4352941, 1.0);
 uniform float water_strength : hint_range(0.0, 1.0) = 0.62;
@@ -62,6 +64,14 @@ void fragment() {
 		safe_uv += frame_offset;
 	}
 	vec4 pixel = texture(TEXTURE, safe_uv);
+	if (mud_detail_enabled && motion.w < 3.5 && texture(terrain_surface_mask, safe_uv).g > 0.5) {
+		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE + vec2(0.001));
+		vec3 normal;
+		mud_surface(point, pixel.rgb, pixel.rgb, normal);
+		if (foliage_lighting && length(normal.xz) > 0.001) {
+			pixel.rgb *= mud_relief_light(normal, normalize(vec3(mud_sun_slope.x, 1.0, mud_sun_slope.y * 1.2207745888)));
+		}
+	}
 	if (environmental_animation && motion.w > 0.5 && motion.w < 2.5 && is_water(pixel)) {
 		// Quantize small local coordinates before adding the world origin. This
 		// avoids interpolating large coordinates and resolves clipped texel ties

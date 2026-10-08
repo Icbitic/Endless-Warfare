@@ -4,8 +4,9 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled, depth_prep
 #include "res://core/rendering/foliage_wind.gdshaderinc"
 #include "res://core/rendering/pixel_palette.gdshaderinc"
 #include "res://core/rendering/meadow.gdshaderinc"
+#include "res://core/rendering/mud_surface.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_nearest, repeat_disable;
-uniform sampler2D grass_surface_mask : filter_nearest, repeat_disable;
+uniform sampler2D terrain_surface_mask : filter_nearest, repeat_disable;
 uniform sampler2D water_frames : source_color, filter_nearest, repeat_disable;
 uniform vec4 water_color = vec4(0.3254902, 0.4705882, 0.4352941, 1.0);
 uniform bool foliage_lighting = true;
@@ -14,6 +15,7 @@ uniform bool meadow_enabled = true;
 varying flat vec4 atlas_bounds;
 varying flat vec4 motion;
 varying vec2 world_point;
+varying float mud_relief;
 
 void vertex() {
 	atlas_bounds = CUSTOM0;
@@ -26,7 +28,16 @@ void fragment() {
 	vec2 texel_size = 1.0 / vec2(textureSize(atlas, 0));
 	vec2 safe_uv = clamp(UV, atlas_bounds.xy + texel_size * 0.5, atlas_bounds.zw - texel_size * 0.5);
 	vec4 pixel = texture(atlas, safe_uv);
-	if (meadow_enabled && motion.w < 3.5 && texture(grass_surface_mask, safe_uv).r > 0.5) {
+	vec2 surface = texture(terrain_surface_mask, safe_uv).rg;
+	mud_relief = 0.0;
+	if (mud_detail_enabled && motion.w < 3.5 && surface.g > 0.5) {
+		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / texel_size + vec2(0.001));
+		vec3 normal;
+		mud_surface(point, pixel.rgb, pixel.rgb, normal);
+		mud_relief = float(length(normal.xz) > 0.001);
+		NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
+	}
+	if (meadow_enabled && motion.w < 3.5 && surface.r > 0.5) {
 		// Replace the old grass speckles only while the meadow is active. The
 		// compiled mask protects shoreline, mud, rocks and every overlay texel.
 		pixel.rgb = meadow_color(world_point);
@@ -61,5 +72,8 @@ void fragment() {
 void light() {
 	float lit = foliage_lighting ? step(0.55, ATTENUATION) : 1.0;
 	DIFFUSE_LIGHT = mix(vec3(0.48, 0.58, 0.62), vec3(1.0), lit);
+	if (foliage_lighting && mud_relief > 0.5 && environment_debug == 0) {
+		DIFFUSE_LIGHT *= mud_relief_light(NORMAL, LIGHT);
+	}
 	if (environment_debug == 1) { DIFFUSE_LIGHT = vec3(1.0 - lit); }
 }

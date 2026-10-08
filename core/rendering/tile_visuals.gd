@@ -33,7 +33,7 @@ var water_frames: Texture2D
 var water_color: Color
 var _render_profiles = PackedVector3Array()
 var _grass_masks: Dictionary = {}
-var grass_surface_mask: Texture2D
+var terrain_surface_mask: Texture2D
 var _spatial_bushes = PackedByteArray()
 var _shadow_footprints: Dictionary = {}
 
@@ -404,9 +404,15 @@ func _compile_receiver_masks() -> void:
 	for options in _terrain_blend_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
-	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_R8)
+	# One packed mask: R marks meadow receivers, G marks flat natural mud.
+	# Regions are canonical terrain only, so identical colours in a mod sprite,
+	# road, farm bed or floor cannot accidentally inherit surface treatments.
+	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RG8)
 	surface.fill(Color.BLACK)
 	var grass = image.get_pixel(0, 0)
+	var material = TerrainBlendAtlas.Surface.MUD
+	var mud_region: Rect2 = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
+	var mud = image.get_pixel(int(mud_region.position.x), int(mud_region.position.y))
 	var blade_colors: Array[int] = []
 	var poses: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://asset/animations/foliage-poses.json"))
 	for color in poses.grass.blade_colors:
@@ -421,14 +427,20 @@ func _compile_receiver_masks() -> void:
 				var pixel = image.get_pixel(int(region.position.x) + x, int(region.position.y) + y)
 				mask[y * 8 + x] = 255 if pixel == grass or pixel.to_rgba32() in blade_colors else 0
 		_grass_masks[region] = mask
-		# The 3D terrain samples the resting runtime pose. Mark only authored
-		# grass pixels in that pose; the 2D fallback and source PNG stay intact.
-		var rest: Rect2 = animation_region(region).region
-		for y in range(8):
-			for x in range(8):
-				if mask[y * 8 + x] != 0:
-					surface.set_pixel(int(rest.position.x) + x, int(rest.position.y) + y, Color.WHITE)
-	grass_surface_mask = ImageTexture.create_from_image(surface)
+		var animation = animation_region(region)
+		var regions_to_mark: Array[Rect2] = [region]
+		if animation.kind != EnvironmentAnimationAtlas.Kind.STILL:
+			# Spatial ground samples the rest pose; fallback grass cycles all eight.
+			for frame in range(EnvironmentAnimationAtlas.FRAMES):
+				regions_to_mark.append(Rect2(animation.region.position + Vector2(0, frame * 8), Vector2(8, 8)))
+		for target in regions_to_mark:
+			for y in range(8):
+				for x in range(8):
+					var point = Vector2i(target.position) + Vector2i(x, y)
+					var pixel = image.get_pixelv(point)
+					var meadow = pixel == grass or pixel.to_rgba32() in blade_colors
+					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), 0))
+	terrain_surface_mask = ImageTexture.create_from_image(surface)
 
 func grass_mask(region: Rect2) -> PackedByteArray:
 	return _grass_masks[region]

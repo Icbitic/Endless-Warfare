@@ -8,6 +8,10 @@ extends Node2D
 	set(value):
 		environmental_animation = value
 		_set_environment_parameter("environmental_animation", value)
+@export var mud_detail_enabled: bool = true:
+	set(value):
+		mud_detail_enabled = value
+		_set_environment_parameter("mud_detail_enabled", value)
 @export var volumetric_foliage: bool = true:
 	set(value):
 		volumetric_foliage = value
@@ -35,6 +39,7 @@ extends Node2D
 		if _foliage_pass:
 			_foliage_pass.set_sun(sun_slope)
 		_set_environment_parameter("cloud_sun_slope", sun_slope)
+		_set_environment_parameter("mud_sun_slope", sun_slope)
 @export_group("Cloud shadows")
 @export var cloud_shadows: bool = true:
 	set(value):
@@ -94,6 +99,8 @@ func _ready() -> void:
 	_set_environment_parameter("wind_strength", wind_strength)
 	_set_environment_parameter("foliage_lighting", foliage_lighting)
 	_set_environment_parameter("environmental_animation", environmental_animation)
+	_set_environment_parameter("mud_detail_enabled", mud_detail_enabled)
+	_set_environment_parameter("mud_sun_slope", sun_slope)
 	_set_environment_parameter("cloud_shadows", cloud_shadows)
 	_set_environment_parameter("cloud_coverage", cloud_coverage)
 	_set_environment_parameter("cloud_scale", cloud_scale)
@@ -112,6 +119,7 @@ func _set_environment_parameter(key: String, value: Variant) -> void:
 func _set_animation_textures() -> void:
 	_atlas_material.set_shader_parameter("water_frames", _visuals.water_frames)
 	_atlas_material.set_shader_parameter("water_color", _visuals.water_color)
+	_atlas_material.set_shader_parameter("terrain_surface_mask", _visuals.terrain_surface_mask)
 	if _foliage_pass:
 		_foliage_pass.configure(_visuals)
 
@@ -140,6 +148,7 @@ func bind_world(value: WorldData) -> void:
 	_foliage_pass.camera_relative = world.is_ocean()
 	_foliage_pass._last_rect = Rect2()
 	_set_environment_parameter("meadow_seed", float(world.world_seed & 65535))
+	_set_environment_parameter("mud_seed", float(world.world_seed & 65535))
 	set_foliage_interactors([])
 	if _visuals == null or _visuals.registry_fingerprint != world.content.fingerprint():
 		_visuals = TileVisuals.new(world.content)
