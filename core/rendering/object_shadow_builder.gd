@@ -7,7 +7,7 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 	var casters = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
 	var sprites = [PackedFloat32Array(), PackedFloat32Array()]
 	var bushes = PackedFloat32Array()
-	var origin = coords * FoliageChunkBuilder.PIXELS
+	var origin = FoliageChunkBuilder.animation_origin(coords)
 	for y in range(FoliageChunkBuilder.SIZE):
 		for x in range(FoliageChunkBuilder.SIZE):
 			var index = (y + 1) * FoliageChunkBuilder.STRIDE + x + 1

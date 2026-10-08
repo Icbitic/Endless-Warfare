@@ -2,6 +2,7 @@ class_name WorldChunkData
 extends RefCounted
 
 var terrain = PackedInt32Array()
+var elevation = PackedFloat32Array() # Disposable sea-level-relative baseline.
 var objects: Dictionary[Vector3i, int] = {}
 var revision: int = 0
 

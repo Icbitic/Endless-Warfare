@@ -40,7 +40,7 @@ def main():
             raise RuntimeError(f"{name} failed:\n{text[-12000:]}")
         print(f"PASS {name}", flush=True)
         for line in text.splitlines():
-            if line.startswith("SHADOW_") or line.startswith(("PERSISTENCE_RESULT:", "PERSISTENCE_BENCHMARK:", "BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "CORE_RESULT:", "GENERATION_RESULT:", "OCEAN_RESULT:", "OCEAN_SAMPLE:", "TERRAIN_STREAM_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
+            if line.startswith(("SHADOW_", "INFINITE_", "OCEAN_RENDER_", "OCEAN_WATER_", "NETWORK_INFINITE_")) or line.startswith(("PERSISTENCE_RESULT:", "PERSISTENCE_BENCHMARK:", "BENCHMARK:", "BEACH_ART_RESULT:", "BEACHES_RESULT:", "BEACHES_ATLAS:", "BEACH_RENDER_RESULT:", "BEACH_PIXELS:", "CORE_RESULT:", "GENERATION_RESULT:", "OCEAN_RESULT:", "OCEAN_SAMPLE:", "TERRAIN_STREAM_RESULT:", "GENERATION_SAMPLE:", "SMOKE_RESULT:", "CAMERA_RESULT:", "CAMERA_RENDER_RESULT:", "DESKTOP_RESULT:", "RENDERER_RESULT:", "TERRAIN_RENDER_RESULT:", "TERRAIN_PIXELS:", "ENVIRONMENT_RESULT:", "FOLIAGE_RESULT:", "FOLIAGE_ART ", "OBJECT_COVERAGE ", "OBJECT_SHADOW_RESULT:", "CLOUD_", "SERVICES_RESULT:", "MODS_RESULT:", "PACKED_MODS_RESULT:", "NETWORK_MODS_RESULT", "STREAM_BENCHMARK", "STREAM_STRESS")):
                 print(line, flush=True)
 
     run("import", ["--import"])
@@ -54,6 +54,7 @@ def main():
     run("generation", ["--script", "tests/generation_test.gd"])
     run("ocean-generation", ["--script", "tests/ocean_generation_test.gd"], timeout=180)
     run("terrain-stream", ["--script", "tests/terrain_stream_test.gd"], timeout=180)
+    run("infinite-ocean", ["--script", "tests/infinite_ocean_test.gd"], timeout=240)
     run("beaches", ["--script", "tests/beaches_test.gd"])
     run("camera", ["--script", "tests/camera_test.gd"])
     run("desktop-controls", ["--script", "tests/desktop_controls_test.gd"])
@@ -72,6 +73,7 @@ def main():
         run("clouds", ["--resolution", "600x600", "--script", "tests/cloud_render_test.gd", "--", str(logs / "cloud-pixels")], True)
         run("visual", ["--resolution", "1280x800", "--script", "tests/smoke_test.gd", "--", "--visual"], True)
         run("streaming-stress", ["--resolution", "1280x800", "--disable-vsync", "--script", "tests/streaming_stress.gd"], True)
+        run("ocean-travel", ["--resolution", "1024x768", "--script", "tests/ocean_render_test.gd"], True, timeout=240)
 
     if args.export:
         fixture_name = f"export-test-{os.getpid()}"
@@ -102,6 +104,7 @@ def main():
                 else:
                     shutil.copy2(source, native / source.name)
             run("packed-persistence", ["--main-pack", str(pack), "--script", str(ROOT / "tests" / "persistence_test.gd")], packed=True)
+            run("packed-ocean", ["--main-pack", str(pack), "--script", str(ROOT / "tests" / "packed_ocean_check.gd")], packed=True)
             run("packed-mods", ["--main-pack", str(pack), "--script", str(ROOT / "tests" / "packed_mods_check.gd"), "--", f"res://mods/{fixture_name}"], packed=True)
             if sys.platform == "darwin":
                 # Release templates ignore --script. Export the identical game
@@ -149,6 +152,7 @@ def main():
             ("network", "tests/network_peer.gd", ["client", "late"], "NETWORK_RESULT"),
             ("network-ocean", "tests/network_ocean_peer.gd", ["client", "late"], "NETWORK_OCEAN_RESULT"),
             ("network-stream", "tests/network_stream_peer.gd", ["client", "late"], "NETWORK_STREAM_RESULT"),
+            ("network-infinite", "tests/network_infinite_peer.gd", ["client", "rejoin", "late"], "NETWORK_INFINITE_RESULT"),
             ("network-mods", "tests/network_mod_peer.gd", ["client", "late", "mismatch"], "NETWORK_MODS_RESULT")]:
         # Reserve an ephemeral UDP port just long enough to select an unused one.
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
@@ -164,7 +168,7 @@ def main():
                         raise RuntimeError("Host failed to start:\n" + host_log.read_text())
                     time.sleep(0.05)
                 for mode in modes:
-                    run(f"{suite}-{mode}", ["--script", script, "--", mode, port], timeout=40 if suite == "network-stream" else 20)
+                    run(f"{suite}-{mode}", ["--script", script, "--", mode, port], timeout=60 if suite == "network-infinite" else 40 if suite == "network-stream" else 20)
                 host.wait(timeout=15)
                 text = host_log.read_text()
                 if host.returncode or ERROR.search(text) or f"{marker} host: PASS" not in text:

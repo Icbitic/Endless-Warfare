@@ -1,7 +1,7 @@
 extends Node
 
 var version: String = "0.3.0"
-var map_size: int = 4096
+var map_size: int = 0
 var world_seed: int = 12345
 var saven_path: String = "user://test_saven"
 var save_before_quit: bool = true
@@ -17,7 +17,7 @@ func _ready() -> void:
 	if not data is Dictionary:
 		push_warning("Invalid settings.json; using defaults.")
 		return
-	if SaveService.integer(data.get("map_size"), 16, WorldTypes.MAX_WORLD_SIZE):
+	if data.get("map_size") == 0 or SaveService.integer(data.get("map_size"), 16, WorldTypes.MAX_WORLD_SIZE):
 		map_size = int(data.map_size)
 	if SaveService.integer(data.get("world_seed"), 0, 2147483647):
 		world_seed = int(data.world_seed)

@@ -4,18 +4,23 @@ extends RefCounted
 var report: Dictionary = {}
 
 func generate_streamed(world: WorldData, settings: TerrainGenerationProfile) -> Error:
-	if not world or not world.chunks.is_empty() or world.map_size < ProceduralTerrain.MIN_WORLD_SIZE:
+	if not world or not world.chunks.is_empty() or (not world.is_ocean() and world.map_size < ProceduralTerrain.MIN_WORLD_SIZE):
 		return ERR_INVALID_PARAMETER
 	var profile = settings.copy()
 	if profile == null:
 		return ERR_INVALID_PARAMETER
-	var plan = OceanLayoutPlan.create(world.map_size, world.world_seed, profile)
-	var region = ProceduralTerrain.region_at(plan.start)
+	var start: Vector2i
+	if world.is_ocean():
+		var arch = OceanAtlas.archipelago(Vector2i.ZERO, world.world_seed, profile.ocean_density)
+		start = arch.islands[0].center
+	else:
+		start = OceanLayoutPlan.create(world.map_size, world.world_seed, profile).start
+	var region = ProceduralTerrain.region_at(start)
 	var initial = ProceduralTerrain.generate_region(region, world.map_size, world.world_seed, profile, world.content)
 	if initial.error != OK:
 		return initial.error
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(),
-		"start": [initial.start.x, initial.start.y], "streaming": ProceduralTerrain.descriptor(world.content)}
+		"start": [start.x, start.y], "streaming": ProceduralTerrain.descriptor(world.content, world.is_ocean())}
 	world.install_region(region, initial)
 	return OK
 

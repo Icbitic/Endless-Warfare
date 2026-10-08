@@ -46,5 +46,5 @@ func paint_at_world_position(world_position: Vector2) -> void:
 	# The camera classifies a completed click before the editor sends an intent.
 	# A plain navigation drag can therefore never paint its starting cell.
 	if is_pen_down:
-		var cell = Vector2i((to_local(world_position) / WorldTypes.CELL_SIZE).floor())
+		var cell = renderer.cell_origin + Vector2i((to_local(world_position) / WorldTypes.CELL_SIZE).floor())
 		set_cell(cell.x, cell.y, pen_tile)

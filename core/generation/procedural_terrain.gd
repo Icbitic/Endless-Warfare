@@ -1,21 +1,23 @@
 class_name ProceduralTerrain
 extends RefCounted
 
+const OCEAN_TERRAIN = preload("res://core/generation/ocean_terrain.gd")
 # Coordinate-addressed storage regions and geographic features are separate.
 # Complete islands use stable recipes; adjacent regions copy the same baseline.
-const VERSION = 1
+const VERSION = 2
 const REGION_SIZE = 512
 const MIN_WORLD_SIZE = 1024
 const MAX_EDITS = 262144
 
 static func region_at(cell: Vector2i) -> Vector2i:
-	return Vector2i(floori(cell.x / float(REGION_SIZE)), floori(cell.y / float(REGION_SIZE)))
+	return Vector2i(WorldTypes.floor_div(cell.x, REGION_SIZE), WorldTypes.floor_div(cell.y, REGION_SIZE))
 
 static func region_rect(coords: Vector2i, size: int) -> Rect2i:
-	return Rect2i(coords * REGION_SIZE, Vector2i.ONE * REGION_SIZE).intersection(Rect2i(0, 0, size, size))
+	var bounds = Rect2i(coords * REGION_SIZE, Vector2i.ONE * REGION_SIZE)
+	return bounds if size == 0 else bounds.intersection(Rect2i(0, 0, size, size))
 
-static func descriptor(registry: ContentRegistry = null) -> Dictionary:
-	return {"version": VERSION, "region_size": REGION_SIZE, "rules_hash": rules_hash(registry if registry else ContentRegistry.built_in())}
+static func descriptor(registry: ContentRegistry = null, ocean: bool = false) -> Dictionary:
+	return {"version": VERSION if ocean else 1, "region_size": REGION_SIZE, "rules_hash": rules_hash(registry if registry else ContentRegistry.built_in())}
 
 static func rules_hash(registry: ContentRegistry) -> String:
 	# Content artwork/name updates remain compatible. Generation-affecting core
@@ -29,9 +31,12 @@ static func rules_hash(registry: ContentRegistry) -> String:
 	return JSON.stringify(rules).sha256_text()
 
 static func valid_descriptor(value: Variant, size: int, generator_version: int) -> bool:
-	return value is Dictionary and value.size() == 3 and value.get("version") == VERSION and value.get("region_size") == REGION_SIZE and value.get("rules_hash") is String and value.rules_hash.length() == 64 and value.rules_hash.is_valid_hex_number(false) and size >= MIN_WORLD_SIZE and generator_version == TerrainGenerationProfile.VERSION
+	var compatible = (size == 0 and generator_version == 15 and value is Dictionary and value.get("version") == VERSION) or (size >= MIN_WORLD_SIZE and generator_version in [14, 15] and value is Dictionary and value.get("version") == 1)
+	return compatible and value.size() == 3 and value.get("region_size") == REGION_SIZE and value.get("rules_hash") is String and value.rules_hash.length() == 64 and value.rules_hash.is_valid_hex_number(false)
 
 static func generate_region(coords: Vector2i, size: int, seed_value: int, profile: TerrainGenerationProfile, content: ContentRegistry) -> Dictionary:
+	if size == 0:
+		return OCEAN_TERRAIN.generate_region(coords, seed_value, profile, content)
 	var bounds = region_rect(coords, size)
 	if not bounds.has_area():
 		return {"error": ERR_INVALID_PARAMETER}

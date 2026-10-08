@@ -86,6 +86,26 @@ func settle(frames: int = 60):
 	for _frame in range(frames):
 		camera._process(1.0 / 60.0)
 
+func settle_window() -> void:
+	# Cocoa focus/resize callbacks can arrive after the requested viewport size.
+	# Let those callbacks settle before injecting a synthetic drag or gesture.
+	var native = DisplayServer.get_name() != "headless"
+	if native:
+		root.grab_focus()
+	var previous = root.get_final_transform()
+	var stable = 0
+	for _frame in range(120):
+		await process_frame
+		var current = root.get_final_transform()
+		if current == previous and (not native or root.has_focus() and camera._window_focused):
+			stable += 1
+			if stable >= 3:
+				return
+		else:
+			stable = 0
+		previous = current
+	check(false, "native test window acquires focus and settles its stretch transform")
+
 func check_drag_sampling():
 	var tracker := DragMomentum.new()
 	var velocity := Vector2(1200, -300)
@@ -261,7 +281,7 @@ func _run():
 	camera.world_clicked.connect(func(position: Vector2): clicked_points.append(position))
 	root.get_node("Console").toggled.connect(func(open: bool): camera.input_enabled = not open)
 	camera.set_process(false)
-	await process_frame
+	await settle_window()
 	check(center().is_equal_approx(Vector2(1024, 1024)), "initial view is centered on the world")
 	var directions := {
 		KEY_W: Vector2.UP, KEY_A: Vector2.LEFT, KEY_S: Vector2.DOWN, KEY_D: Vector2.RIGHT,
@@ -432,20 +452,18 @@ func _run():
 	var original_size := root.size
 	for window_size in [Vector2i(960, 600), Vector2i(1920, 1200)]:
 		root.size = window_size
-		await process_frame
-		await process_frame
+		await settle_window()
 		reset_view()
 		gesture(Vector2(3, -8), middle, true)
-		check(is_equal_approx(camera.target_zoom.x, 2.0 * exp(8.0 * camera.gesture_zoom_sensitivity)), "trackpad zoom sensitivity is unchanged by Retina/window stretch")
+		check(is_equal_approx(camera.target_zoom.x, 2.0 * exp(8.0 * camera.gesture_zoom_sensitivity)), "trackpad zoom sensitivity is unchanged by Retina/window stretch; size=%s zoom=%s focused=%s native_focus=%s" % [root.size, camera.target_zoom, camera._window_focused, root.has_focus()])
 		settle()
 		reset_view()
 		wheel(MOUSE_BUTTON_LEFT, point)
 		motion(Vector2(80, -40), point + Vector2(80, -40))
 		wheel(MOUSE_BUTTON_LEFT, point, 1.0, false)
-		check(camera.position.is_equal_approx(Vector2(-40, 20)), "plain click-drag compensates for window stretch and Retina scale")
+		check(camera.position.is_equal_approx(Vector2(-40, 20)), "plain click-drag compensates for window stretch and Retina scale; size=%s position=%s focused=%s native_focus=%s" % [root.size, camera.position, camera._window_focused, root.has_focus()])
 	root.size = original_size
-	await process_frame
-	await process_frame
+	await settle_window()
 	reset_view()
 	var clicks_before := clicked_points.size()
 	anchor = world_at(point)

@@ -62,7 +62,7 @@ func _regions(area: Rect2i) -> Dictionary:
 	var result = {}
 	if not world:
 		return result
-	area = area.intersection(Rect2i(0, 0, world.map_size, world.map_size))
+	area = world.clip_area(area)
 	if not area.has_area():
 		return result
 	var first = ProceduralTerrain.region_at(area.position)

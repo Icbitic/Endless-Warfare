@@ -9,6 +9,7 @@ var camera: Camera3D
 var sun: DirectionalLight3D
 var scene: Node3D
 var display: Sprite2D
+var _screen_layer: CanvasLayer
 var chunks: Dictionary = {}
 var terrain_material: ShaderMaterial
 var grass_material: ShaderMaterial
@@ -22,6 +23,10 @@ var shrub_mesh: ArrayMesh
 var sprite_shadow_mesh: ArrayMesh
 var caster_meshes: Array[Mesh] = []
 var grass_enabled = true
+var cell_origin = Vector2i.ZERO
+var camera_relative = false
+var _render_origin = Vector2.ZERO
+var _phase_origin = Vector2.ZERO
 var _last_rect = Rect2()
 var _sun_slope = Vector2(-0.7, -0.8)
 
@@ -62,6 +67,10 @@ func _ready() -> void:
 	environment.environment = settings
 	scene.add_child(environment)
 	display = Sprite2D.new()
+	display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_screen_layer = CanvasLayer.new()
+	_screen_layer.layer = 0
+	add_child(_screen_layer)
 	# An odd-sized centered Sprite2D rounds its local origin by half a texel
 	# under pixel snapping. Keep the render texture's top-left on the world grid
 	# so smooth zoom cannot alternate between two different pixel alignments.
@@ -112,6 +121,9 @@ func configure(visuals: TileVisuals) -> void:
 		material.set_shader_parameter("atlas", visuals.texture)
 
 func set_parameter(key: String, value: Variant) -> void:
+	if key == "presentation_origin":
+		_phase_origin = value
+		value = (_phase_origin + _render_origin).posmod(65536.0)
 	for material in [terrain_material, grass_material, caster_material, shrub_material, plant_material] + sprite_shadow_materials:
 		if material:
 			material.set_shader_parameter(key, value)
@@ -137,7 +149,7 @@ func set_sun(slope: Vector2) -> void:
 func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array) -> void:
 	remove_chunk(coords)
 	var holder = Node3D.new()
-	holder.position = Vector3(coords.x * FoliageChunkBuilder.PIXELS, 0, coords.y * FoliageChunkBuilder.PIXELS * FoliageChunkBuilder.GROUND_SCALE)
+	holder.position = _chunk_position(coords)
 	scene.add_child(holder)
 	var terrain = MeshInstance3D.new()
 	terrain.mesh = _make_surface(ground)
@@ -169,6 +181,16 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array
 			caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			holder.add_child(caster)
 	chunks[coords] = {"node": holder, "grass": grass, "plants": plant_view, "count": foliage.count}
+
+func _chunk_position(coords: Vector2i) -> Vector3:
+	var local = Vector2(coords * WorldTypes.CHUNK_SIZE - cell_origin) * WorldTypes.CELL_SIZE - _render_origin
+	return Vector3(local.x, 0.0, local.y * FoliageChunkBuilder.GROUND_SCALE)
+
+func set_origin(value: Vector2i) -> void:
+	cell_origin = value
+	for coords in chunks:
+		chunks[coords].node.position = _chunk_position(coords)
+	_last_rect = Rect2()
 
 func set_chunk_visible(coords: Vector2i, value: bool) -> void:
 	if chunks.has(coords):
@@ -202,17 +224,39 @@ func sync_camera() -> void:
 	# Snap the render grid in WORLD coordinates, never screen coordinates.
 	# Panning moves the image smoothly without making leaf pixels crawl.
 	var rect = Rect2(first.floor(), (last.ceil() - first.floor()).max(Vector2.ONE))
+	if camera_relative:
+		if display.get_parent() != _screen_layer:
+			display.reparent(_screen_layer, false)
+		# Compose the final texture near screen zero too. Large opposite canvas
+		# and sprite translations otherwise change nearest-texel ties under
+		# Retina/window stretching, even when the 3D image is byte-identical.
+		display.transform = get_global_transform_with_canvas() * Transform2D(0.0, rect.position)
+	else:
+		if display.get_parent() != self:
+			display.reparent(self, false)
+		display.transform = Transform2D(0.0, rect.position)
+	display.visible = is_visible_in_tree()
+	var render_origin = rect.position if camera_relative else Vector2.ZERO
 	if clouds:
-		clouds.sync_region(rect)
+		var phase = _phase_origin.posmod(CloudLayer.PERIOD) if camera_relative else Vector2.ZERO
+		clouds.set_render_origin(render_origin + phase)
+		clouds.sync_region(Rect2(rect.position + phase, rect.size))
 	if rect == _last_rect:
 		return
 	_last_rect = rect
+	# Ocean scenes keep GPU transforms relative to the snapped view, as well as
+	# the coarse integer world origin. Rebase then produces identical matrices,
+	# avoiding float cancellation at tiny leaf and shadow rasterization edges.
+	_render_origin = render_origin
+	set_parameter("presentation_origin", _phase_origin)
+	grass_material.set_shader_parameter("map_origin", _render_origin)
+	for coords in chunks:
+		chunks[coords].node.position = _chunk_position(coords)
 	viewport.size = Vector2i(rect.size)
 	camera.size = rect.size.y
-	var center = rect.get_center()
+	var center = rect.get_center() - _render_origin
 	var pitch = deg_to_rad(FoliageChunkBuilder.CAMERA_PITCH)
 	camera.position = Vector3(center.x, 350.0 * sin(pitch), center.y * FoliageChunkBuilder.GROUND_SCALE + 350.0 * cos(pitch))
-	display.position = rect.position
 
 func _instances(mesh: Mesh, buffer: PackedFloat32Array, material: Material) -> MultiMeshInstance3D:
 	var instances = MultiMesh.new()

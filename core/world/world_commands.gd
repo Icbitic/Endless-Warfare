@@ -27,7 +27,7 @@ static func place_tile(world: WorldData, pos: Vector2i, tile: int) -> Error:
 	return OK
 
 static func _clear_objects(world: WorldData, area: Rect2i, changes: Dictionary):
-	area = area.intersection(Rect2i(0, 0, world.map_size, world.map_size))
+	area = world.clip_area(area)
 	for y in range(area.position.y, area.end.y):
 		for x in range(area.position.x, area.end.x):
 			for layer in range(WorldTypes.Layer.PATH, WorldTypes.Layer.PLANT + 1):

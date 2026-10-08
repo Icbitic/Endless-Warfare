@@ -3,7 +3,7 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 14
+const VERSION = 15
 const ADDITIVE_SETTINGS = ["mud_density", "island_density", "farm_density", "beach_density", "ocean_density"]
 const DEFAULTS = {
 	"coast_roughness": 0.55, "river_probability": 0.0, "pond_density": 1.0,
@@ -113,6 +113,8 @@ static func valid_metadata(value: Variant, size: int) -> bool:
 	if version >= 13 and size >= OceanLayoutPass.MIN_SIZE and value.profile.ocean_density > 0.0 and not value.has("geography") and not value.has("streaming"):
 		return false
 	var start: Variant = value.get("start")
+	if size == 0:
+		return version == 15 and value.has("streaming") and SaveService.pair(start, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true)
 	if not start is Array or start.size() != 2:
 		return false
 	for coordinate in start:

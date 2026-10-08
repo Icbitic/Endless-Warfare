@@ -23,6 +23,16 @@ var _commands: Array[Dictionary] = []
 var _accumulator: float = 0.0
 var _generation_thread: Thread
 var _sequence: int = 0
+var local_player_token: String = Crypto.new().generate_random_bytes(32).hex_encode()
+var peer_players: Dictionary = {}
+
+func local_player_id() -> String:
+	return local_player_token.sha256_text()
+
+func assign_home(player: String) -> Error:
+	if not is_authority() or not world or not world.is_ocean():
+		return ERR_UNAVAILABLE
+	return world.claims.assign(player, world.world_seed, world.generation_info.profile.ocean_density)
 
 func _ready():
 	terrain_stream = TerrainStream.new()
@@ -55,10 +65,10 @@ func is_authority() -> bool:
 func new_world(size: int, seed_value: int, generation_profile: TerrainGenerationProfile = null) -> Error:
 	if not is_authority() or (_generation_thread and _generation_thread.is_started()):
 		return ERR_BUSY
-	if size < 16 or size > WorldTypes.MAX_WORLD_SIZE or seed_value < 0 or seed_value > 2147483647:
+	if (size != 0 and size < 16) or size > WorldTypes.MAX_WORLD_SIZE or seed_value < 0 or seed_value > 2147483647:
 		return ERR_INVALID_PARAMETER
 	var profile = generation_profile.copy() if generation_profile else TerrainGenerationProfile.new()
-	if profile == null:
+	if profile == null or (size == 0 and profile.ocean_density <= 0.0):
 		return ERR_INVALID_PARAMETER
 	status_changed.emit("Generating world...")
 	_generation_thread = Thread.new()
@@ -82,7 +92,7 @@ func new_world(size: int, seed_value: int, generation_profile: TerrainGeneration
 func _generate(size: int, seed_value: int, profile: TerrainGenerationProfile) -> WorldData:
 	var result = WorldData.new(size, seed_value, content)
 	var generator = TerrainGenerator.new()
-	var error = generator.generate_streamed(result, profile) if size >= ProceduralTerrain.MIN_WORLD_SIZE and profile.ocean_density > 0.0 else generator.generate(result, profile)
+	var error = generator.generate_streamed(result, profile) if (size == 0 or size >= ProceduralTerrain.MIN_WORLD_SIZE) and profile.ocean_density > 0.0 else generator.generate(result, profile)
 	return result if error == OK else null
 
 func replace_world(value: WorldData, saved_tick: int, remote: bool = false, saved_paused: Variant = null) -> Error:
@@ -90,6 +100,12 @@ func replace_world(value: WorldData, saved_tick: int, remote: bool = false, save
 		return ERR_INVALID_PARAMETER
 	if value.content.fingerprint() != content.fingerprint():
 		return ERR_UNAVAILABLE
+	if value.is_ocean() and (not value.is_procedural() or not TerrainGenerationProfile.valid_metadata(value.generation_info, 0)):
+		return ERR_INVALID_PARAMETER
+	if value.is_ocean() and not remote and is_authority():
+		var claim_error = value.claims.assign(local_player_id(), value.world_seed, value.generation_info.profile.ocean_density)
+		if claim_error != OK:
+			return claim_error
 	if mod_runtime:
 		mod_runtime.shutdown()
 	world = value
@@ -141,18 +157,28 @@ func validate_command(command: Dictionary, actor: int) -> Error:
 		return ERR_INVALID_PARAMETER
 	match command.type:
 		"place_tile":
-			if command.size() != 3 or not SaveService.pair(command.get("position"), 0, world.map_size - 1, true):
+			if command.size() != 3 or not world.valid_position(command.get("position")):
 				return ERR_INVALID_PARAMETER
 		"pause":
 			if command.size() != 2:
 				return ERR_INVALID_PARAMETER
 			return OK if actor == 1 and command.get("paused") is bool else ERR_UNAUTHORIZED
 		"interact":
-			return OK if command.size() == 3 and SaveService.pair(command.get("position"), 0, world.map_size - 1, true) and SaveService.integer(command.get("layer"), 1, 5) else ERR_INVALID_PARAMETER
+			if command.size() != 3 or not world.valid_position(command.get("position")) or not SaveService.integer(command.get("layer"), 1, 5):
+				return ERR_INVALID_PARAMETER
 		_:
 			return mod_runtime.validate_command(command, actor)
 	if command.type == "place_tile" and not SaveService.integer(command.get("tile"), 0, content.count() - 1):
 		return ERR_INVALID_PARAMETER
+	if world.is_ocean() and command.type in ["place_tile", "interact"]:
+		var player: String = local_player_id() if actor == 1 else peer_players.get(actor, "")
+		var position_cell = Vector2i(command.position[0], command.position[1])
+		for claim in world.claims.homes.values():
+			if claim.player == player:
+				continue
+			var recipe = OceanAtlas.recipe_for(claim.island, world.world_seed, world.generation_info.profile.ocean_density)
+			if recipe.bounds.has_point(position_cell):
+				return ERR_UNAUTHORIZED
 	return OK
 
 func _physics_process(delta: float):

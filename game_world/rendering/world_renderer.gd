@@ -61,6 +61,7 @@ extends Node2D
 		cloud_height = clampf(value, 16.0, 256.0)
 		_set_environment_parameter("cloud_altitude", cloud_height * FoliageChunkBuilder.HEIGHT_SCALE)
 var world: WorldData
+var cell_origin = Vector2i.ZERO
 var active_chunks: Dictionary[Vector2i, bool] = {}
 var _cache: Dictionary = {}
 var _desired: Dictionary[Vector2i, bool] = {}
@@ -136,6 +137,8 @@ func bind_world(value: WorldData) -> void:
 		world.region_unloaded.disconnect(_on_region_changed)
 	_epoch += 1
 	world = value
+	_foliage_pass.camera_relative = world.is_ocean()
+	_foliage_pass._last_rect = Rect2()
 	_set_environment_parameter("meadow_seed", float(world.world_seed & 65535))
 	set_foliage_interactors([])
 	if _visuals == null or _visuals.registry_fingerprint != world.content.fingerprint():
@@ -205,11 +208,22 @@ func visible_cell_rect() -> Rect2i:
 	var inverse = get_global_transform_with_canvas().affine_inverse()
 	var first = (inverse * Vector2.ZERO) / WorldTypes.CELL_SIZE
 	var last = (inverse * get_viewport_rect().size) / WorldTypes.CELL_SIZE
-	return Rect2i(Vector2i(first.floor()), Vector2i((last - first).ceil()))
+	return Rect2i(cell_origin + Vector2i(first.floor()), Vector2i((last - first).ceil()))
+
+func set_origin(value: Vector2i) -> void:
+	cell_origin = value
+	_set_environment_parameter("presentation_origin", Vector2(posmod(value.x, 8192) * WorldTypes.CELL_SIZE, posmod(value.y, 8192) * WorldTypes.CELL_SIZE))
+	for coords in _cache:
+		var position_local = Vector2(coords * WorldTypes.CHUNK_SIZE - cell_origin) * WorldTypes.CELL_SIZE
+		_cache[coords].ground.position = position_local
+		_cache[coords].plants.position = position_local
+	if _foliage_pass:
+		_foliage_pass.set_origin(value)
+	_last_rect = Rect2i()
 
 func _update_visible_chunks() -> void:
 	var visible_rect = visible_cell_rect()
-	var visible_area = visible_rect.intersection(Rect2i(0, 0, world.map_size, world.map_size))
+	var visible_area = world.clip_area(visible_rect)
 	if not visible_area.has_area():
 		return
 	var first_visible = WorldData.chunk_at(visible_area.position)
@@ -223,7 +237,7 @@ func _update_visible_chunks() -> void:
 	# an explicitly smaller cache (and shrink at wide zooms) rather than pinning
 	# more desired chunks than the cache can evict.
 	for padding in range(4, -1, -1):
-		var rect = visible_rect.grow(WorldTypes.CHUNK_SIZE * padding).intersection(Rect2i(0, 0, world.map_size, world.map_size))
+		var rect = world.clip_area(visible_rect.grow(WorldTypes.CHUNK_SIZE * padding))
 		if not rect.has_area():
 			return
 		start = WorldData.chunk_at(rect.position)
@@ -301,7 +315,7 @@ func _install(job: ChunkMeshJob) -> void:
 		entry = {"ground": MeshInstance2D.new(), "plants": MeshInstance2D.new()}
 		for key in ["ground", "plants"]:
 			var view: MeshInstance2D = entry[key]
-			view.position = Vector2(coords * WorldTypes.CHUNK_SIZE * WorldTypes.CELL_SIZE)
+			view.position = Vector2(coords * WorldTypes.CHUNK_SIZE - cell_origin) * WorldTypes.CELL_SIZE
 			view.texture = _visuals.texture
 			view.material = _atlas_material
 			get_node("Ground" if key == "ground" else "Foliage").add_child(view)

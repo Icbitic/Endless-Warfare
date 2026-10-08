@@ -31,6 +31,8 @@ func _ready():
 	desktop_shortcuts.save_requested.connect(_save_shortcut)
 	desktop_shortcuts.fullscreen_requested.connect(_toggle_fullscreen)
 	map.bind_session(session)
+	session.local_player_token = PlayerIdentity.load_local()
+	camera.origin_shifted.connect(map.renderer.set_origin)
 	camera.world_clicked.connect(map.paint_at_world_position)
 	Console.toggled.connect(_console_toggled)
 	_console_toggled(Console.is_focus)
@@ -66,6 +68,9 @@ func start_game():
 func _world_replaced(world: WorldData):
 	camera.configure(world.map_size)
 	var start: Array = world.generation_info.get("start", [world.map_size / 2, world.map_size / 2])
+	if world.is_ocean():
+		start = world.claims.home(session.local_player_id()).get("center", start)
+	camera.home_cell = Vector2i(start[0], start[1])
 	camera.teleport_to_cell(Vector2i(start[0], start[1]))
 
 func save_game() -> Error:
@@ -99,7 +104,10 @@ func save_as(directory: String) -> Error:
 	return _saved(result, true)
 
 func _camera_state() -> Dictionary:
-	return {"position": [camera.position.x, camera.position.y], "zoom": [camera.zoom.x, camera.zoom.y]}
+	var result = {"position": [camera.position.x, camera.position.y], "zoom": [camera.zoom.x, camera.zoom.y]}
+	if session.world.is_ocean():
+		result.origin = [camera.cell_origin.x, camera.cell_origin.y]
+	return result
 
 func _saved(result: Dictionary, manual: bool) -> Error:
 	if result.error == OK:
@@ -167,7 +175,8 @@ func _apply_loaded(result: Dictionary) -> Error:
 	if result.has("warning"):
 		Console.write_line(result.warning)
 	if not result.camera.is_empty():
-		camera.restore_view(Vector2(result.camera.position[0], result.camera.position[1]), Vector2(result.camera.zoom[0], result.camera.zoom[1]))
+		var origin: Array = result.camera.get("origin", [0, 0])
+		camera.restore_view(Vector2(result.camera.position[0], result.camera.position[1]), Vector2(result.camera.zoom[0], result.camera.zoom[1]), Vector2i(origin[0], origin[1]))
 	game_loaded.emit()
 	return OK
 

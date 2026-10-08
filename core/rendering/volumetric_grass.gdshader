@@ -17,9 +17,9 @@ varying flat float surface_light;
 void vertex() {
 	tuft = INSTANCE_CUSTOM;
 	vec3 origin = MODEL_MATRIX[3].xyz;
-	vec2 root = vec2(origin.x, origin.z / 1.2207745888) + map_origin;
-	meadow_root = root;
-	vec2 wind = foliage_wind(root, tuft.x);
+	vec2 root = vec2(origin.x, origin.z / 1.2207745888);
+	meadow_root = presentation_point(root);
+	vec2 wind = foliage_wind(meadow_root, tuft.x);
 	// Each whole cluster has one restrained light tone. Gusts reveal broad
 	// waves, without independent bright tips or changing blade-facing bands.
 	surface_light = 0.90 + floor(wind.x * 1.5 + 0.5) * 0.10;
@@ -28,7 +28,7 @@ void vertex() {
 	float bend = UV.y * UV.y;
 	vec2 displacement = vec2(0.0);
 	for (int i = 0; i < interactor_count; i++) {
-		vec2 delta = root - interactors[i].xy;
+		vec2 delta = root + map_origin - interactors[i].xy;
 		float distance = length(delta);
 		float influence = pow(max(0.0, 1.0 - distance / max(interactors[i].z, 0.01)), 2.0) * interactors[i].w;
 		displacement += delta / max(distance, 0.1) * influence * 3.8;

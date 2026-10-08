@@ -20,7 +20,7 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 	var noise = FastNoiseLite.new()
 	noise.seed = seed_value
 	noise.frequency = 0.0055
-	var origin = coords * PIXELS
+	var origin = animation_origin(coords)
 	var masks: Array[PackedByteArray] = []
 	masks.resize((SIZE + 1) * (SIZE + 1))
 	for y in range(-1, SIZE):
@@ -89,6 +89,10 @@ static func _hash(x: int, y: int, salt: int) -> int:
 	value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff
 	return value ^ (value >> 16)
 
+static func animation_origin(coords: Vector2i) -> Vector2i:
+	# Cosmetic phases repeat, while geography uses full integer coordinates.
+	return Vector2i(posmod(coords.x, 256), posmod(coords.y, 256)) * PIXELS
+
 static func plant_arrays(source: Array, coords: Vector2i, texture_size: Vector2) -> Array:
 	if source.is_empty():
 		return []
@@ -100,7 +104,7 @@ static func plant_arrays(source: Array, coords: Vector2i, texture_size: Vector2)
 	normals.resize(input.size())
 	for i in range(input.size()):
 		var region_height = (source[Mesh.ARRAY_CUSTOM0][i * 4 + 3] - source[Mesh.ARRAY_CUSTOM0][i * 4 + 1]) * texture_size.y
-		var root = source[Mesh.ARRAY_CUSTOM1][i * 4 + 1] + region_height - coords.y * PIXELS
+		var root = fposmod(source[Mesh.ARRAY_CUSTOM1][i * 4 + 1] + region_height - animation_origin(coords).y + 32768.0, 65536.0) - 32768.0
 		# Vertical receiver cards project to exactly the original sprite quads.
 		# Every clipped share uses the same root and real receiving height.
 		vertices[i] = Vector3(input[i].x, (root - input[i].y) * HEIGHT_SCALE, root * GROUND_SCALE)

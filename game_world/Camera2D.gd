@@ -3,6 +3,7 @@ extends Camera2D
 
 signal transported(position: Vector2)
 signal world_clicked(position: Vector2)
+signal origin_shifted(cell_origin: Vector2i)
 
 const MOVE_ACTIONS: Array[StringName] = [&"camera_left", &"camera_right", &"camera_up", &"camera_down"]
 const DRAG_STOP_SPEED := 8.0
@@ -23,6 +24,8 @@ const DRAG_STOP_SPEED := 8.0
 @export var drag_maximum_speed: float = 2400.0
 
 var world_size: int = 256
+var cell_origin = Vector2i.ZERO
+var home_cell = Vector2i.ZERO
 var input_enabled: bool = true:
 	set(value):
 		input_enabled = value
@@ -54,6 +57,8 @@ func _ready() -> void:
 func configure(size: int) -> void:
 	cancel_controls()
 	world_size = size
+	cell_origin = Vector2i.ZERO
+	origin_shifted.emit(cell_origin)
 	offset = Vector2.ONE * size * WorldTypes.CELL_SIZE * 0.5
 	# Saved positions remain relative to the world center. Native limits are
 	# applied before this offset, so bound the final view explicitly instead.
@@ -313,8 +318,10 @@ func _on_focus_entered() -> void:
 	# Require a new press after switching back instead of reviving stale keys.
 	cancel_controls()
 
-func restore_view(saved_position: Vector2, saved_zoom: Vector2) -> void:
+func restore_view(saved_position: Vector2, saved_zoom: Vector2, saved_origin: Vector2i = Vector2i.ZERO) -> void:
 	cancel_controls()
+	cell_origin = saved_origin if world_size == 0 else Vector2i.ZERO
+	origin_shifted.emit(cell_origin)
 	position = saved_position
 	zoom = Vector2.ONE * clampf(saved_zoom.x, minimum_zoom, maximum_zoom)
 	target_zoom = zoom
@@ -323,6 +330,24 @@ func restore_view(saved_position: Vector2, saved_zoom: Vector2) -> void:
 	force_update_scroll()
 
 func _clamp_position() -> void:
+	if world_size == 0:
+		var cell = cell_origin + Vector2i((position / WorldTypes.CELL_SIZE).floor())
+		var half = Vector2i((get_viewport_rect().size * 0.5 / zoom / WorldTypes.CELL_SIZE).ceil())
+		var bounded = cell.clamp(Vector2i.ONE * -WorldTypes.OCEAN_COORD_LIMIT + half, Vector2i.ONE * WorldTypes.OCEAN_COORD_LIMIT - half)
+		if bounded != cell:
+			position += Vector2(bounded - cell) * WorldTypes.CELL_SIZE
+			_velocity = Vector2.ZERO
+			_inertia_velocity = Vector2.ZERO
+		# Keep both the 2D camera and the spatial presentation near zero. Absolute
+		# cells stay integral; only a small residual is ever stored in Vector2.
+		if maxf(absf(position.x), absf(position.y)) > 4096.0:
+			var shift = Vector2i(floori(position.x / 2048.0), floori(position.y / 2048.0)) * 256
+			cell_origin += shift
+			var pixels = Vector2(shift) * WorldTypes.CELL_SIZE
+			position -= pixels
+			_press_world_position -= pixels
+			origin_shifted.emit(cell_origin)
+		return
 	var half_view := get_viewport_rect().size * 0.5 / zoom
 	var extent := Vector2.ONE * world_size * WorldTypes.CELL_SIZE * 0.5
 	var movement_limit := (extent - half_view).max(Vector2.ZERO)
@@ -337,11 +362,18 @@ func _clamp_position() -> void:
 
 func teleport_to_cell(cell: Vector2i) -> void:
 	cancel_controls()
-	position = Vector2(cell) * WorldTypes.CELL_SIZE - offset
+	if world_size == 0:
+		cell = cell.clamp(Vector2i.ONE * -WorldTypes.OCEAN_COORD_LIMIT, Vector2i.ONE * WorldTypes.OCEAN_COORD_LIMIT)
+		cell_origin = WorldData.chunk_at(cell) * WorldTypes.CHUNK_SIZE
+		origin_shifted.emit(cell_origin)
+	position = Vector2(cell - cell_origin) * WorldTypes.CELL_SIZE - offset
 	_clamp_position()
 	reset_smoothing()
 	force_update_scroll()
 	transported.emit(position)
 
 func center_on_world() -> void:
-	teleport_to_cell(Vector2i.ONE * (world_size / 2))
+	teleport_to_cell(home_cell if world_size == 0 else Vector2i.ONE * (world_size / 2))
+
+func focus_cell() -> Vector2i:
+	return cell_origin + Vector2i(((position + offset) / WorldTypes.CELL_SIZE).floor())

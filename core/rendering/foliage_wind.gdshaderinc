@@ -1,6 +1,11 @@
 uniform bool environmental_animation = true;
 uniform float animation_time = -1.0;
 uniform float wind_strength = 1.0;
+uniform vec2 presentation_origin = vec2(0.0);
+
+vec2 presentation_point(vec2 point) {
+	return mod(point + presentation_origin, vec2(65536.0));
+}
 
 float foliage_clock() {
 	return mod(animation_time < 0.0 ? TIME : animation_time, 16.0);

@@ -3,7 +3,7 @@ extends Node
 
 # Cooperative, host-authoritative ENet. All RPCs share the reliable ordered channel.
 signal connection_status(message: String)
-const PROTOCOL = 3
+const PROTOCOL = 4
 const MAX_PEERS = 8
 const COMMANDS_PER_SECOND = 30
 var session
@@ -68,6 +68,7 @@ func disconnect_game():
 	_limits.clear()
 	_approved_peers.clear()
 	_sequences.clear()
+	session.peer_players.clear()
 	ready_for_commands = false
 
 func send_command(command: Dictionary, sequence: int) -> Error:
@@ -81,13 +82,17 @@ func _bind_world(world: WorldData):
 		_bound_world.cells_changed.disconnect(_world_changed)
 		_bound_world.edits_changed.disconnect(_edits_changed)
 		_bound_world.mod_state.changed.disconnect(_state_changed)
+		_bound_world.claims.changed.disconnect(_claims_changed)
 	_bound_world = world
 	_bound_world.cells_changed.connect(_world_changed)
 	_bound_world.edits_changed.connect(_edits_changed)
 	_bound_world.mod_state.changed.connect(_state_changed)
+	_bound_world.claims.changed.connect(_claims_changed)
 	_dirty_state.clear()
 	if session.is_authority() and multiplayer.has_multiplayer_peer():
 		for peer in _approved_peers:
+			if world.is_ocean():
+				session.assign_home(session.peer_players[peer])
 			_start_snapshot(peer)
 
 func _peer_connected(peer: int):
@@ -99,9 +104,10 @@ func _peer_disconnected(peer: int):
 	_limits.erase(peer)
 	_approved_peers.erase(peer)
 	_sequences.erase(peer)
+	session.peer_players.erase(peer)
 
 func _connected():
-	_hello.rpc_id(1, PROTOCOL, session.content.fingerprint(), session.content.profile())
+	_hello.rpc_id(1, PROTOCOL, session.content.fingerprint(), session.content.profile(), session.local_player_token)
 
 func _connection_failed():
 	disconnect_game()
@@ -113,7 +119,7 @@ func _server_disconnected():
 	connection_status.emit(last_rejection if not last_rejection.is_empty() else "Host disconnected; retained local snapshot")
 
 @rpc("any_peer", "call_remote", "reliable")
-func _hello(protocol: int, fingerprint: String, mods: Array):
+func _hello(protocol: int, fingerprint: String, mods: Array, credential: String):
 	if not multiplayer.is_server():
 		return
 	var peer = multiplayer.get_remote_sender_id()
@@ -125,6 +131,19 @@ func _hello(protocol: int, fingerprint: String, mods: Array):
 		return
 	if _approved_peers.has(peer):
 		return
+	if credential.length() != 64 or not credential.is_valid_hex_number(false):
+		_reject_peer(peer, "Invalid player identity")
+		return
+	var player = credential.sha256_text()
+	if player == session.local_player_id() or player in session.peer_players.values():
+		_reject_peer(peer, "This player is already connected")
+		return
+	if session.world.is_ocean():
+		var error = session.assign_home(player)
+		if error != OK:
+			_reject_peer(peer, "Unable to assign a home island")
+			return
+	session.peer_players[peer] = player
 	_approved_peers[peer] = true
 	_start_snapshot(peer)
 
@@ -157,7 +176,7 @@ func _start_snapshot(peer: int):
 
 @rpc("authority", "call_remote", "reliable")
 func _begin_snapshot(protocol: int, document: Dictionary):
-	if protocol != PROTOCOL or not document.get("world") is Dictionary or not SaveService.integer(document.world.get("size"), 1, WorldTypes.MAX_WORLD_SIZE) or document.get("mods") != session.content.profile():
+	if protocol != PROTOCOL or not document.get("world") is Dictionary or not SaveService.integer(document.world.get("size"), 0, WorldTypes.MAX_WORLD_SIZE) or document.get("mods") != session.content.profile():
 		_connection_failed()
 		return
 	ready_for_commands = false
@@ -246,6 +265,19 @@ func _edits_changed(records: Array) -> void:
 func _state_changed(scope: String, key: String, value: Variant) -> void:
 	if session.is_authority() and not _approved_peers.is_empty():
 		_dirty_state[scope + "/" + key] = [scope, key, value]
+
+func _claims_changed() -> void:
+	if not session.is_authority() or not _bound_world.is_ocean():
+		return
+	for peer in _approved_peers:
+		_receive_claims.rpc_id(peer, _bound_world.claims.snapshot())
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_claims(records: Array) -> void:
+	if not _incoming.is_empty():
+		_incoming.world.claims = records
+	elif ready_for_commands and session.world and session.world.is_ocean():
+		session.world.claims.restore(records, session.world.world_seed, session.world.generation_info.profile.ocean_density)
 
 @rpc("authority", "call_remote", "reliable")
 func _receive_state(records: Array) -> void:

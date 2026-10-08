@@ -12,6 +12,7 @@ var world_seed: int
 var generation_info: Dictionary = {}
 var content: ContentRegistry
 var mod_state = ModStateStore.new()
+var claims = IslandClaims.new()
 var revision: int = 0
 var chunks: Dictionary[Vector2i, WorldChunkData] = {}
 var notifications_enabled: bool = true
@@ -25,10 +26,21 @@ var _region_edits: Dictionary = {}
 func is_procedural() -> bool:
 	return generation_info.has("streaming")
 
+func is_ocean() -> bool:
+	return map_size == 0
+
+func clip_area(area: Rect2i) -> Rect2i:
+	var limit = WorldTypes.OCEAN_COORD_LIMIT
+	return area.intersection(Rect2i(-limit, -limit, limit * 2 + 1, limit * 2 + 1)) if is_ocean() else area.intersection(Rect2i(0, 0, map_size, map_size))
+
+func valid_position(value: Variant) -> bool:
+	return SaveService.pair(value, -WorldTypes.OCEAN_COORD_LIMIT if is_ocean() else 0,
+		WorldTypes.OCEAN_COORD_LIMIT if is_ocean() else map_size - 1, true)
+
 func is_area_loaded(area: Rect2i) -> bool:
 	if not is_procedural():
 		return true
-	area = area.intersection(Rect2i(0, 0, map_size, map_size))
+	area = clip_area(area)
 	if not area.has_area():
 		return true
 	var first = ProceduralTerrain.region_at(area.position)
@@ -105,18 +117,27 @@ func unload_region(coords: Vector2i) -> void:
 	region_unloaded.emit(coords)
 
 func _init(size: int = 256, seed_value: int = 1, registry: ContentRegistry = null):
-	map_size = clampi(size, 1, WorldTypes.MAX_WORLD_SIZE)
+	map_size = 0 if size == 0 else clampi(size, 1, WorldTypes.MAX_WORLD_SIZE)
 	world_seed = seed_value
 	content = registry if registry else ContentRegistry.built_in()
 
 func contains(pos: Vector2i) -> bool:
+	if is_ocean():
+		return absi(pos.x) <= WorldTypes.OCEAN_COORD_LIMIT and absi(pos.y) <= WorldTypes.OCEAN_COORD_LIMIT
 	return pos.x >= 0 and pos.y >= 0 and pos.x < map_size and pos.y < map_size
 
 static func chunk_at(pos: Vector2i) -> Vector2i:
-	return Vector2i(floori(float(pos.x) / WorldTypes.CHUNK_SIZE), floori(float(pos.y) / WorldTypes.CHUNK_SIZE))
+	return Vector2i(WorldTypes.floor_div(pos.x, WorldTypes.CHUNK_SIZE), WorldTypes.floor_div(pos.y, WorldTypes.CHUNK_SIZE))
 
 func chunk_rect(coords: Vector2i) -> Rect2i:
-	return Rect2i(coords * WorldTypes.CHUNK_SIZE, Vector2i.ONE * WorldTypes.CHUNK_SIZE).intersection(Rect2i(0, 0, map_size, map_size))
+	return clip_area(Rect2i(coords * WorldTypes.CHUNK_SIZE, Vector2i.ONE * WorldTypes.CHUNK_SIZE))
+
+func elevation_at(pos: Vector2i) -> float:
+	var coords = chunk_at(pos)
+	if not chunks.has(coords) or chunks[coords].elevation.is_empty():
+		return -1.0 if get_cell(pos.x, pos.y, 0) == WorldTypes.Tile.WATER else 1.0
+	var local = pos - coords * WorldTypes.CHUNK_SIZE
+	return chunks[coords].elevation[local.y * WorldTypes.CHUNK_SIZE + local.x]
 
 func get_cell(x: int, y: int, layer: int) -> int:
 	var pos = Vector2i(x, y)
@@ -212,6 +233,8 @@ func snapshot() -> Dictionary:
 	for coords in coordinates:
 		records.append(chunks[coords].snapshot(coords))
 	var result = {"size": map_size, "seed": world_seed, "chunks": records}
+	if is_ocean():
+		result.claims = claims.snapshot()
 	if is_procedural():
 		result.chunks = []
 		result.edits = edit_snapshot()
@@ -230,6 +253,7 @@ func capture_region(center: Vector2i) -> WorldData:
 			if chunks.has(coords):
 				var chunk = WorldChunkData.new()
 				chunk.terrain = chunks[coords].terrain.duplicate()
+				chunk.elevation = chunks[coords].elevation.duplicate()
 				chunk.objects = chunks[coords].objects.duplicate()
 				copy.chunks[coords] = chunk
 	return copy

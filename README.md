@@ -10,7 +10,7 @@ Open `project.godot` in Godot 4.7.2 and press **F5**. The Compatibility renderer
 
 The app uses the same pixel-art tower, gold flag and island emblem at every icon size, with native macOS/Windows icon bundles and a matching boot splash. See [icon artwork and rebuilding](asset/branding/README.md).
 
-- Move: physical WASD / arrow keys, with gentle acceleration and quick braking. Hold **Shift** to move faster; **Home** centers the map.
+- Move: physical WASD / arrow keys, with gentle acceleration and quick braking. Hold **Shift** to move faster; **Home** returns to your home island.
 - Pan: **left-click and drag** with a mouse or trackpad; middle-button drag also works. Release while moving for a short, smooth glide; grab again to stop it. No keyboard modifier is needed.
 - Zoom: mouse wheel, vertical two-finger scrolling, or trackpad pinch. Zoom follows the pointer, with a 1–6× range; **+ / −** also zoom around the screen center. Sideways scroll drift is ignored, and Shift does not switch scrolling into panning.
 - macOS: **⌘W / ⌘Q** save and close, **⌘S** saves, **⌃⌘F** toggles fullscreen. **F11** also toggles fullscreen; Windows/Linux use **Ctrl** for save/close.
@@ -19,11 +19,13 @@ The app uses the same pixel-art tower, gold flag and island emblem at every icon
 - Paint: `pent 0`, `pend`, then left-click; `penu` stops painting. Clicks paint on release; dragging pans without changing tiles.
 - Tile IDs: `listmapping`. For example, `sett 128 128 0` places land; `setpa 128 128 2` places dirt road on land.
 - Save/load: `savegame`, `loadgame`.
-- New map: `newworld 4096 12345` replaces the current world; change the seed for another layout.
+- New ocean: `newocean 12345` replaces the current world; change the seed for another layout. `newworld 256 12345` still creates a finite local map.
 
-`islands` lists geographic groups and `tpisland <id>` visits one. New ocean worlds default to 4096 cells per side and stream terrain data as well as meshes: nearby regions generate on workers, distant regions unload, and a sparse edit journal restores changes when they return. The world remains finite. Island claims, ships and cargo routes are unassigned and unimplemented.
+New worlds are an open fantasy ocean with widely separated archipelagos, shared underwater shelves, unequal large islands and smaller wilderness islets. Elevation generates the coastlines; water keeps its original artwork, palette and existing animation. Terrain and meshes stream independently, and distant regions unload while edits persist. Each player receives one substantial home island; small islands remain unclaimed. Ships and cargo routes remain future work.
 
-Set `map_size` and `world_seed` in `settings.json` to configure a new world. Existing saves keep their own dimensions and seed.
+`home` returns to your island. `islands` lists nearby islands with their claim status; `tpisland <index>` visits a listed island. `depth <x> <y>` reports the elevation of loaded terrain, and `worldstats` reports residency and the camera's absolute coordinates. Travel uses an integer floating origin, so distant locations retain pixel precision. The supported address range is ±1 billion cells on each axis, generated on demand; it is effectively unbounded for play, not a preallocated map.
+
+Set `map_size: 0` and `world_seed` in `settings.json` for a new open ocean (the default). Positive sizes create finite maps. Existing saves keep their own dimensions, seed and generation rules; use `newocean` to see the new geography.
 
 Movement speed stays consistent on screen as you zoom. Mouse and trackpad drags account for Retina scaling and window resizing. Drag inertia uses recent movement, slows smoothly and stops at map edges; holding still before release avoids a fling. Keyboard movement, zoom and focused UI stop the glide immediately. Native trackpad scroll momentum controls zoom without an added camera fling. The terrain composite keeps its pixel grid aligned throughout zoom, including odd-sized render textures. Command/Control/Option chords and focused UI fields never trigger world controls. Switching to another window clears held movement, drags and inertia. Closing through a shortcut follows the same autosave policy as the window's close button, including the safeguards for corrupt startup saves and retained multiplayer snapshots. Control-click keeps macOS secondary-click behavior.
 
@@ -49,6 +51,8 @@ join <host-address> 24567
 The transport uses UDP. A remote host must be reachable on the selected port; NAT traversal, matchmaking, accounts, and relay services are not implemented. This is a trusted co-op development interface, with up to eight remote clients.
 
 The host validates and applies edits on a 20 Hz tick. Clients send intentions and receive authoritative cell changes. Late joiners receive stored chunks for older worlds, or a procedural descriptor and sparse edit journal for new oceans, plus changes made during transfer. Procedural terrain is generated locally from identical recipes; host authority still controls gameplay edits. `pauseworld true` / `pauseworld false` are host-only. `disconnect` leaves the session and retains a local snapshot. Automatic host migration is not implemented.
+
+Home claims use persistent identities rather than temporary ENet peer numbers. Reconnecting restores the same island and edits. The host assigns unused substantial islands and rejects built-in editing and interaction commands inside another player's home envelope. Unclaimed islands remain shared wilderness. The local private co-op credential lives in `user://player.identity`, separate from world saves; external account authentication can replace this provider later. Different local game instances share this credential, so a second test player needs a separate Godot user-data directory.
 
 A retained client snapshot is excluded from saving on exit, so leaving a co-op game does not overwrite your local world. After disconnecting, `savegame` explicitly saves that snapshot to the configured save directory.
 

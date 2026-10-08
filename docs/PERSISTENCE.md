@@ -2,7 +2,7 @@
 
 The persistence layer saves the currently implemented simulation: terrain,
 overlays, generation metadata, content IDs, mod manifests and scripted state,
-simulation tick, pause state and camera. Presentation nodes, mesh caches,
+simulation tick, pause state, island claims and camera. Presentation nodes, mesh caches,
 cosmetic animation clocks and pending commands are not saved. Colonists, jobs
 and inventories do not exist yet; their eventual records need explicit schemas
 and stable entity IDs.
@@ -23,7 +23,16 @@ a replay log.
 
 The database's `application_id` is `0x45575356`, and `user_version` is disk schema
 1. The independently versioned JSON document codec remains version 2, preserving
-existing JSON imports. Network transport is independently versioned (currently protocol 3).
+existing JSON imports. Network transport is independently versioned (currently protocol 4).
+
+Open-ocean worlds use size zero, generator 15 and streaming descriptor 2.
+Checkpoint metadata stores stable island claims, signed sparse edit addresses,
+and an integer camera origin alongside its local position. Complete terrain,
+bathymetry and feature caches are disposable. Claims validate against the
+seeded atlas before replacement; duplicate players/islands and invalid centers
+are rejected. The local private player credential lives outside the save in
+`user://player.identity`. Finite generator-14/descriptor-1 worlds continue using
+their retained generator; fully stored worlds retain their cells.
 
 | Table | Purpose |
 | --- | --- |
@@ -114,8 +123,9 @@ require an explicit version/migration, with fixtures from the previous format.
 
 ## Limits and release validation
 
-- New procedural oceans keep only demanded baseline regions in memory. Checkpoints store the exact-version generator descriptor, core generation-rule hash and bounded sparse edits, including tombstones, instead of generated baseline chunks. Loading validates the journal and rule compatibility before replacement, then regenerates regions on demand and reapplies edits. Cosmetic names and artwork can change; changed generation rules require an explicit migration. This is finite procedural regeneration, not infinite coordinates or general entity paging. Old fully materialized saves retain their complete original chunks and never regenerate.
-- Map dimension is at most 4096; checkpoint decoded size is at most 256 MiB,
+- New procedural oceans keep only demanded baseline regions in memory. Checkpoints store the exact-version descriptor, generation-rule hash, claims and bounded sparse edits, including tombstones. Loading validates compatibility before replacement, regenerates regions on demand and reapplies edits. Cosmetic names and artwork can change; changed generation rules require migration or a retained implementation. Open-ocean coordinates are signed; general entity paging is not implemented. Old fully materialized saves retain their original chunks.
+- Finite maps have at most 4096 cells per side; open-ocean addresses support
+  ±1 billion cells per axis. Checkpoint decoded size is at most 256 MiB,
   metadata at most 20 MiB, and database pages at most 2 GiB. Mod state retains
   its existing 16 MiB budget and per-record limits. Blob extraction is bounded
   inside SQL before native buffers are allocated. SQLite reuses freed pages;

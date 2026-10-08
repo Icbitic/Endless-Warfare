@@ -30,6 +30,8 @@ func capture(world: WorldData, camera: Dictionary, tick: int, paused: bool) -> D
 		"content_ids": world.content.id_table(), "mods": world.content.profile(), "mod_state": world.mod_state.snapshot()}
 	if world.is_procedural():
 		metadata.world.edits = world.edit_snapshot()
+	if world.is_ocean():
+		metadata.world.claims = world.claims.snapshot()
 	return {"metadata": metadata, "chunks": records, "world_id": world.get_instance_id(), "registry": world.content,
 		"copied_chunks": copied, "capture_usec": Time.get_ticks_usec() - started}
 

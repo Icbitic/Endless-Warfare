@@ -92,7 +92,7 @@ func _flatten_layer(origin: Vector2i, layer: int) -> PackedInt32Array:
 					if layer == WorldTypes.Layer.PATH and visuals.is_bridge(tile):
 						_bridge_halo = true
 	# Outside-world cells are void, including the partially filled edge chunks.
-	if Rect2i(0, 0, snapshot.map_size, snapshot.map_size).encloses(area):
+	if snapshot.is_ocean() or Rect2i(0, 0, snapshot.map_size, snapshot.map_size).encloses(area):
 		return values
 	for y in range(STRIDE):
 		for x in range(STRIDE):
@@ -142,7 +142,7 @@ func _build_plants(builder: MeshBuilder, origin: Vector2i) -> void:
 			var rect = Rect2(x * 8 - animation.padding, y * 8 + 8 - region.size.y, region.size.x, region.size.y)
 			var clipped = rect.intersection(bounds)
 			if clipped.has_area():
-				var global_origin = rect.position + Vector2(origin * WorldTypes.CELL_SIZE)
+				var global_origin = (rect.position + Vector2(FoliageChunkBuilder.animation_origin(coords))).posmod(65536.0)
 				var step_y = region.size.y / visuals.texture_size.y if animation.kind != EnvironmentAnimationAtlas.Kind.STILL else 0.0
 				builder.quad(clipped, Rect2(region.position + clipped.position - rect.position, clipped.size), Vector4(global_origin.x, global_origin.y, step_y, animation.kind), region)
 			if x >= 0 and x < SIZE and y < SIZE:
@@ -203,7 +203,7 @@ func _build_terrain(builder: MeshBuilder, origin: Vector2i) -> void:
 					if cells[layer][index] >= 0 or cells[layer][index + 1] >= 0 or cells[layer][index + STRIDE] >= 0 or cells[layer][index + STRIDE + 1] >= 0:
 						step_y = 0.0
 						break
-			var global_origin = rect.position + Vector2(origin * WorldTypes.CELL_SIZE)
+			var global_origin = (rect.position + Vector2(FoliageChunkBuilder.animation_origin(coords))).posmod(65536.0)
 			builder.quad(clipped, texture_rect, Vector4(global_origin.x, global_origin.y, step_y, kind), region)
 
 class MeshBuilder:

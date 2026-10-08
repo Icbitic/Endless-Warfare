@@ -14,6 +14,18 @@ var _lighting = true
 var _altitude = 64.0 * FoliageChunkBuilder.HEIGHT_SCALE
 var _scale = 96.0
 var _sun_slope = Vector2(-0.7, -0.8)
+var _render_origin = Vector2.ZERO
+
+func _field_position(key: Vector2i) -> Vector3:
+	var local = Vector2(key * PERIOD) - _render_origin
+	return Vector3(local.x, 0.0, local.y * FoliageChunkBuilder.GROUND_SCALE)
+
+func set_render_origin(value: Vector2) -> void:
+	if value == _render_origin:
+		return
+	_render_origin = value
+	for key in fields:
+		fields[key].position = _field_position(key)
 
 func _ready() -> void:
 	material = ShaderMaterial.new()
@@ -86,7 +98,7 @@ func sync_region(rect: Rect2) -> void:
 			if fields.has(key):
 				continue
 			var field = Node3D.new()
-			field.position = Vector3(x * PERIOD, 0, y * PERIOD * FoliageChunkBuilder.GROUND_SCALE)
+			field.position = _field_position(key)
 			field.visible = _enabled and _lighting
 			for batch in instances:
 				var view = MultiMeshInstance3D.new()

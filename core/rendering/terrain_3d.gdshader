@@ -19,7 +19,7 @@ void vertex() {
 	atlas_bounds = CUSTOM0;
 	motion = CUSTOM1;
 	vec3 point = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	world_point = vec2(point.x, point.z / 1.2207745888);
+	world_point = presentation_point(vec2(point.x, point.z / 1.2207745888));
 }
 
 void fragment() {

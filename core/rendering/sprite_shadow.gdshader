@@ -10,7 +10,7 @@ varying flat vec2 root;
 
 void vertex() {
 	bounds = INSTANCE_CUSTOM;
-	root = vec2(MODEL_MATRIX[3].x, MODEL_MATRIX[3].z / 1.2207745888 - 1.0);
+	root = presentation_point(vec2(MODEL_MATRIX[3].x, MODEL_MATRIX[3].z / 1.2207745888 - 1.0));
 	// Face the light's horizontal direction: branch silhouettes keep casting
 	// shadows when the sun crosses the camera's plane, unlike a fixed card.
 	float side = VERTEX.x;

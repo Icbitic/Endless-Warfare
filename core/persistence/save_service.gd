@@ -97,19 +97,21 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 				return failure(ERR_DOES_NOT_EXIST, "Missing content definition: " + id)
 			mapping.append(tile)
 	var data = document.get("world")
-	if not data is Dictionary or not integer(data.get("size"), 1, WorldTypes.MAX_WORLD_SIZE) or not integer(data.get("seed"), 0, 2147483647):
+	if not data is Dictionary or not integer(data.get("size"), 0, WorldTypes.MAX_WORLD_SIZE) or not integer(data.get("seed"), 0, 2147483647):
 		return failure(ERR_FILE_CORRUPT, "Invalid world metadata")
 	for key in data:
-		if key not in ["size", "seed", "generation", "chunks", "edits"]:
+		if key not in ["size", "seed", "generation", "chunks", "edits", "claims"]:
 			return failure(ERR_FILE_CORRUPT, "Unknown world metadata field")
 	var world = WorldData.new(int(data.size), int(data.seed), registry)
 	var generation: Variant = data.get("generation", {})
-	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and generation.version != TerrainGenerationProfile.VERSION:
+	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and int(generation.version) not in [14, 15]:
 		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain generator version")
-	if generation is Dictionary and generation.get("streaming") is Dictionary and integer(generation.streaming.get("version"), 1, 9007199254740991) and generation.streaming.version != ProceduralTerrain.VERSION:
+	if generation is Dictionary and generation.get("streaming") is Dictionary and integer(generation.streaming.get("version"), 1, 9007199254740991) and int(generation.streaming.version) not in [1, 2]:
 		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain streaming version")
 	if not TerrainGenerationProfile.valid_metadata(generation, world.map_size):
 		return failure(ERR_FILE_CORRUPT, "Invalid generation metadata")
+	if world.is_ocean() and (generation.is_empty() or not generation.has("streaming")):
+		return failure(ERR_FILE_CORRUPT, "Ocean worlds require a generation descriptor")
 	if generation.has("streaming") and generation.streaming.rules_hash != ProceduralTerrain.rules_hash(registry):
 		return failure(ERR_UNAVAILABLE, "Generation rules changed since this procedural world was created")
 	if not generation.is_empty():
@@ -119,14 +121,19 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 		if generation.has("geography"):
 			world.generation_info.geography = OceanGeography.canonical(generation.geography)
 		if generation.has("streaming"):
-			world.generation_info.streaming = ProceduralTerrain.descriptor(registry)
+			world.generation_info.streaming = ProceduralTerrain.descriptor(registry, world.is_ocean())
+	if world.is_ocean():
+		if world.claims.restore(data.get("claims"), world.world_seed, world.generation_info.profile.ocean_density) != OK:
+			return failure(ERR_FILE_CORRUPT, "Invalid island claims")
+	elif data.has("claims"):
+		return failure(ERR_FILE_CORRUPT, "Finite worlds do not contain ocean claims")
 	if data.has("edits"):
 		if not world.is_procedural() or not data.edits is Array or data.edits.size() > ProceduralTerrain.MAX_EDITS:
 			return failure(ERR_FILE_CORRUPT, "Invalid procedural terrain journal")
 		var seen_edits = {}
 		world.notifications_enabled = false
 		for edit in data.edits:
-			if not edit is Array or edit.size() != 4 or not integer(edit[0], 0, world.map_size - 1) or not integer(edit[1], 0, world.map_size - 1) or not integer(edit[2], 0, 5) or not integer(edit[3], -1, mapping.size() - 1):
+			if not edit is Array or edit.size() != 4 or not world.valid_position(edit.slice(0, 2)) or not integer(edit[2], 0, 5) or not integer(edit[3], -1, mapping.size() - 1):
 				return failure(ERR_FILE_CORRUPT, "Invalid terrain edit")
 			var address = Vector3i(edit[0], edit[1], edit[2])
 			if seen_edits.has(address) or edit[3] == -1 and edit[2] == 0:
@@ -140,8 +147,16 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 	elif world.is_procedural():
 		return failure(ERR_FILE_CORRUPT, "Missing procedural terrain journal")
 	var camera = document.get("camera", {})
-	if not camera is Dictionary or (not camera.is_empty() and (camera.size() != 2 or not pair(camera.get("position"), -32768, 32768) or not pair(camera.get("zoom"), 0.25, 16))):
+	if not camera is Dictionary or (not camera.is_empty() and (camera.size() not in [2, 3] or not pair(camera.get("position"), -32768, 32768) or not pair(camera.get("zoom"), 0.25, 16))):
 		return failure(ERR_FILE_CORRUPT, "Invalid camera state")
+	for key in camera:
+		if key not in ["position", "zoom", "origin"]:
+			return failure(ERR_FILE_CORRUPT, "Unknown camera field")
+	if camera.has("origin") and (not world.is_ocean() or not world.valid_position(camera.origin)):
+		return failure(ERR_FILE_CORRUPT, "Invalid camera origin")
+	if camera.has("origin"):
+		camera = camera.duplicate(true)
+		camera.origin = [int(camera.origin[0]), int(camera.origin[1])]
 	if not integer(document.get("tick", 0), 0, 9007199254740991):
 		return failure(ERR_FILE_CORRUPT, "Invalid simulation tick")
 	if not document.get("paused", false) is bool:
