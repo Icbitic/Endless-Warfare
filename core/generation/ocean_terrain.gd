@@ -18,7 +18,7 @@ static func clear_cache() -> void:
 	_cached_cells = 0
 	_mutex.unlock()
 
-static func generate_island(recipe: Dictionary, seed_value: int, settings: TerrainGenerationProfile, content: ContentRegistry) -> Dictionary:
+static func generate_island(recipe: Dictionary, seed_value: int, settings: TerrainGenerationProfile, content: ContentRegistry, arch: Dictionary = {}) -> Dictionary:
 	var key = "%d/%s/%s/%s" % [seed_value, recipe.id, JSON.stringify(settings.snapshot()), content.fingerprint()]
 	_mutex.lock()
 	if _features.has(key):
@@ -28,7 +28,7 @@ static func generate_island(recipe: Dictionary, seed_value: int, settings: Terra
 		_mutex.unlock()
 		return feature
 	_mutex.unlock()
-	var result = _generate_island(recipe, seed_value, settings, content)
+	var result = _generate_island(recipe, seed_value, settings, content, arch)
 	if result.error != OK:
 		return result
 	var cells: int = result.heights.size()
@@ -44,9 +44,10 @@ static func generate_island(recipe: Dictionary, seed_value: int, settings: Terra
 	_mutex.unlock()
 	return result
 
-static func _generate_island(recipe: Dictionary, seed_value: int, settings: TerrainGenerationProfile, content: ContentRegistry) -> Dictionary:
-	var arch = OceanAtlas.archipelago(recipe.address, seed_value, settings.ocean_density)
-	var elevation = ELEVATION.new(seed_value, [arch])
+static func _generate_island(recipe: Dictionary, seed_value: int, settings: TerrainGenerationProfile, content: ContentRegistry, arch: Dictionary) -> Dictionary:
+	if arch.is_empty():
+		arch = OceanAtlas.archipelago(recipe.address, seed_value, settings.ocean_density, settings.ocean_island_scale, settings.ocean_cluster_layout)
+	var elevation = ELEVATION.new(seed_value, [arch], settings.ocean_coast_complexity)
 	var source = WorldData.new(recipe.bounds.size.x, recipe.seed, content)
 	var profile = settings.copy()
 	profile.river_probability = 0.0
@@ -85,8 +86,8 @@ static func _generate_island(recipe: Dictionary, seed_value: int, settings: Terr
 
 static func generate_region(coords: Vector2i, seed_value: int, profile: TerrainGenerationProfile, content: ContentRegistry) -> Dictionary:
 	var bounds = ProceduralTerrain.region_rect(coords, 0)
-	var arches = OceanAtlas.query(bounds.grow(OceanElevation.GRID), seed_value, profile.ocean_density)
-	var elevation = ELEVATION.new(seed_value, arches)
+	var arches = OceanAtlas.query(bounds.grow(OceanElevation.GRID), seed_value, profile.ocean_density, profile.ocean_island_scale, profile.ocean_cluster_layout)
+	var elevation = ELEVATION.new(seed_value, arches, profile.ocean_coast_complexity)
 	var result = {"error": OK, "chunks": {}, "geography": {"islands": []}}
 	# Bathymetry is disposable baseline data, just like terrain. Pure water
 	# chunks carry elevation too, so the ocean stays varied far from any shore.
@@ -103,7 +104,7 @@ static func generate_region(coords: Vector2i, seed_value: int, profile: TerrainG
 		for recipe in arch.islands:
 			if not recipe.bounds.intersects(bounds):
 				continue
-			var feature = generate_island(recipe, seed_value, profile, content)
+			var feature = generate_island(recipe, seed_value, profile, content, arch)
 			if feature.error != OK:
 				return {"error": feature.error}
 			var source: WorldData = feature.world

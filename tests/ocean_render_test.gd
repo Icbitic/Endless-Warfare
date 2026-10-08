@@ -83,6 +83,19 @@ func _run() -> void:
 	# Shadow-map rasterization can choose the adjacent boundary texel when a
 	# floating origin changes. Interiors and the pixel grid must stay stable.
 	check(different < before.get_width() * before.get_height() * 0.005, "floating origin preserves terrain, foliage and shadow pixels")
+	# Overview-sized orthographic views must not clip the lower ground against
+	# a camera near plane, even when every terrain/mesh job has finished.
+	var saved_zoom = game.camera.zoom
+	game.camera.minimum_zoom = 0.4
+	renderer.max_cached_chunks = 256
+	game.camera.restore_view(game.camera.position, Vector2.ONE * 0.4, game.camera.cell_origin)
+	await settle()
+	var overview = renderer._foliage_pass.viewport.get_texture().get_image()
+	check(overview.get_pixel(overview.get_width() / 2, overview.get_height() - 8).a > 0.99, "whole-island overview retains opaque ground at the lower view edge")
+	game.camera.minimum_zoom = 1.0
+	game.camera.restore_view(game.camera.position, saved_zoom, game.camera.cell_origin)
+	await settle()
+	renderer.max_cached_chunks = 96
 	var arches = OceanAtlas.query(Rect2i(-700000000, 500000000, 100000, 100000), 12345)
 	check(not arches.is_empty(), "distant ocean has local geography")
 	var distant: Vector2i = arches[0].islands[0].center

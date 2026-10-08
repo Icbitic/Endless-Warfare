@@ -104,7 +104,7 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 			return failure(ERR_FILE_CORRUPT, "Unknown world metadata field")
 	var world = WorldData.new(int(data.size), int(data.seed), registry)
 	var generation: Variant = data.get("generation", {})
-	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and int(generation.version) not in [14, 15]:
+	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and int(generation.version) not in [14, 15, 16, 17, 18]:
 		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain generator version")
 	if generation is Dictionary and generation.get("streaming") is Dictionary and integer(generation.streaming.get("version"), 1, 9007199254740991) and int(generation.streaming.version) not in [1, 2]:
 		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain streaming version")
@@ -123,7 +123,7 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 		if generation.has("streaming"):
 			world.generation_info.streaming = ProceduralTerrain.descriptor(registry, world.is_ocean())
 	if world.is_ocean():
-		if world.claims.restore(data.get("claims"), world.world_seed, world.generation_info.profile.ocean_density) != OK:
+		if world.claims.restore(data.get("claims"), world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.get("ocean_island_scale", 1.0), world.generation_info.profile.get("ocean_cluster_layout", 0)) != OK:
 			return failure(ERR_FILE_CORRUPT, "Invalid island claims")
 	elif data.has("claims"):
 		return failure(ERR_FILE_CORRUPT, "Finite worlds do not contain ocean claims")

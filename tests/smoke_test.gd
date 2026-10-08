@@ -29,6 +29,12 @@ func _run():
 	game.auto_start = false
 	game.mod_roots.clear()
 	root.add_child(game)
+	# This model/view fixture injects its own camera action. Desktop focus can
+	# cancel it while another app is foreground; real focus cancellation is
+	# covered by camera_test and desktop_controls_test instead.
+	game.camera.get_window().focus_exited.disconnect(game.camera._on_focus_exited)
+	game.camera.get_window().focus_entered.disconnect(game.camera._on_focus_entered)
+	game.camera._on_focus_entered()
 	current_scene = game
 	check(await game.session.new_world(256, 12345) == OK, "background generation")
 	await wait_for_view()

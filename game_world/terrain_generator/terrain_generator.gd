@@ -11,7 +11,7 @@ func generate_streamed(world: WorldData, settings: TerrainGenerationProfile) -> 
 		return ERR_INVALID_PARAMETER
 	var start: Vector2i
 	if world.is_ocean():
-		var arch = OceanAtlas.archipelago(Vector2i.ZERO, world.world_seed, profile.ocean_density)
+		var arch = OceanAtlas.archipelago(Vector2i.ZERO, world.world_seed, profile.ocean_density, profile.ocean_island_scale, profile.ocean_cluster_layout)
 		start = arch.islands[0].center
 	else:
 		start = OceanLayoutPlan.create(world.map_size, world.world_seed, profile).start

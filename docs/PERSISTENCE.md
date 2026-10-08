@@ -23,7 +23,7 @@ a replay log.
 
 The database's `application_id` is `0x45575356`, and `user_version` is disk schema
 1. The independently versioned JSON document codec remains version 2, preserving
-existing JSON imports. Network transport is independently versioned (currently protocol 4).
+existing JSON imports. Network transport is independently versioned (currently protocol 7).
 
 Open-ocean worlds use size zero, generator 15 and streaming descriptor 2.
 Checkpoint metadata stores stable island claims, signed sparse edit addresses,

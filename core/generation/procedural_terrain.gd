@@ -31,7 +31,7 @@ static func rules_hash(registry: ContentRegistry) -> String:
 	return JSON.stringify(rules).sha256_text()
 
 static func valid_descriptor(value: Variant, size: int, generator_version: int) -> bool:
-	var compatible = (size == 0 and generator_version == 15 and value is Dictionary and value.get("version") == VERSION) or (size >= MIN_WORLD_SIZE and generator_version in [14, 15] and value is Dictionary and value.get("version") == 1)
+	var compatible = (size == 0 and generator_version in [15, 16, 17, 18] and value is Dictionary and value.get("version") == VERSION) or (size >= MIN_WORLD_SIZE and generator_version in [14, 15, 16, 17, 18] and value is Dictionary and value.get("version") == 1)
 	return compatible and value.size() == 3 and value.get("region_size") == REGION_SIZE and value.get("rules_hash") is String and value.rules_hash.length() == 64 and value.rules_hash.is_valid_hex_number(false)
 
 static func generate_region(coords: Vector2i, size: int, seed_value: int, profile: TerrainGenerationProfile, content: ContentRegistry) -> Dictionary:

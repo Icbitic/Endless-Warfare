@@ -226,7 +226,7 @@ retain their exact payload hash and SDK version for existing saves; automatic
 code-state migration awaits a future migration API. Renaming IDs breaks saves.
 Failed loads preserve files and disable startup autosave.
 
-Network protocol 3 requires the exact ordered profile and resulting registry
+Network protocol 7 requires the exact ordered profile and resulting registry
 fingerprint before world transfer. Hashes include manifests, definitions,
 assets and code; root `README.md` and generated/hidden metadata are excluded.
 Mismatches receive a readable rejection and keep their local world. The game

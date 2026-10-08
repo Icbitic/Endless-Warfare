@@ -150,7 +150,7 @@ func _island_sites() -> Array:
 	if world.is_ocean():
 		var result = []
 		var cell: Vector2i = game.camera.focus_cell()
-		for arch in OceanAtlas.query(Rect2i(cell - Vector2i.ONE * 12000, Vector2i.ONE * 24000), world.world_seed, world.generation_info.profile.ocean_density):
+		for arch in OceanAtlas.query(Rect2i(cell - Vector2i.ONE * 12000, Vector2i.ONE * 24000), world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.get("ocean_island_scale", 1.0), world.generation_info.profile.get("ocean_cluster_layout", 0)):
 			result.append_array(arch.islands)
 		result.sort_custom(func(a, b): return Vector2(a.center - cell).length_squared() < Vector2(b.center - cell).length_squared())
 		return result

@@ -256,7 +256,14 @@ func sync_camera() -> void:
 	camera.size = rect.size.y
 	var center = rect.get_center() - _render_origin
 	var pitch = deg_to_rad(FoliageChunkBuilder.CAMERA_PITCH)
-	camera.position = Vector3(center.x, 350.0 * sin(pitch), center.y * FoliageChunkBuilder.GROUND_SCALE + 350.0 * cos(pitch))
+	# An orthographic view still has near/far clipping planes. Wide or tall views
+	# need more camera distance to keep the entire ground and sprite height in
+	# front of the near plane; the old fixed distance cut off the bottom edge.
+	var ground_depth = rect.size.y * 0.5 / tan(pitch)
+	var distance = maxf(350.0, ground_depth + 128.0)
+	camera.far = maxf(1000.0, distance + ground_depth + 128.0)
+	sun.directional_shadow_max_distance = maxf(700.0, distance + ground_depth + 128.0)
+	camera.position = Vector3(center.x, distance * sin(pitch), center.y * FoliageChunkBuilder.GROUND_SCALE + distance * cos(pitch))
 
 func _instances(mesh: Mesh, buffer: PackedFloat32Array, material: Material) -> MultiMeshInstance3D:
 	var instances = MultiMesh.new()

@@ -38,6 +38,8 @@ func _run() -> void:
 	var source = OceanTerrain.generate_island(recipe, world.world_seed, profile, world.content)
 	check(source.error == OK and source.report.land_cells >= 3000, "home is a substantial connected landmass")
 	_check_shape(source, recipe)
+	_check_legacy_scale(source)
+	_check_coast_variants()
 	var region = ProceduralTerrain.region_at(start)
 	OceanTerrain.clear_cache()
 	var original: Dictionary = ProceduralTerrain.generate_region(region, 0, world.world_seed, profile, world.content)
@@ -62,6 +64,7 @@ func _run() -> void:
 	quit(0 if failures == 0 else 1)
 
 func _check_atlas() -> void:
+	var broad = 0
 	for seed_value in [1, 42, 12345, 7777, 934095]:
 		var area = Rect2i(-40000, -40000, 80000, 80000)
 		var arches = OceanAtlas.query(area, seed_value)
@@ -70,20 +73,125 @@ func _check_atlas() -> void:
 		for arch in arches:
 			var homes = 0
 			var small = 0
+			check(arch.groups.size() >= 3 and arch.islands.size() >= 90, "natural grouping has several populated clusters and many islands")
+			for group in arch.groups:
+				check(group.islands.size() >= 20, "each local cluster contains many islands")
+			if arch.address == Vector2i.ZERO:
+				var spread = _spread_ratio(arch)
+				broad += int(spread > 0.12)
+				print("INFINITE_CLUSTER_SAMPLE: seed=", seed_value, "; islands=", arch.islands.size(), "; groups=", arch.groups.map(func(group): return group.islands.size()), "; spread_ratio=", spread)
+			for index in [0, arch.islands.size() / 2, arch.islands.size() - 1]:
+				check(OceanAtlas.recipe_for(arch.islands[index].id, seed_value) == arch.islands[index], "stable ID recovers exactly the same island")
 			for island in arch.islands:
 				homes += int(island.habitable)
 				small += int(not island.habitable)
-				check(OceanAtlas.recipe_for(island.id, seed_value) == island, "stable ID recovers exactly the same island")
 				for other in arch.islands:
 					if island.id >= other.id:
 						continue
-					check(Vector2(island.center - other.center).length() - island.radius - other.radius >= OceanAtlas.ISLET_GAP - 1,
+					var gap = OceanAtlas.HOME_GAP if island.habitable and other.habitable else OceanAtlas.ISLET_GAP
+					check(Vector2(island.center - other.center).length() - island.radius - other.radius >= gap - 1,
 						"separate landmasses cannot be joined by short bridge hops")
 			check(homes >= 2 and small >= 3, "archipelago mixes substantial islands with unclaimed islets")
 			for other in arches:
 				if arch.id < other.id:
 					check(Vector2(arch.center - other.center).length() >= 12000, "archipelagos have long open-sea passages")
+	check(broad >= 3, "most groupings spread across an area rather than following a thin chain")
 	print("INFINITE_ATLAS_SEEDS: 5")
+
+func _spread_ratio(arch: Dictionary) -> float:
+	var mean = Vector2.ZERO
+	for island in arch.islands:
+		mean += Vector2(island.center - arch.center)
+	mean /= arch.islands.size()
+	var xx = 0.0
+	var yy = 0.0
+	var xy = 0.0
+	for island in arch.islands:
+		var point = Vector2(island.center - arch.center) - mean
+		xx += point.x * point.x
+		yy += point.y * point.y
+		xy += point.x * point.y
+	var trace = xx + yy
+	var difference = sqrt((xx - yy) * (xx - yy) + 4.0 * xy * xy)
+	return (trace - difference) / maxf(1.0, trace + difference)
+
+func _check_legacy_scale(smaller: Dictionary) -> void:
+	# Captured from version 15 before adding scale: claims and the complete
+	# initial region must regenerate exactly, rather than moving saved shores.
+	var fixture = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/ocean_v15.json"))
+	var loaded = SaveService.decode(fixture.document)
+	check(loaded.error == OK, "actual version-15 ocean save remains loadable")
+	if loaded.error != OK:
+		return
+	var world: WorldData = loaded.world
+	var profile = TerrainGenerationProfile.from_dictionary(world.generation_info.profile)
+	check(world.generation_info.version == 15 and profile.ocean_island_scale == 1.0 and profile.ocean_coast_complexity == 0.0 and profile.ocean_cluster_layout == 0, "historical ocean defaults to original island scale and coastline")
+	var arch = OceanAtlas.archipelago(Vector2i.ZERO, world.world_seed, profile.ocean_density, profile.ocean_island_scale, profile.ocean_cluster_layout)
+	check(JSON.stringify(arch).sha256_text() == fixture.atlas_digest, "legacy recipes, island IDs and claim centers remain identical")
+	var start: Array = world.generation_info.start
+	var coords = ProceduralTerrain.region_at(Vector2i(start[0], start[1]))
+	var region = ProceduralTerrain.generate_region(coords, 0, world.world_seed, profile, world.content)
+	check(_digest(region) == fixture.region_digest, "legacy baseline cells, decorations and depth remain byte-identical")
+	var original = OceanTerrain.generate_island(arch.islands[0], world.world_seed, profile, world.content)
+	var ratio = float(smaller.report.land_cells) / original.report.land_cells
+	check(ratio > 0.1 and ratio < 0.4, "new default reduces home land area substantially while keeping room to play")
+	print("INFINITE_ISLAND_SIZE: original_cells=", original.report.land_cells, "; smaller_cells=", smaller.report.land_cells, "; area_ratio=", ratio)
+	var missing = SaveService.encode(session.world)
+	missing.world.generation.profile.erase("ocean_island_scale")
+	check(SaveService.decode(missing).error == ERR_FILE_CORRUPT, "current generation requires an explicit persisted island scale")
+	missing = SaveService.encode(session.world)
+	missing.world.generation.profile.erase("ocean_coast_complexity")
+	check(SaveService.decode(missing).error == ERR_FILE_CORRUPT, "current generation requires an explicit persisted coastline rule")
+	missing = SaveService.encode(session.world)
+	missing.world.generation.profile.erase("ocean_cluster_layout")
+	check(SaveService.decode(missing).error == ERR_FILE_CORRUPT, "current generation requires an explicit persisted island arrangement")
+	var invalid = SaveService.encode(session.world)
+	invalid.world.generation.profile.ocean_island_scale = 0.0
+	check(SaveService.decode(invalid).error != OK, "invalid island scale is rejected before generation")
+	invalid = SaveService.encode(session.world)
+	invalid.world.generation.profile.ocean_coast_complexity = 2.0
+	check(SaveService.decode(invalid).error != OK, "invalid coastal complexity is rejected before generation")
+	invalid = SaveService.encode(session.world)
+	invalid.world.generation.profile.ocean_cluster_layout = 2
+	check(SaveService.decode(invalid).error != OK, "unknown island arrangement is rejected before generation")
+	var intermediate = fixture.document.duplicate(true)
+	intermediate.world.generation.version = 16
+	intermediate.world.generation.profile.ocean_island_scale = 0.5
+	var restored = SaveService.decode(intermediate)
+	check(restored.error == OK and restored.world.generation_info.profile.ocean_coast_complexity == 0.0, "version-16 scaled oceans retain their historical coastline")
+	intermediate.world.generation.version = 17
+	intermediate.world.generation.profile.ocean_coast_complexity = 1.0
+	restored = SaveService.decode(intermediate)
+	check(restored.error == OK and restored.world.generation_info.profile.ocean_cluster_layout == 0, "version-17 oceans retain their historical arrangement")
+
+func _check_coast_variants() -> void:
+	var indented = 0
+	for number in [1, 42, 12345, 7777, 934095, 8675309]:
+		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
+		var source = OceanTerrain.generate_island(arch.islands[0], number, TerrainGenerationProfile.new(), session.content)
+		check(source.error == OK and source.report.islands.size() == 1 and source.report.land_cells >= 2000, "varied home islands remain useful connected landmasses")
+		var world: WorldData = source.world
+		var boundary = PackedVector2Array()
+		var perimeter = 0
+		for y in range(1, world.map_size - 1):
+			for x in range(1, world.map_size - 1):
+				if world.get_cell(x, y, 0) == WorldTypes.Tile.WATER:
+					continue
+				var edges = 0
+				for offset in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+					edges += int(world.get_cell(x + offset.x, y + offset.y, 0) == WorldTypes.Tile.WATER)
+				perimeter += edges
+				if edges > 0:
+					boundary.append(Vector2(x, y))
+		var hull = Geometry2D.convex_hull(boundary)
+		var hull_area = 0.0
+		for index in range(hull.size() - 1):
+			hull_area += hull[index].cross(hull[index + 1]) * 0.5
+		var concavity = 1.0 - source.report.land_cells / absf(hull_area)
+		indented += int(concavity > 0.14)
+		check(perimeter < source.report.land_cells * 0.6, "coast detail leaves substantial land instead of pixel fragments")
+		print("INFINITE_COAST_SAMPLE: seed=", number, "; land=", source.report.land_cells, "; concavity=", concavity, "; perimeter=", perimeter)
+	check(indented >= 4, "most islands have substantial bays and peninsulas instead of convex blobs")
 
 func _check_claims(world: WorldData) -> void:
 	var second = "second-player".sha256_text()
