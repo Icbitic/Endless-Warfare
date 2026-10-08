@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://core/simulation/game_session.gd" id="2"]
 [ext_resource type="PackedScene" path="res://game_world/Map.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://game_world/camera.tscn" id="4"]
-[ext_resource type="Script" path="res://packs_manager/PacksManager.gd" id="5"]
+[ext_resource type="Script" path="res://game_world/mod_manager.gd" id="5"]
 [ext_resource type="Script" path="res://game_world/debug/debug_commands.gd" id="6"]
 [ext_resource type="Script" path="res://ui/desktop_shortcuts.gd" id="7"]
 
@@ -20,7 +20,7 @@ script = ExtResource("2")
 
 [node name="Camera2D" parent="." instance=ExtResource("4")]
 
-[node name="PacksManager" type="Node" parent="."]
+[node name="ModManager" type="Node" parent="."]
 script = ExtResource("5")
 
 [node name="DebugCommands" type="Node" parent="."]

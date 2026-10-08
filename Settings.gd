@@ -29,12 +29,3 @@ func _ready() -> void:
 		autosave_interval_seconds = int(data.autosave_interval_seconds)
 	if SaveService.integer(data.get("save_retention"), 2, SaveDatabase.MAX_RETENTION):
 		save_retention = int(data.save_retention)
-
-func check_compatibility(supported: Variant) -> bool:
-	if supported is String:
-		return version.match(supported)
-	if supported is Array:
-		for pattern in supported:
-			if pattern is String and version.match(pattern):
-				return true
-	return false

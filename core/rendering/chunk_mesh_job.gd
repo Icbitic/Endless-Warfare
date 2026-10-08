@@ -3,7 +3,7 @@ extends RefCounted
 
 const SIZE = WorldTypes.CHUNK_SIZE
 const STRIDE = SIZE + 2
-const SHADOWS = [-1, 0, 2, 7, 1, 5, 3, 7]
+const FALLBACK_WALL_SHADOWS = [-1, 0, 2, 7, 1, 5, 3, 7]
 var coords: Vector2i
 var epoch: int
 var version: int
@@ -36,44 +36,33 @@ func build() -> void:
 	var ground_builder = MeshBuilder.new(visuals.texture_size)
 	var plant_builder = MeshBuilder.new(visuals.texture_size)
 	_build_terrain(ground_builder, origin)
-	for layer in range(6):
+	for layer in range(WorldTypes.Layer.PLANT):
 		for y in range(SIZE):
 			for x in range(SIZE):
 				var pos = origin + Vector2i(x, y)
 				if not snapshot.contains(pos):
 					continue
 				var index = (y + 1) * STRIDE + x + 1
-				var source: int
 				var mask = 0
-				var texture_region: Rect2
-				if layer < 5:
-					var tile = cells[layer][index]
-					if not visuals.has_tile(tile):
-						continue
-					if visuals.is_bridge(tile):
-						continue
-					if layer == WorldTypes.Layer.TERRAIN and visuals.uses_terrain_corners(tile):
-						continue
-					if visuals.tile_connects(tile):
-						var bit = 0
-						for dy in range(-1, 2):
-							for dx in range(-1, 2):
-								if visuals.tiles_connect(tile, cells[layer][index + dy * STRIDE + dx]):
-									mask |= 1 << bit
-								bit += 1
-					texture_region = visuals.tile_region(tile, layer, mask, pos)
-				else:
-					if cells[4][index] >= 0:
-						continue
-					var shadow_mask = int(cells[4][index - 1] >= 0) | (int(cells[4][index - STRIDE] >= 0) << 1) | (int(cells[4][index - STRIDE - 1] >= 0) << 2)
-					source = SHADOWS[shadow_mask]
-					if source < 0:
-						continue
-					texture_region = visuals.region(layer, source, mask, pos)
-				var kind = 8 if layer == 5 else (7 if layer == 4 else (6 if layer == 3 else (10 if layer == 2 else (9 if layer == 1 else 11))))
+				var tile = cells[layer][index]
+				if not visuals.has_tile(tile) or visuals.is_bridge(tile):
+					continue
+				if layer == WorldTypes.Layer.TERRAIN and visuals.uses_terrain_corners(tile):
+					continue
+				if visuals.tile_connects(tile):
+					var bit = 0
+					for dy in range(-1, 2):
+						for dx in range(-1, 2):
+							if visuals.tiles_connect(tile, cells[layer][index + dy * STRIDE + dx]):
+								mask |= 1 << bit
+							bit += 1
+				var texture_region = visuals.tile_region(tile, layer, mask, pos)
+				var kind = 7 if layer == 4 else (6 if layer == 3 else (10 if layer == 2 else (9 if layer == 1 else 11)))
 				ground_builder.quad(Rect2(x * 8, y * 8, 8, 8), texture_region, Vector4(0, 0, 0, kind))
 		if layer == WorldTypes.Layer.PATH and bridge_halo:
 			_build_bridges(ground_builder, origin)
+	if not build_foliage:
+		_build_fallback_wall_shadows(ground_builder, origin)
 	_build_plants(plant_builder, origin)
 	ground = ground_builder.finish()
 	plants = plant_builder.finish()
@@ -82,6 +71,21 @@ func build() -> void:
 		plants_3d = FoliageChunkBuilder.plant_arrays(plants, coords, visuals.texture_size)
 		foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed)
 	snapshot = null
+
+func _build_fallback_wall_shadows(builder: MeshBuilder, origin: Vector2i) -> void:
+	# The spatial renderer casts real shadows. Flat atlas shadows belong only to
+	# the 2D fallback, never to spatial meshes that would discard them on the GPU.
+	var walls := cells[WorldTypes.Layer.WALL]
+	for y in range(SIZE):
+		for x in range(SIZE):
+			var pos := origin + Vector2i(x, y)
+			var index := (y + 1) * STRIDE + x + 1
+			if not snapshot.contains(pos) or walls[index] >= 0:
+				continue
+			var mask := int(walls[index - 1] >= 0) | (int(walls[index - STRIDE] >= 0) << 1) | (int(walls[index - STRIDE - 1] >= 0) << 2)
+			var source: int = FALLBACK_WALL_SHADOWS[mask]
+			if source >= 0:
+				builder.quad(Rect2(x * 8, y * 8, 8, 8), visuals.region(5, source, 0, pos), Vector4(0, 0, 0, 8))
 
 func _build_plants(builder: MeshBuilder, origin: Vector2i) -> void:
 	# Animated crowns and tall mod sprites can overhang their owning cell. Every

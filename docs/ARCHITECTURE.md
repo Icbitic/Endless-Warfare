@@ -32,7 +32,7 @@ flowchart LR
 | `core/rendering/`, `game_world/rendering/` | Immutable build inputs, worker mesh jobs, bounded view cache | Gameplay state or saving |
 | `core/debug/`, `ui/console/` | Typed command parsing, bounded history, native controls and keyboard focus | Tile rules |
 | `core/modding/` | Package validation, dependency order, versioned SDK, session-local callbacks and JSON state | Per-thing nodes or client simulation authority |
-| `packs_manager/` | Startup configuration and deprecated scene-pack adapter | Live reload of active mod configurations |
+| `game_world/mod_manager.gd` | Commit the validated startup mod configuration and report the active set | Scene-pack mounting or live reload |
 | `core/world/world_pathfinder.gd` | Demand-built navigation regions and invalidation | Rendering or one global preallocated graph |
 | `game_world/debug/` | Optional console adapters | Simulation rules |
 
@@ -90,7 +90,7 @@ Session state records whether the current world came from a remote host. This fl
 
 ## Mod extension boundary
 
-`ModLoader` stages package discovery and dependency validation before code registration. `ModConfiguration` is committed only after definitions, behaviors, SDK registrations and artwork validate. `GameSession` creates a fresh `ModRuntime` per world; behavior instances batch scripted things and systems run at registered intervals. `ModContext` offers stable IDs, authority-checked mutations and serializable state without depending on scene paths. The API is a compatibility boundary, not a security sandbox: code mods remain trusted GDScript. Content patches can alter fields while preserving definition identity/layer. See [MODDING.md](MODDING.md) for the public SDK and limits.
+`ModLoader` stages package discovery and dependency validation before code registration. `ModConfiguration` is committed only after definitions, behaviors, SDK registrations and artwork validate. The composition root passes the game version into `ModManager`; the manager uses this single schema-2 loader and exposes the frozen configuration to the console. `GameSession` creates a fresh `ModRuntime` per world; behavior instances batch scripted things and systems run at registered intervals. `ModContext` offers stable IDs, authority-checked mutations and serializable state without depending on scene paths. The API is a compatibility boundary, not a security sandbox: code mods remain trusted GDScript. Content patches can alter fields while preserving definition identity/layer. See [MODDING.md](MODDING.md) for the public SDK and limits.
 
 ## Current limits
 
@@ -99,8 +99,8 @@ Session state records whether the current world came from a remote host. This fl
 - Generation timing is measured by the 512×512 core benchmark and the multi-seed generation test, including geography, connectivity, ruins and vegetation. The earlier 0.33-second migration measurement used the retired generator. These tests do not measure colony AI or establish a 4096×4096 frame-rate guarantee. See `TERRAIN_GENERATION.md` and `MODERNIZATION.md` for scope and separate rendering checks.
 - Navigation searches build a padded rectangular region, cache at most four regions, and reject searches above 262,144 cells with `ERR_OUT_OF_MEMORY`. A valid detour outside the search rectangle may be missed. Add hierarchical routing and a per-tick request budget before large numbers of moving agents.
 - Networking was tested with separate local Godot processes, including late joining and host-only pause rejection. Internet latency, packet-loss behavior, many simultaneous peers, authentication, NAT traversal, and host migration have not been validated. Local tests cover matching mod profiles, mod state/commands, late joining and divergent-mod rejection.
-- Godot 3 PCKs cannot be migrated without their source projects. Those samples and the retired console framework are archived under `legacy/`, outside import/export. The new command registry, console and real Godot 4 pack loading are covered by `services_test.gd`.
-- No colonists or colony gameplay were added. The old prototype scenes/scripts are retained for reference; `Main.tscn` is the supported entry point.
+- Godot 3 PCKs cannot be migrated without their source projects. Only those original binary samples remain under `legacy/`, outside import/export. Retired prototype code and the old console framework are recoverable from Git commit `ac71624`; the deprecated scene-pack adapter has been removed. Save migration and stable tile IDs remain supported.
+- No colonists or colony gameplay were added. `Main.tscn` is the supported entry point.
 
 ## Verification
 
@@ -113,7 +113,7 @@ Session state records whether the current world came from a remote host. This fl
 - `camera_render_test.gd`: consecutive zoom-in/out and inertial pan frames compare the 3D terrain composite with the authored 2D atlas; verifies odd/even texture sizes and fractional glide positions retain the same world pixel grid.
 - `persistence_test.gd` / `persistence_suite.gd`, `persistence_benchmark.gd`, `persistence_fault_peer.gd` and `tools/test_persistence_faults.py`: transactional round trips, bounded history, incremental capture/storage, stable-ID mod remapping, corrupted checkpoint/backup recovery, failure injection, actual SIGKILL and competing writers; main-thread heartbeat and save capture measurements.
 - `desktop_controls_test.gd`: primary close/save, fullscreen routing, shortcut repeats, native text selection, painting isolation, production close/autosave and retained remote-world policy in separate processes; an optional isolated native input probe.
-- `services_test.gd`: quoted command parsing, typed/default arguments, invalid inputs, bounded UI history/output, native console toggling, disabled/incompatible/legacy packs and a real generated Godot 4 PCK.
+- `services_test.gd`: quoted command parsing, typed/default arguments, invalid inputs, bounded UI history/output, native console toggling, schema-2 startup configuration, disabled/incompatible/duplicate mods, rejected scene-pack manifests, failed-startup isolation and frozen configuration.
 - `mods_test.gd`: external content/code examples, custom atlas art, behavior and system scheduling, commands, state cleanup, stable-ID remapping, save compatibility and invalid packages.
 - `network_mod_peer.gd`: separate ENet processes verify custom definitions/state/commands, late joins and mod-mismatch rejection.
 - `renderer_test.gd`: independent worker snapshots, all shore lookup shapes, clipped/shared border UVs, stale-result rejection after edits/world replacement, cache reuse/eviction and offscreen changes.

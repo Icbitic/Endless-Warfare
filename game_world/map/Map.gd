@@ -1,7 +1,6 @@
 extends Node2D
 
 # Composition boundary for world views. Gameplay rules live in WorldCommands.
-signal cell_set(pos: Vector3i, tile: int)
 var session: GameSession
 var is_pen_down: bool = false
 var pen_tile: int = WorldTypes.Tile.LAND
@@ -20,9 +19,6 @@ func set_cell(x: int, y: int, tile: int) -> Error:
 	if not session:
 		return ERR_UNCONFIGURED
 	return session.request_command({"type": "place_tile", "position": [x, y], "tile": tile})
-
-func get_cell(x: int, y: int, layer: int) -> int:
-	return session.world.get_cell(x, y, layer) if session and session.world else -1
 
 func paint_at_world_position(world_position: Vector2) -> void:
 	# The camera classifies a completed click before the editor sends an intent.

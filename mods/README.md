@@ -9,5 +9,5 @@ the SDK, saves and multiplayer matching. Disabled examples are in
 `examples/mods/orchard` and `examples/mods/beacon`.
 
 Code mods are trusted GDScript. All peers must independently install matching
-files. The legacy scene-pack adapter is no longer the game startup format.
+files. Schema-1 scene packs are unsupported; their adapter has been removed.
 Godot-3 binaries remain in `legacy/mods/` and require source to migrate.

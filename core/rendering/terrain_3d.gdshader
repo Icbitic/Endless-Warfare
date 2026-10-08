@@ -23,7 +23,6 @@ void vertex() {
 }
 
 void fragment() {
-	if (motion.w > 7.5 && motion.w < 8.5) { discard; } // Real 3D shadows.
 	vec2 texel_size = 1.0 / vec2(textureSize(atlas, 0));
 	vec2 safe_uv = clamp(UV, atlas_bounds.xy + texel_size * 0.5, atlas_bounds.zw - texel_size * 0.5);
 	vec4 pixel = texture(atlas, safe_uv);

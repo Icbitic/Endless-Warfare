@@ -10,11 +10,6 @@ func check(condition: bool, message: String) -> void:
 		push_error("SERVICES: " + message)
 func record(text: String, amount: int, enabled: bool) -> void:
 	captured.append([text, amount, enabled])
-func write_json(path: String, value: Dictionary) -> void:
-	var file = FileAccess.open(path, FileAccess.WRITE)
-	file.store_string(JSON.stringify(value))
-	file.close()
-
 func _run() -> void:
 	root.get_node("Settings").save_before_quit = false
 	var registry = CommandRegistry.new()
@@ -46,53 +41,38 @@ func _run() -> void:
 	console.toggle_console()
 	check(not console.input_line.has_focus(), "closed console releases keyboard focus")
 
-	# Build and mount a real Godot 4 PCK, rather than only mocking its header.
-	var folder = "user://mod-test-" + str(OS.get_process_id())
-	DirAccess.make_dir_recursive_absolute(folder)
-	var scene_path = folder.path_join("entry.tscn")
-	var scene = FileAccess.open(scene_path, FileAccess.WRITE)
-	scene.store_string('[gd_scene format=3]\n\n[node name="Fixture" type="Node"]\n')
-	scene.close()
-	var packer = PCKPacker.new()
-	check(packer.pck_start(folder.path_join("fixture.pck")) == OK, "create test content pack")
-	check(packer.add_file("res://mod_content/TestFixture/main.tscn", scene_path) == OK, "pack namespaced entry scene")
-	check(packer.flush() == OK, "write test content pack")
-	var manifest = {"schema_version": 1, "id": "TestFixture", "version": "1.0.0", "game_versions": ["0.3.*"], "enabled": false, "pack": "fixture.pck", "entry_scene": "res://mod_content/TestFixture/main.tscn"}
-	var info = folder.path_join("info.json")
+	# Exercise the same schema-2 startup path as Main. Failed discovery leaves
+	# the session untouched and can be retried before configuration is committed.
+	var folder = "user://services-mods-" + str(OS.get_process_id())
+	ModFixture.install(folder, false)
+	var info = folder.path_join("orchard/info.json")
+	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(info))
+	manifest.enabled = false
+	ModFixture.write_json(info, manifest)
+	var disabled = ModLoader.new().build([folder], "0.3.0")
+	check(disabled.error == OK and disabled.configuration.content.profile().is_empty(), "disabled content mod is not registered")
 	var manager = ModManager.new()
-	var parent = Node.new()
-	root.add_child(parent)
+	var session = GameSession.new()
+	root.add_child(session)
+	session.set_physics_process(false)
 	root.add_child(manager)
-	write_json(info, manifest)
-	check(manager.import_pack(info) == OK and manager.packs.is_empty() and not ResourceLoader.exists(manifest.entry_scene), "disabled pack is not mounted or registered")
+	var original: String = session.content.fingerprint()
 	manifest.enabled = true
-	var legacy = FileAccess.open(folder.path_join("legacy.pck"), FileAccess.WRITE)
-	for number in [0x43504447, 1, 3, 5, 0]:
-		legacy.store_32(number)
-	legacy.close()
-	manifest.pack = "legacy.pck"
-	write_json(info, manifest)
-	check(manager.import_pack(info) == ERR_FILE_UNRECOGNIZED, "Godot 3 binary pack rejected before mounting")
-	manifest.pack = "fixture.pck"
 	manifest.game_versions = ["0.1.*"]
-	write_json(info, manifest)
-	check(manager.import_pack(info) == ERR_UNAVAILABLE, "incompatible game version rejected")
+	ModFixture.write_json(info, manifest)
+	check(manager.configure_session(session, [folder], "0.3.0") == ERR_UNAVAILABLE and not manager.last_error.is_empty(), "incompatible mod version rejected by startup")
+	check(manager.configuration == null and session.content.fingerprint() == original, "failed startup preserves the session registry")
+	var old_manifest = {"schema_version": 1, "id": "TestFixture", "version": "1.0.0", "game_versions": ["0.3.*"], "enabled": true, "pack": "fixture.pck", "entry_scene": "res://mod_content/TestFixture/main.tscn"}
+	ModFixture.write_json(info, old_manifest)
+	check(manager.configure_session(session, [folder], "0.3.0") == ERR_INVALID_DATA and not ResourceLoader.exists(old_manifest.entry_scene), "retired scene packs are rejected without mounting resources")
 	manifest.game_versions = ["0.3.*"]
-	write_json(info, manifest)
-	check(manager.import_pack(info) == OK, "real Godot 4 pack loads")
-	check(manager.import_pack(info) == ERR_ALREADY_EXISTS, "duplicate mod rejected")
-	manager.activate_packs(parent)
-	manager.activate_packs(parent)
-	check(parent.get_child_count() == 1 and parent.get_child(0).name == "TestFixture", "mod activates only once")
-	check(manager.clear_loaded_packs() == 1, "deactivate registered mod")
-	await process_frame
-	check(parent.get_child_count() == 0, "deactivation frees entry scene")
-	manifest.pack = "../fixture.pck"
-	check(not ModManager.valid_manifest(manifest), "manifest pack must be local filename")
+	ModFixture.write_json(info, manifest)
+	check(manager.configure_session(session, [folder, folder], "0.3.0") == ERR_ALREADY_EXISTS, "duplicate mod IDs rejected before configuration")
+	check(manager.configure_session(session, [folder], "0.3.0") == OK and manager.last_error.is_empty(), "valid startup succeeds after failed attempts")
+	check(session.content.resolve("orchard:fern") >= TileCatalog.DEFINITIONS.size() and "orchard 1.0.0 (content)" in manager.list_mods(), "startup and console listing share one mod configuration")
+	check(manager.configure_session(session, [folder], "0.3.0") == ERR_BUSY, "active configuration cannot be replaced or activated twice")
 	manager.queue_free()
-	parent.queue_free()
-	for name in ["entry.tscn", "fixture.pck", "legacy.pck", "info.json"]:
-		DirAccess.remove_absolute(folder.path_join(name))
-	DirAccess.remove_absolute(folder)
+	session.queue_free()
+	ModFixture.remove_tree(folder)
 	print("SERVICES_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)

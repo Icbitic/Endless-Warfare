@@ -1,6 +1,6 @@
 extends Node
 
-# Optional developer interface; no world system depends on the console addon.
+# Optional developer interface; no world system depends on the console.
 var game
 var _names: Array[String] = []
 
@@ -25,7 +25,6 @@ func bind_game(value):
 	_register("disconnect", "_disconnect", "Leave co-op and retain the local snapshot.")
 	_register("pauseworld", "_pause", "Host: pause or resume the simulation.", [["paused", TYPE_BOOL]])
 	_register("worldstats", "_stats", "Show world and streaming statistics.")
-	_register("loadmods", "_loadmods", "Mod configuration is frozen at startup; restart to change it.")
 	_register("listmods", "_listmods", "List loaded mods.")
 	_register("osinfo", "_osinfo", "Show engine and OS information.")
 	_register("listmapping", "_mapping", "List stable tile IDs.")
@@ -119,13 +118,8 @@ func _pause(value):
 func _stats():
 	if game.session.world:
 		Console.write_line("World: %s cells; seed: %s; generator: %s; data chunks: %s; active view chunks: %s; visible plants: %s; tick: %s" % [game.session.world.map_size, game.session.world.world_seed, game.session.world.generation_info.get("version", "legacy"), game.session.world.chunks.size(), game.map.renderer.active_chunks.size(), game.map.renderer.visible_plant_count(), game.session.tick])
-func _loadmods():
-	var manager: ModManager = game.get_node("PacksManager")
-	_report(manager.configure_session(game.session, game.mod_roots))
-	if not manager.last_error.is_empty():
-		Console.write_line(manager.last_error)
 func _listmods():
-	Console.write_line(game.get_node("PacksManager").list_mods())
+	Console.write_line(game.mod_manager.list_mods())
 func _osinfo():
 	Console.write_line("Godot %s | %s | %s" % [Engine.get_version_info().string, OS.get_name(), OS.get_model_name()])
 func _command_finished(_actor, _sequence, error):

@@ -242,7 +242,9 @@ Packages: 2,048 files, 64 MiB, eight directory levels. The whole set is capped a
 shared atlas: 2,048×4,096. Definitions: 4,096. Intervals: 1–12,000 ticks. A state
 value/command: 64 KiB JSON, depth 16, integers within ±(2^53−1). State: 65,536
 records per scope and 16 MiB total. These guards are not large-colony performance
-guarantees. Callbacks, world saving and validation still run synchronously.
+guarantees. Mod callbacks and package validation run synchronously. Interactive
+saves capture changed buffers at a main-thread boundary and serialize/write on
+a worker; see [persistence](PERSISTENCE.md).
 
 `tests/mods_test.gd` loads both external-folder examples and verifies custom art,
 navigation, callbacks, commands, state cleanup, save remapping and invalid mods.
@@ -252,7 +254,7 @@ also checks rendered fast pans; `--export` checks both mod types against an
 exported PCK. The enabled `addons/mod_export` editor plugin includes ignored mod
 folders as raw files, preserving script/asset hashes and paths in builds.
 
-Schema-1 Godot-4 scene-pack methods are a deprecated compatibility adapter,
-covered by the PCK test. The schema-2 game loader does not activate them or allow
-them alongside a configured session. Convert source packs to this SDK. Archived
-Godot-3 binaries still need their missing source projects.
+Schema-1 scene-pack manifests are unsupported and rejected by the startup
+loader. Their loading/activation adapter has been removed. Convert source packs
+to the schema-2 content/code SDK. Original Godot-3 binary samples remain in
+`legacy/mods/` and still require their missing source projects.

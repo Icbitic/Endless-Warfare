@@ -1,20 +1,20 @@
 # Godot 4.7.2 modernization audit
 
-The supported entry point is `Main.tscn`. This audit covers active project implementations. Retired prototype sources, the third-party console and their licenses are preserved in `legacy/`, excluded from import and exports. The existing terrain art and stable tile IDs are retained. No colonist gameplay has been added.
+The supported entry point is `Main.tscn`. This audit covers active project implementations. Retired prototype sources, the third-party console and their licenses were removed from the checkout and remain recoverable from Git commit `ac71624`. Only original binary mod samples remain in `legacy/`, excluded from import and exports. The existing terrain art and stable tile IDs are retained. No colonist gameplay has been added.
 
 | Area | Active implementation |
 |---|---|
 | Rendering | Worker-built chunk arrays, a private native-resolution 3D foliage pass, instanced grass/shrubs, real directional shadows, original sprite receiving cards and invisible cloud casters. Four concurrent jobs, adaptive three-chunk prefetch, 96-chunk cache and soft 2 ms upload budget. The original 2D atlas pass remains available for regression/fallback. |
 | Thread ownership | Main-thread snapshots with copied terrain and overlays; workers only build value arrays. Epoch/version checks reject stale results. Pending jobs are joined on teardown. |
-| Camera | Physical WASD plus arrows, accepted-event input separated from UI/desktop shortcuts, preserved short taps, frame-rate-independent acceleration/braking, zoom-independent screen speed, cursor-anchored wheel/trackpad-scroll/pinch zoom, direct mouse/trackpad click-drag panning, click/drag classification, stable render-grid alignment during zoom, Retina/stretch conversion, world bounds and focus cancellation. |
+| Camera | Physical WASD plus arrows, accepted-event input separated from UI/desktop shortcuts, preserved short taps, frame-rate-independent acceleration/braking and drag inertia, zoom-independent screen speed, cursor-anchored wheel/trackpad-scroll/pinch zoom, direct mouse/trackpad click-drag panning, click/drag classification, stable render-grid alignment during zoom/glide, Retina/stretch conversion, world bounds and focus cancellation. |
 | World generation | Seeded `FastNoiseLite`, validated profiles, independent landscape/ruin/vegetation passes and packed worker-owned buffers. Direct chunk materialization avoids repeated validated writes during bulk generation. Original grass/water artwork and tile IDs are retained. |
 | World state | Sparse 32×32 packed terrain chunks and typed overlay dictionaries. Rules, batches, revision signals and stable IDs are independent of scene nodes. |
-| Navigation | Bounded, cached `AStarGrid2D` regions, invalidation from world edits. The original global navigation graph is archived. |
+| Navigation | Bounded, cached `AStarGrid2D` regions, invalidation from world edits. The original global navigation graph has been removed. |
 | Multiplayer | ENet host authority, versioned handshake, fixed tick, bounded command queue, validation/rate limits and chunk snapshots with late-join deltas. |
 | Saves | Background SQLite checkpoints, FULL synchronization, bounded recovery history, checksums, verified backup and stale-writer protection. Versioned JSON/network codecs and original-save imports remain compatible. See `PERSISTENCE.md`. |
 | Console | Native Godot 4 controls, `Callable` registry, typed/default arguments, quote-aware parsing, deterministic completion, 100-command history and 500-line output bounds. No third-party compatibility framework remains active. |
 | Settings/logging | Validated whitelisted settings and typed log levels with bounded records; native Godot log-file rotation. |
-| Mods | Versioned manifest, deterministic folder order, disabled/incompatible/duplicate rejection, Godot 4 PCK validation, namespaced entry scenes and single activation. Existing resources cannot be overwritten by a mounted pack. |
+| Mods | One schema-2 folder loader for content/code mods, namespaced definitions, dependency ordering, frozen configuration, versioned SDK and persisted/replicated mod state. The scene-pack adapter has been removed. |
 | Project/export | Godot 4 scenes, resources, input events and desktop export presets. Automated resource, data, camera, renderer, service, rendered and real-process network checks. |
 
 ## Measurements on this Mac
@@ -45,11 +45,11 @@ The original migration's packed-buffer generator created this 512×512 test worl
 
 The Compatibility renderer supports the current 3D pixel grass, orthographic viewport and directional shadow maps on Apple M2. The migration measurements above precede that foliage overhaul; current checks and timings are in [foliage rendering](FOLIAGE_RENDERING.md). See [Godot's renderer guide](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html) for backend capabilities.
 
-The original atlas metadata is compiled once into lookup tables. Land/water are rendered from four terrain samples on a display grid offset by half a cell, covering every corner configuration without unsupported grass-icon fallbacks. Shared tiles are clipped to chunk bounds. A shader clamps each quad to its atlas region to prevent texture bleed while zooming or panning. TileSet resources and non-shadow artwork stay unchanged; [baked cast-shadow cleanup](ASSET_SHADOWS.md) preserves original PNG backups; the old per-cell compatibility renderer is archived.
+The original atlas metadata is compiled once into lookup tables. Land/water are rendered from four terrain samples on a display grid offset by half a cell, covering every corner configuration without unsupported grass-icon fallbacks. Shared tiles are clipped to chunk bounds. A shader clamps each quad to its atlas region to prevent texture bleed while zooming or panning. TileSet resources and non-shadow artwork stay unchanged; [baked cast-shadow cleanup](ASSET_SHADOWS.md) preserves original PNG backups. The old per-cell renderer has been removed. Flat wall-shadow quads are built only for the current batched 2D fallback; the spatial renderer builds real shadow casters and no discarded flat shadow geometry.
 
-Godot 3 PCK binaries in `legacy/mods/` cannot be upgraded without the absent source projects. The new loader is tested with a real Godot 4 PCK. PCK resources cannot be unmounted in a running process; restart after removing/changing installed content. Mods are trusted code and are not negotiated or synchronized by multiplayer.
+Godot 3 PCK binaries in `legacy/mods/` cannot be upgraded without the absent source projects. The current game accepts schema-2 mod folders, including raw mod files bundled into an exported game PCK. Restart after removing/changing installed content. Code mods are trusted GDScript. Multiplayer validates matching mod fingerprints and replicates authoritative mod state; peers install matching files independently.
 
-The world is finite and resident in memory. Save serialization and network snapshot construction remain synchronous. Navigation is regional, not hierarchical. Pawn/foliage interleaving, large-population AI, disk world paging, internet multiplayer behavior, authentication and host migration need separate implementations and measurements. See [the architecture guide](ARCHITECTURE.md).
+The world is finite and resident in memory. Changed save buffers are captured on the main thread; serialization, compression and database operations run on a worker. Network snapshot construction remains synchronous. Navigation is regional, not hierarchical. Pawn/foliage interleaving, large-population AI, disk world paging, internet multiplayer behavior, authentication and host migration need separate implementations and measurements. See [the architecture guide](ARCHITECTURE.md).
 
 ## Reproduce
 

@@ -11,7 +11,7 @@ signal close_failed(result: Dictionary)
 @onready var session: GameSession = $Session
 @onready var map = $World/Map
 @onready var camera: WorldCamera = $Camera2D
-@onready var mod_manager: ModManager = $PacksManager
+@onready var mod_manager: ModManager = $ModManager
 @onready var desktop_shortcuts: DesktopShortcuts = $DesktopShortcuts
 var _busy: bool = false
 var _mods_ready: bool = true
@@ -38,7 +38,7 @@ func _ready():
 	session.status_changed.connect(Console.write_line)
 	session.network.connection_status.connect(Console.write_line)
 	$DebugCommands.bind_game(self)
-	var mod_error = mod_manager.configure_session(session, mod_roots)
+	var mod_error = mod_manager.configure_session(session, mod_roots, Settings.version)
 	if mod_error != OK:
 		_mods_ready = false
 		_automatic_saves_allowed = false
