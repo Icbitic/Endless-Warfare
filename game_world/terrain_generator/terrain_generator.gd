@@ -3,6 +3,22 @@ extends RefCounted
 
 var report: Dictionary = {}
 
+func generate_streamed(world: WorldData, settings: TerrainGenerationProfile) -> Error:
+	if not world or not world.chunks.is_empty() or world.map_size < ProceduralTerrain.MIN_WORLD_SIZE:
+		return ERR_INVALID_PARAMETER
+	var profile = settings.copy()
+	if profile == null:
+		return ERR_INVALID_PARAMETER
+	var plan = OceanLayoutPlan.create(world.map_size, world.world_seed, profile)
+	var region = ProceduralTerrain.region_at(plan.start)
+	var initial = ProceduralTerrain.generate_region(region, world.map_size, world.world_seed, profile, world.content)
+	if initial.error != OK:
+		return initial.error
+	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(),
+		"start": [initial.start.x, initial.start.y], "streaming": ProceduralTerrain.descriptor(world.content)}
+	world.install_region(region, initial)
+	return OK
+
 func generate(world: WorldData, settings: TerrainGenerationProfile = null) -> Error:
 	report.clear()
 	if not world or not world.chunks.is_empty():
@@ -17,6 +33,19 @@ func generate(world: WorldData, settings: TerrainGenerationProfile = null) -> Er
 	var started = Time.get_ticks_usec()
 	LandscapePass.new().generate(context)
 	timings.landscape_ms = (Time.get_ticks_usec() - started) / 1000.0
+	return _decorate(world, context, timings)
+
+func generate_island_group(world: WorldData, recipe: Dictionary, settings: TerrainGenerationProfile) -> Error:
+	# A complete geographic feature may cross several loading regions. Always
+	# generate it from its own recipe before slicing, so no seam becomes a coast.
+	var context = OceanLayoutPass.group_context(recipe, settings)
+	var started = Time.get_ticks_usec()
+	LandscapePass.new().complete(context)
+	return _decorate(world, context, {"landscape_ms": (Time.get_ticks_usec() - started) / 1000.0})
+
+func _decorate(world: WorldData, context: TerrainGenerationContext, timings: Dictionary) -> Error:
+	var started: int
+	var profile = context.profile
 	# A worker owns a fresh world exclusively. Views receive only its completed
 	# replacement; no pass touches scene nodes or textures.
 	var previous_notifications = world.notifications_enabled
@@ -44,9 +73,12 @@ func generate(world: WorldData, settings: TerrainGenerationProfile = null) -> Er
 	var vegetation = VegetationPass.new().generate(world, context)
 	timings.vegetation_ms = (Time.get_ticks_usec() - started) / 1000.0
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(), "start": [context.center.x, context.center.y]}
+	if not context.archipelago_sites.is_empty():
+		world.generation_info.geography = OceanGeography.from_context(context)
 	world.notifications_enabled = previous_notifications
 	report = {"mainland_cells": context.mainland_cells, "land_cells": context.land_cells, "islands": context.islands.duplicate(true), "coast_islands": maxi(1, context.island_sites.size()),
-		"rivers": context.river_count, "ponds": context.pond_count, "soil": soil, "beaches": beaches, "ruins": context.ruins.duplicate(true), "paths": paths, "farms": farms, "vegetation": vegetation, "timings_ms": timings}
+		"rivers": context.river_count, "ponds": context.pond_count, "soil": soil, "beaches": beaches, "ruins": context.ruins.duplicate(true), "paths": paths, "farms": farms, "vegetation": vegetation, "timings_ms": timings,
+		"geography": world.generation_info.get("geography", {})}
 	return OK
 
 func _materialize(world: WorldData, context: TerrainGenerationContext) -> void:

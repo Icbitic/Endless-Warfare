@@ -4,7 +4,20 @@ extends Node2D
 var session: GameSession
 var is_pen_down: bool = false
 var pen_tile: int = WorldTypes.Tile.LAND
+var _loading: Label
 @onready var renderer: WorldRenderer = $Renderer
+
+func _ready() -> void:
+	var overlay = CanvasLayer.new()
+	add_child(overlay)
+	_loading = Label.new()
+	_loading.position = Vector2(16, 48)
+	_loading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading.add_theme_color_override("font_shadow_color", Color.BLACK)
+	_loading.add_theme_constant_override("shadow_offset_x", 1)
+	_loading.add_theme_constant_override("shadow_offset_y", 1)
+	_loading.hide()
+	overlay.add_child(_loading)
 
 func bind_session(value: GameSession):
 	session = value
@@ -14,6 +27,15 @@ func bind_session(value: GameSession):
 
 func _world_replaced(world: WorldData):
 	renderer.bind_world(world)
+
+func _process(_delta: float) -> void:
+	_loading.hide()
+	if session and session.world and session.world.is_procedural():
+		var area = renderer.visible_cell_rect()
+		session.terrain_stream.request_view(area)
+		if not session.world.is_area_loaded(area):
+			_loading.text = "Loading terrain…" if session.terrain_stream.last_error == OK else "Unable to load this area"
+			_loading.show()
 
 func set_cell(x: int, y: int, tile: int) -> Error:
 	if not session:

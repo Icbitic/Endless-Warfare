@@ -1,7 +1,7 @@
 extends Node
 
 var version: String = "0.3.0"
-var map_size: int = 256
+var map_size: int = 4096
 var world_seed: int = 12345
 var saven_path: String = "user://test_saven"
 var save_before_quit: bool = true

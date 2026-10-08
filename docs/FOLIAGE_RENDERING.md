@@ -179,7 +179,7 @@ change no world revision, save schema, generation version, simulation tick,
 mod state or network traffic. Existing saved worlds display the new meadow.
 
 The cache remains bounded at 96 chunks by default. Up to four worker jobs build
-ahead of the camera. The three-chunk prefetch margin shrinks when the requested
+ahead of the camera. The prefetch margin of up to four chunks shrinks when the requested
 cache budget is smaller. Invisible chunk instances are retained for reuse and
 frustum culled by the 3D camera; evictions release both 2D and 3D views.
 

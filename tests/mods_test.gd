@@ -86,6 +86,7 @@ func _run() -> void:
 	var session = GameSession.new()
 	root.add_child(session)
 	session.set_physics_process(false)
+	var infrastructure_nodes = session.get_child_count()
 	check(session.configure_mods(configuration) == OK, "session accepts sealed configuration before world")
 	var world = WorldData.new(32, 3, registry)
 	world.set_cell(2, 2, 0, registry.resolve("orchard:grassland"))
@@ -96,7 +97,7 @@ func _run() -> void:
 		session.step()
 	var key = ModStateStore.thing_key(Vector2i(2, 2), 5)
 	check(world.mod_state.get_value("things", key).state.charge == 1, "batched behavior created and ticked")
-	check(session.get_child_count() == 1, "scripted things do not allocate nodes")
+	check(session.get_child_count() == infrastructure_nodes, "scripted things do not allocate nodes")
 	check(session.configure_mods(configuration) == ERR_BUSY, "changing mods with a live world rejected")
 	var job = ChunkMeshJob.new()
 	job.coords = Vector2i.ZERO

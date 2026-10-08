@@ -31,6 +31,8 @@ func _init(world: WorldData, context: TerrainGenerationContext):
 				if not context.is_land(end.x, end.y):
 					continue
 				var to = context.island_at(end)
+				if not context.island_group_sites.is_empty() and context.island_groups_by_id.get(from, -1) != context.island_groups_by_id.get(to, -2):
+					break
 				if from != to and context.islands[to].cells >= 128 and _landing(start, -direction) and _landing(end, direction):
 					var key = Vector2i(mini(from, to), maxi(from, to))
 					if not _pairs.has(key):

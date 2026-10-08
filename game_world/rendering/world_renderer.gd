@@ -72,6 +72,7 @@ var _foliage_pass: FoliageViewport
 var _epoch: int = 0
 var _clock: int = 0
 var _last_rect = Rect2i()
+var _visible_rect = Rect2i()
 var _center = Vector2.ZERO
 var cache_hits: int = 0
 var meshes_built: int = 0
@@ -131,6 +132,8 @@ func set_foliage_interactors(values: Array[Vector4]) -> void:
 func bind_world(value: WorldData) -> void:
 	if world and world.cells_changed.is_connected(_on_cells_changed):
 		world.cells_changed.disconnect(_on_cells_changed)
+		world.region_loaded.disconnect(_on_region_changed)
+		world.region_unloaded.disconnect(_on_region_changed)
 	_epoch += 1
 	world = value
 	_set_environment_parameter("meadow_seed", float(world.world_seed & 65535))
@@ -139,6 +142,8 @@ func bind_world(value: WorldData) -> void:
 		_visuals = TileVisuals.new(world.content)
 		_set_animation_textures()
 	world.cells_changed.connect(_on_cells_changed)
+	world.region_loaded.connect(_on_region_changed)
+	world.region_unloaded.connect(_on_region_changed)
 	for entry in _cache.values():
 		entry.ground.queue_free()
 		entry.plants.queue_free()
@@ -149,6 +154,7 @@ func bind_world(value: WorldData) -> void:
 	active_chunks.clear()
 	_desired.clear()
 	_last_rect = Rect2i()
+	_visible_rect = Rect2i()
 	_update_visible_chunks()
 
 func is_idle() -> bool:
@@ -195,18 +201,28 @@ func _process(_delta: float) -> void:
 	_evict()
 	last_work_usec = Time.get_ticks_usec() - started
 
-func _update_visible_chunks() -> void:
+func visible_cell_rect() -> Rect2i:
 	var inverse = get_global_transform_with_canvas().affine_inverse()
 	var first = (inverse * Vector2.ZERO) / WorldTypes.CELL_SIZE
 	var last = (inverse * get_viewport_rect().size) / WorldTypes.CELL_SIZE
-	var visible_rect = Rect2i(Vector2i(first.floor()), Vector2i((last - first).ceil()))
+	return Rect2i(Vector2i(first.floor()), Vector2i((last - first).ceil()))
+
+func _update_visible_chunks() -> void:
+	var visible_rect = visible_cell_rect()
+	var visible_area = visible_rect.intersection(Rect2i(0, 0, world.map_size, world.map_size))
+	if not visible_area.has_area():
+		return
+	var first_visible = WorldData.chunk_at(visible_area.position)
+	var last_visible = WorldData.chunk_at(visible_area.end - Vector2i.ONE)
+	_visible_rect = Rect2i(first_visible, last_visible - first_visible + Vector2i.ONE)
+	_center = Vector2(visible_rect.get_center()) / WorldTypes.CHUNK_SIZE
 	var start: Vector2i
 	var end: Vector2i
 	var chunk_rect: Rect2i
 	# Deeper prefetch keeps expensive foliage ahead of fast pans, but must fit
 	# an explicitly smaller cache (and shrink at wide zooms) rather than pinning
 	# more desired chunks than the cache can evict.
-	for padding in range(3, -1, -1):
+	for padding in range(4, -1, -1):
 		var rect = visible_rect.grow(WorldTypes.CHUNK_SIZE * padding).intersection(Rect2i(0, 0, world.map_size, world.map_size))
 		if not rect.has_area():
 			return
@@ -218,7 +234,6 @@ func _update_visible_chunks() -> void:
 	if chunk_rect == _last_rect:
 		return
 	_last_rect = chunk_rect
-	_center = Vector2(start + end) * 0.5
 	_desired.clear()
 	for y in range(start.y, end.y + 1):
 		for x in range(start.x, end.x + 1):
@@ -227,7 +242,7 @@ func _update_visible_chunks() -> void:
 			if _cache.has(coords):
 				if not active_chunks.has(coords):
 					cache_hits += 1
-				_set_visible(coords, true)
+				_set_visible(coords, world.is_area_loaded(world.chunk_rect(coords).grow(WorldTypes.CHUNK_SIZE)))
 	for coords in active_chunks.keys():
 		if not _desired.has(coords):
 			_set_visible(coords, false)
@@ -248,9 +263,20 @@ func _schedule() -> void:
 		return
 	var pending: Array[Vector2i] = []
 	for coords in _desired:
+		# Unknown terrain is not water. Wait for the baseline and the neighbour
+		# halo before building autotiles or foliage that overlap a region border.
+		if not world.is_area_loaded(world.chunk_rect(coords).grow(WorldTypes.CHUNK_SIZE)):
+			continue
 		if not _jobs.has(coords) and (not _cache.has(coords) or _cache[coords].version != _versions.get(coords, 0)):
 			pending.append(coords)
-	pending.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Vector2(a).distance_squared_to(_center) < Vector2(b).distance_squared_to(_center))
+	# Cover the entire viewport before spending workers on distant prefetch.
+	# Center-only ordering starves visible corners when dense foliage is costly.
+	pending.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var first = _distance_to_view(a)
+		var second = _distance_to_view(b)
+		if first != second:
+			return first < second
+		return Vector2(a).distance_squared_to(_center) < Vector2(b).distance_squared_to(_center))
 	for coords in pending:
 		if _jobs.size() >= max_worker_jobs:
 			break
@@ -263,6 +289,10 @@ func _schedule() -> void:
 		job.snapshot = world.capture_region(coords)
 		_jobs[coords] = job
 		job.task_id = WorkerThreadPool.add_task(job.build, false, "Build world chunk")
+
+func _distance_to_view(coords: Vector2i) -> int:
+	var nearest = coords.clamp(_visible_rect.position, _visible_rect.end - Vector2i.ONE)
+	return coords.distance_squared_to(nearest)
 
 func _install(job: ChunkMeshJob) -> void:
 	var coords = job.coords
@@ -321,6 +351,17 @@ func _on_cells_changed(positions: Array[Vector2i]) -> void:
 				changed[WorldData.chunk_at(pos + Vector2i(x, y))] = true
 	for coords in changed:
 		_versions[coords] = _versions.get(coords, 0) + 1
+
+func _on_region_changed(region: Vector2i) -> void:
+	var area = ProceduralTerrain.region_rect(region, world.map_size).grow(WorldTypes.CHUNK_SIZE)
+	var first = WorldData.chunk_at(area.position)
+	var last = WorldData.chunk_at(area.end - Vector2i.ONE)
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coords = Vector2i(x, y)
+			_versions[coords] = _versions.get(coords, 0) + 1
+			if _cache.has(coords) and not world.is_area_loaded(world.chunk_rect(coords).grow(WorldTypes.CHUNK_SIZE)):
+				_set_visible(coords, false)
 
 func refresh() -> void:
 	for coords in _desired:

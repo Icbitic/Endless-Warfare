@@ -4,7 +4,7 @@ The supported entry point is `Main.tscn`. This audit covers active project imple
 
 | Area | Active implementation |
 |---|---|
-| Rendering | Worker-built chunk arrays, a private native-resolution 3D foliage pass, instanced grass/shrubs, real directional shadows, original sprite receiving cards and invisible cloud casters. Four concurrent jobs, adaptive three-chunk prefetch, 96-chunk cache and soft 2 ms upload budget. The original 2D atlas pass remains available for regression/fallback. |
+| Rendering | Worker-built chunk arrays, a private native-resolution 3D foliage pass, instanced grass/shrubs, real directional shadows, original sprite receiving cards and invisible cloud casters. Four concurrent jobs, adaptive prefetch of up to four chunks, 96-chunk cache and soft 2 ms upload budget. The original 2D atlas pass remains available for regression/fallback. |
 | Thread ownership | Main-thread snapshots with copied terrain and overlays; workers only build value arrays. Epoch/version checks reject stale results. Pending jobs are joined on teardown. |
 | Camera | Physical WASD plus arrows, accepted-event input separated from UI/desktop shortcuts, preserved short taps, frame-rate-independent acceleration/braking and drag inertia, zoom-independent screen speed, cursor-anchored wheel/trackpad-scroll/pinch zoom, direct mouse/trackpad click-drag panning, click/drag classification, stable render-grid alignment during zoom/glide, Retina/stretch conversion, world bounds and focus cancellation. |
 | World generation | Seeded `FastNoiseLite`, validated profiles, independent landscape/ruin/vegetation passes and packed worker-owned buffers. Direct chunk materialization avoids repeated validated writes during bulk generation. Original grass/water artwork and tile IDs are retained. |
@@ -49,7 +49,7 @@ The original atlas metadata is compiled once into lookup tables. Land/water are 
 
 Godot 3 PCK binaries in `legacy/mods/` cannot be upgraded without the absent source projects. The current game accepts schema-2 mod folders, including raw mod files bundled into an exported game PCK. Restart after removing/changing installed content. Code mods are trusted GDScript. Multiplayer validates matching mod fingerprints and replicates authoritative mod state; peers install matching files independently.
 
-The world is finite and resident in memory. Changed save buffers are captured on the main thread; serialization, compression and database operations run on a worker. Network snapshot construction remains synchronous. Navigation is regional, not hierarchical. Pawn/foliage interleaving, large-population AI, disk world paging, internet multiplayer behavior, authentication and host migration need separate implementations and measurements. See [the architecture guide](ARCHITECTURE.md).
+The world remains finite, at most 4096 cells per side. New procedural oceans generate nearby terrain on workers, unload distant baseline buffers and retain sparse edits independently; older fully stored worlds remain resident. Changed save buffers and journals are captured on the main thread; serialization, compression and database operations run on a worker. Network snapshot construction remains synchronous. Navigation is regional and requires loaded terrain. Pawn/foliage interleaving, large-population AI, simulation interest policies, general entity paging, hierarchical navigation, internet multiplayer behavior, authentication and host migration need separate implementations and measurements. See [the architecture guide](ARCHITECTURE.md).
 
 ## Reproduce
 

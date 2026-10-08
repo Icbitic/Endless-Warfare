@@ -64,6 +64,9 @@ func set_thing_state(instance: Dictionary, state: Dictionary) -> Error:
 	var tile = session.world.get_cell(instance.position.x, instance.position.y, instance.layer)
 	if session.content.id_for(tile) != instance.definition or not session.content.behavior_for(tile).begins_with(owner + ":"):
 		return ERR_UNAUTHORIZED
+	var retained = session.world.retain_cell(instance.position, instance.layer)
+	if retained != OK:
+		return retained
 	return session.world.mod_state.set_value("things", ModStateStore.thing_key(instance.position, instance.layer), {"definition": instance.definition, "state": state})
 
 func seeded_random(salt: String, tick: int) -> RandomNumberGenerator:

@@ -48,11 +48,15 @@ func _run() -> void:
 		var first = WorldData.chunk_at(Vector2i(((game.camera.get_screen_center_position() - half) / 8).floor()))
 		var last = WorldData.chunk_at(Vector2i(((game.camera.get_screen_center_position() + half - Vector2.ONE) / 8).floor()))
 		var missing = false
+		var missing_coords: Array[Vector2i] = []
 		for y in range(first.y, last.y + 1):
 			for x in range(first.x, last.x + 1):
 				if not renderer.active_chunks.has(Vector2i(x, y)):
 					missing = true
+					missing_coords.append(Vector2i(x, y))
 		if missing:
+			if missing_frames < 3:
+				print("STREAM_MISSING ", {"progress": progress, "chunks": missing_coords, "desired": renderer._last_rect, "jobs": renderer._jobs.keys()})
 			missing_frames += 1
 		if graphical:
 			RenderingServer.force_draw(false)

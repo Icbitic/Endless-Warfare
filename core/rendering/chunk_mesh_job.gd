@@ -18,21 +18,13 @@ var foliage: Dictionary = {}
 var build_foliage: bool = true
 var plant_count: int = 0
 var cells: Array[PackedInt32Array] = []
+var _bridge_halo: bool = false
 
 func build() -> void:
 	var origin = coords * SIZE
-	var bridge_halo = false
 	# Flatten immutable chunk snapshots including a one-cell neighbor halo.
 	for layer in range(6):
-		var values = PackedInt32Array()
-		values.resize(STRIDE * STRIDE)
-		for y in range(-1, SIZE + 1):
-			for x in range(-1, SIZE + 1):
-				var tile = snapshot.get_cell(origin.x + x, origin.y + y, layer)
-				values[(y + 1) * STRIDE + x + 1] = tile
-				if layer == WorldTypes.Layer.PATH and tile >= 0 and visuals.is_bridge(tile):
-					bridge_halo = true
-		cells.append(values)
+		cells.append(_flatten_layer(origin, layer))
 	var ground_builder = MeshBuilder.new(visuals.texture_size)
 	var plant_builder = MeshBuilder.new(visuals.texture_size)
 	_build_terrain(ground_builder, origin)
@@ -59,7 +51,7 @@ func build() -> void:
 				var texture_region = visuals.tile_region(tile, layer, mask, pos)
 				var kind = 7 if layer == 4 else (6 if layer == 3 else (10 if layer == 2 else (9 if layer == 1 else 11)))
 				ground_builder.quad(Rect2(x * 8, y * 8, 8, 8), texture_region, Vector4(0, 0, 0, kind))
-		if layer == WorldTypes.Layer.PATH and bridge_halo:
+		if layer == WorldTypes.Layer.PATH and _bridge_halo:
 			_build_bridges(ground_builder, origin)
 	if not build_foliage:
 		_build_fallback_wall_shadows(ground_builder, origin)
@@ -71,6 +63,42 @@ func build() -> void:
 		plants_3d = FoliageChunkBuilder.plant_arrays(plants, coords, visuals.texture_size)
 		foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed)
 	snapshot = null
+
+func _flatten_layer(origin: Vector2i, layer: int) -> PackedInt32Array:
+	var values = PackedInt32Array()
+	values.resize(STRIDE * STRIDE)
+	values.fill(WorldTypes.Tile.WATER if layer == WorldTypes.Layer.TERRAIN else -1)
+	var area = Rect2i(origin - Vector2i.ONE, Vector2i.ONE * STRIDE)
+	# Read the worker-owned buffers by chunk. Ocean chunks and empty object layers
+	# need no per-cell WorldData lookup; overlays retain their sparse storage.
+	for coords in snapshot.chunks:
+		var chunk: WorldChunkData = snapshot.chunks[coords]
+		var base: Vector2i = coords * SIZE
+		var overlap = Rect2i(base, Vector2i.ONE * SIZE).intersection(area)
+		if not overlap.has_area():
+			continue
+		if layer == WorldTypes.Layer.TERRAIN:
+			for y in range(overlap.position.y, overlap.end.y):
+				for x in range(overlap.position.x, overlap.end.x):
+					values[(y - origin.y + 1) * STRIDE + x - origin.x + 1] = chunk.terrain[(y - base.y) * SIZE + x - base.x]
+		else:
+			for local in chunk.objects:
+				if local.z != layer:
+					continue
+				var point = base + Vector2i(local.x, local.y)
+				if overlap.has_point(point):
+					var tile = chunk.objects[local]
+					values[(point.y - origin.y + 1) * STRIDE + point.x - origin.x + 1] = tile
+					if layer == WorldTypes.Layer.PATH and visuals.is_bridge(tile):
+						_bridge_halo = true
+	# Outside-world cells are void, including the partially filled edge chunks.
+	if Rect2i(0, 0, snapshot.map_size, snapshot.map_size).encloses(area):
+		return values
+	for y in range(STRIDE):
+		for x in range(STRIDE):
+			if not snapshot.contains(origin + Vector2i(x - 1, y - 1)):
+				values[y * STRIDE + x] = -1
+	return values
 
 func _build_fallback_wall_shadows(builder: MeshBuilder, origin: Vector2i) -> void:
 	# The spatial renderer casts real shadows. Flat atlas shadows belong only to

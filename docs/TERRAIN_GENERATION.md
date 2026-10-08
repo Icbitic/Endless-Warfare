@@ -1,14 +1,20 @@
 # Terrain generation
 
-New maps contain a cluster of separate islands with irregular coastlines, enclosed ponds, sandy beaches, muddy banks and wet patches, forest stands, bushes, clearings, sparse ruins and abandoned fenced farms. Natural ground is **grass, mud, dry sand, wet sand and water**. Each island gets its own complete noise-shaped outline; placement never slices a larger island into pieces. Rivers are disabled by default. Roads connect actual ruin entrances, and bridges cross narrow sea gaps when that connection needs them. Sand uses a separate native 8-pixel sheet; original TileSets, atlas layouts and non-shadow artwork are unchanged; [original PNGs are backed up before cast-shadow cleanup](ASSET_SHADOWS.md).
+New default maps are a 4096×4096 ocean containing several distant archipelagos. Archipelagos contain unevenly sized major islands and occasional smaller islets. All geography is unassigned: player claims, neutral roles, shipping and cargo routes remain future gameplay decisions. Natural ground is **grass, mud, dry sand, wet sand and water**, with sheltered beaches, enclosed pools, forest stands, clearings, sparse ruins and abandoned farms. This update changes no asset artwork.
 
-Use `newworld 256 12345` in the developer console to create a new map. Existing saves restore their stored cells and never regenerate them. Normal save and autosave settings apply to the new world.
+Use `newworld 4096 12345` in the developer console. `islands` lists geographic groups and `tpisland <id>` visits one. Existing fully stored worlds retain all their original cells. Normal save and autosave policy applies to new worlds.
 
-## Ownership and stages
+## Geography and generation
+
+`OceanLayoutPlan` creates a lightweight, seeded plan before terrain is materialized. Archipelagos and major island groups are placed by rejection sampling inside circular envelopes. Different sizes, asymmetric positions and variable membership avoid rows of equally sized islands. Envelopes reserve open sea; they never clip a coastline. At the default size the minimum reserved passage between archipelago envelopes is **492 cells**. Major island groups inside an archipelago reserve at least `max(22, round(archipelago_radius × 0.22))` cells between envelopes. Actual shore distances are larger because land stays inside those envelopes. Tiny local islets can be closer; short bridges may connect suitable islets. There is no player assignment implicit in a geographic group.
+
+`IslandContour` smoothly joins unequal headlands into broad, elongated, hooked and branched landforms, then adds domain warping, open bays and smaller erosion detail. A flood fill retains connected land and discards pixel fragments. Complete outlines are fitted inside their geographic envelope by scaling the whole feature. Larger islands have useful interior clearings; pool placement retains a dry margin around enclosed water.
+
+References informing the composition are [Le Guin's Earthsea map](https://www.ursulakleguin.com/maps-of-earthsea) for a fantasy sea with varied islands and broad empty reaches, and [NASA's Mergui Archipelago imagery](https://science.nasa.gov/earth/earth-observatory/mergui-archipelago-79831/) for branching coasts and smaller island clusters. These are design references; no reference artwork is copied into the assets.
 
 `TerrainGenerator` coordinates worker-owned passes in `core/generation/`:
 
-1. `LandscapePass` uses `ArchipelagoPass` on maps of at least 128 cells. A larger central island and up to seven smaller islands have independently rotated, noise-shaped coasts. Whole-island placement checks a bounded coast-distance field, rejecting overlaps, touching shores and outlines outside the ocean margin. Nearby islands can have bridgeable sea gaps, while their coastlines remain intact. Smoothing uses a separate buffer. Pools have rotated, irregular outlines and a dry margin separating them from the sea; placement attempts cover every independently formed island. A flood fill labels all dry components and identifies the central starting island. The guaranteed outside water ring is `max(2, ceil(size * 0.05))` cells (13 on a 256-cell map). Smaller maps or `island_density = 0` use a single larger landmass. Optional streams remain available through the profile.
+1. `LandscapePass` uses the ocean plan on bounded maps of at least 512 cells. On streamed worlds, `generate_island_group` creates a complete feature from its own recipe, independent of loading coordinates. Smoothing uses separate buffers; pools have irregular outlines and do not cut rivers between islands. A flood fill labels dry components. The outside water ring remains `max(2, ceil(size × 0.05))` cells. Smaller maps and explicit `ocean_density = 0` retain the compact generator for fixtures and local maps.
 2. The generator materializes the land/water mask into sparse terrain arrays, preserving the original gameplay handles.
 3. `SoilPass` measures a bounded distance from water and combines that influence with continuous patch/detail noise. Mud forms beside the sea and pools without changing any land/water cells. Grass remains dominant, with a four-cell grass buffer around the reserved start. `mud_density` can disable this stage. Mud stays walkable and supports overlays; a content patch disabling either flag prevents its generation.
 4. `BeachesPass` flood-fills only ocean-connected water and measures a six-cell inland band. Broad seeded noise chooses coastal stretches, with variable widths and wider sheltered inlets. Widths propagate inland from the nearest coast so sand stays attached to its beach. Wet sand follows the water; lighter dry sand lies inland. Enclosed pools keep a two-cell unsanded buffer. Beach painting changes materials without changing any land/water geometry, and keeps the reserved start clear. A mod disabling sand walkability or object support disables this stage.
@@ -20,7 +26,17 @@ Use `newworld 256 12345` in the developer console to create a new map. Existing 
 
 Scratch buffers, noise objects, graphs and RNGs belong to one generation request. Passes use separate seed salts and read no autoloads, scene nodes or textures. Generation runs on the session worker and hands over a completed world to rendering, persistence and networking. Changing decoration settings preserves geography; disabling mud or beaches preserves every land/water cell.
 
-Default 256×256 maps generally contain a larger starting island, three smaller islands, several enclosed pools, two sparse ruin sites and one or two fenced fields when placement fits. Large layouts occupy 37×27, 31×25, 41×27, 35×27, 31×29 and 35×23 cells before rotation. Placement gives large footprints 72 attempts and small fallbacks 24; compact-only sites use all 96 attempts. Later sites spend half that budget on the preferred island, then try other unused islands. The central grass clearing is reserved for future gameplay; colonists are not implemented.
+## Dynamic terrain lifetime
+
+`GameSession.new_world` uses procedural storage for ocean worlds of at least 1024 cells. Startup generates the region containing a useful island interior; it does not materialize the entire ocean. `TerrainStream` requests 512×512 storage regions around the camera, prefetches nearby regions, and generates at most two jobs concurrently. Each job owns its scratch data and reads only a frozen registry and copied profile. Main-thread installation checks a world epoch and discards obsolete work after replacement or fast travel.
+
+The geographic plan is global and independent of these storage regions. A requested region generates intersecting complete island recipes and copies only the cells within its bounds. Adjacent regions therefore agree on coastlines, pools, soil, structures and vegetation, including when an island crosses a loading boundary. Ocean-only regions need no terrain buffers. The renderer waits for terrain and its neighbour halo before building autotiles. Unknown terrain is explicitly unavailable to navigation and commands; it is never accepted as known empty water.
+
+The default LRU target is 12 resident regions, protecting the camera's prefetched area and explicit simulation pins. Up to 12 distinct command/simulation regions can be pinned. A gameplay command targeting unloaded terrain pins its area, waits for generation and applies on an authoritative tick; it times out after 30 seconds if terrain cannot become ready. Rendering has its own independent mesh cache.
+
+Generated baseline chunks are disposable. A bounded, sparse edit journal records changed cell/layer addresses and removal tombstones independently of resident data. Edits are reapplied when a region returns and captured with the procedural descriptor in saves. Unchanged exploration does not dirty terrain. Stateful scripted objects retain their definition in that journal; unloading suspends their callbacks without deleting state or replaying creation on return. Future colonies need an explicit simulation-interest policy; keeping terrain loaded is not a substitute for offscreen colony simulation.
+
+The world is still finite, with a maximum dimension of 4096. Dynamic generation and unloading now apply to terrain data as well as presentation meshes. They do not implement infinite coordinates, ownership, ships, colonists or jobs.
 
 ## Profiles
 
@@ -29,7 +45,8 @@ Default 256×256 maps generally contain a larger starting island, three smaller 
 | Setting | Default | Purpose |
 |---|---:|---|
 | `coast_roughness` | 0.55 | Coast irregularity |
-| `island_density` | 1.0 | Satellite-island count multiplier, maximum 3; 0 selects one landmass |
+| `island_density` | 1.0 | Local islet count multiplier, maximum 3; 0 removes islets from ocean groups |
+| `ocean_density` | 1.0 | Archipelago count multiplier, maximum 2; 0 selects the compact generator |
 | `river_probability` | 0.0 | Optional inland stream probability; disabled by default |
 | `pond_density` | 1.0 | Pool count multiplier; 0 disables pools |
 | `mud_density` | 1.0 | Wet-patch intensity; 0 disables mud, maximum 3 |
@@ -51,20 +68,24 @@ var profile = TerrainGenerationProfile.new()
 profile.tree_density = 0.12
 profile.island_density = 1.0
 profile.river_probability = 0.0
-var error = await session.new_world(256, 12345, profile)
+var error = await session.new_world(4096, 12345, profile)
 ```
 
 The same size, seed, profile, generator version and engine reproduce the same data. Generation accepts fresh worlds and valid profiles. These are engine-side extension points; the public v1 mod SDK does not yet register generation passes or blueprint packs.
 
 ## Saves and co-op
 
-Generated cells use the existing save and replication schemas. Optional `world.generation` metadata records generator version 12, the profile and starting position. Versions 2–11 and saves without metadata remain readable, preserving their stored cells and original version. Historical profiles missing `mud_density`, `island_density`, `farm_density` or `beach_density` normalize those settings to 0. Version 7 onward requires its soil setting; version 9 onward requires its island setting; version 10 onward requires its farm setting; version 12 onward requires its beach setting. Loading never changes an older world's terrain, roads, bridges, farms or beaches.
+Generator version **14** adds the optional `world.generation.streaming` descriptor and `world.edits` journal to document codec 2. Procedural saves contain no baseline chunk records. The descriptor, seed, profile, core generation-rule hash and exact generator version reproduce those chunks on demand. Cosmetic names and artwork can change without invalidating that rule hash. A different procedural generator version or changed generation-affecting core rules is a compatibility error, not permission to silently regenerate different geography or recover an older checkpoint. Supporting changed procedural algorithms will require an explicit migration or retained generator implementation.
+
+Fully materialized saves keep their original chunks and are never regenerated. Optional `geography` records preserve bounded-map archipelago/group/island membership; they have no ownership semantics. Historical generation versions 2–12 and saves without metadata remain readable. Missing historical additive settings normalize to zero. The terrain journal validates addresses, duplicate records, layer membership and stable-ID remapping before a live world is replaced.
+
+Protocol 3 transfers either complete stored chunks or the procedural descriptor and journal, followed by scripted state. Procedural clients generate their local terrain baseline, while all gameplay edits remain host-authoritative. Deltas received during joining are buffered and applied after snapshot validation. This requires the same engine, generator version and compatible mod profile on every peer.
 
 Original handles 0–13 and their layers are unchanged. `core:mud` remains terrain handle 14; `core:bridge` is appended as path handle 15. Farm additions append `core:tilled_soil` at floor handle 16, `core:young_crops` at foliage handle 17 and `core:ripe_crops` at foliage handle 18. `core:sand` and `core:wet_sand` append terrain handles 19 and 20. Historical content tables remain readable, and mod handles remap by stable ID. The original `core:mud_road` at handle 5 remains a path. Content mods can reuse mud, dry/wet sand and bridge visuals through the registry. `supports_bridges` on terrain and `spans_water` plus `walkable` on a path allow mod-defined bridge decks. Ordinary roads cannot make water walkable. Removing a bridge section invalidates navigation through that crossing.
 
 Farm soil, crop stages and fences are ordinary saved overlays. These are abandoned landscape features: crop growth, harvest jobs, inventories and production are not implemented. The separate soil/plant layers and namespaced definitions allow future systems or code-mod behaviors to operate without changing generation or adding a node per crop.
 
-The host generates maps and transfers the finished data. Clients do not regenerate geography. Existing snapshot/delta workflows cover islands, bridges, new worlds and late joins.
+The host applies gameplay changes. Fully stored worlds transfer finished chunks; procedural worlds transfer the descriptor and edits and reproduce local baselines. Both paths buffer changes made during snapshots and support late joins.
 
 ## Rendering and verification
 
@@ -84,8 +105,14 @@ The half-cell-offset display grid covers all **625** corner combinations of the 
 /path/to/Godot --path . --script tools/terrain_preview.gd -- /tmp/terrain-previews
 ```
 
-Godot 4.7.2 checks on Apple M2 generated default 256×256 archipelagos with beaches in 435–517 ms, including shaped farm placement. The beach pass took about 100 ms; generation remains on the session worker. The 512×512 seed-12345 benchmark generated its world in 1494 ms, using 110 terrain chunks (450,560 bytes of terrain payload, excluding objects and engine/container memory). Native panning at 2400 world pixels/s recorded zero missing visible chunks across 481 frames, 0.846 ms renderer CPU time and 17.471 ms total frame time at the 95th percentile. These are development measurements; they do not measure colony AI or guarantee maximum-size world performance.
+Generate a current ocean chart and streamed in-game closeups with:
+
+```sh
+/path/to/Godot --path . --resolution 1024x768 --script tools/ocean_preview.gd -- /tmp/ocean-previews 12345
+```
+
+The overview is derived from actual generated terrain, not an illustrative layout. The closeups use the production terrain streamer and renderer. The ocean and terrain-stream suites measure generation independently of older 256-cell beach and renderer benchmarks; none establishes a maximum-size colony simulation frame-rate guarantee.
 
 Capture four current beach closeups with `Godot --path . --script tools/beach_preview.gd -- /tmp/beach-previews`.
 
-Generation examines the finite map, so scratch storage and work grow with area. Independent islands are capped at eight, with 64 placement attempts per satellite; pools at 48; ruins at 256 with 96 attempts per site; farms at 128 with 64 placement attempts per plot and at most 72 access-path cells. Farm routing has its own shared search budget matching the road planner. Road graph candidates use four nearby sites within 384 cells and four gate pairs per link. Bridge chains have at most eight spans and three alternatives. Connections have at most 768 steps, A* regions at most 262,144 cells, and total routing search area at most 6,291,456 cells per generation request. Exhausted or infeasible links remain unpainted. The 4096-cell dimension guard is an input limit, not a measured performance guarantee. Navigation scheduling, world paging and colony simulation remain future work.
+Procedural requests examine intersecting geographic features instead of the entire ocean. The plan caps archipelagos at 32 with at most four major groups each. A feature has at most five local islets; pools, ruins and farms retain their existing bounded placement/routing budgets. Road candidates use four nearby sites within 384 cells and four gate pairs per link. Bridge chains have at most eight spans and three alternatives. Connections have at most 768 steps, A* regions at most 262,144 cells, and total routing search area at most 6,291,456 cells per feature. Infeasible links remain unpainted. The sparse journal allows 262,144 distinct cell/layer edits; gameplay batches preflight that capacity before changing cells. The 4096-cell dimension guard is an input limit, not a colony-performance guarantee.

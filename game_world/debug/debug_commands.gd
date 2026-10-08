@@ -25,6 +25,8 @@ func bind_game(value):
 	_register("disconnect", "_disconnect", "Leave co-op and retain the local snapshot.")
 	_register("pauseworld", "_pause", "Host: pause or resume the simulation.", [["paused", TYPE_BOOL]])
 	_register("worldstats", "_stats", "Show world and streaming statistics.")
+	_register("islands", "_islands", "List geographic island groups grouped by archipelago, with camera coordinates.")
+	_register("tpisland", "_island", "Move the camera to an island group.", [["id", TYPE_INT]])
 	_register("listmods", "_listmods", "List loaded mods.")
 	_register("osinfo", "_osinfo", "Show engine and OS information.")
 	_register("listmapping", "_mapping", "List stable tile IDs.")
@@ -120,6 +122,37 @@ func _stats():
 		Console.write_line("World: %s cells; seed: %s; generator: %s; data chunks: %s; active view chunks: %s; visible plants: %s; tick: %s" % [game.session.world.map_size, game.session.world.world_seed, game.session.world.generation_info.get("version", "legacy"), game.session.world.chunks.size(), game.map.renderer.active_chunks.size(), game.map.renderer.visible_plant_count(), game.session.tick])
 func _listmods():
 	Console.write_line(game.mod_manager.list_mods())
+
+func _island_sites() -> Array:
+	var world: WorldData = game.session.world
+	if world.is_procedural():
+		var profile = TerrainGenerationProfile.from_dictionary(world.generation_info.profile)
+		return OceanLayoutPlan.create(world.map_size, world.world_seed, profile).island_groups
+	return world.generation_info.get("geography", {}).get("island_groups", [])
+
+func _islands() -> void:
+	if not game.session.world:
+		return
+	var sites = _island_sites()
+	if sites.is_empty():
+		Console.write_line("This map uses the compact island layout. Generate an ocean with newworld 4096 12345.")
+		return
+	Console.write_line("Geographic island groups; ownership is unassigned. Only nearby terrain is loaded.")
+	for site in sites:
+		var start = site.center if site.has("center") else Vector2i(site.start[0], site.start[1])
+		Console.write_line("Archipelago %d / island group %d: %d, %d; tpisland %d" % [site.archipelago, site.id, start.x, start.y, site.id])
+
+func _island(id: int) -> void:
+	if not game.session.world:
+		return
+	var sites = _island_sites()
+	if id < 0 or id >= sites.size():
+		_report(ERR_INVALID_PARAMETER)
+		return
+	var site: Dictionary = sites[id]
+	var start = site.center if site.has("center") else Vector2i(site.start[0], site.start[1])
+	game.camera.teleport_to_cell(start)
+
 func _osinfo():
 	Console.write_line("Godot %s | %s | %s" % [Engine.get_version_info().string, OS.get_name(), OS.get_model_name()])
 func _command_finished(_actor, _sequence, error):

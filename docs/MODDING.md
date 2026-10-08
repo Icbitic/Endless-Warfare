@@ -219,19 +219,23 @@ Save schema 2 stores stable content IDs, the ordered mod profile and mod state.
 Loading remaps numeric handles and validates the document before replacing the
 live world. Version-1 and original-format saves remain readable with new mods.
 Missing required mods/definitions and changed layers are rejected. Content
-updates may change artwork/flags while preserving IDs and schema. Code mods must
+updates may change artwork/flags while preserving IDs and schema on fully stored
+worlds. Procedural oceans also lock the generation-affecting core rules to avoid
+regenerating a different baseline. Code mods must
 retain their exact payload hash and SDK version for existing saves; automatic
 code-state migration awaits a future migration API. Renaming IDs breaks saves.
 Failed loads preserve files and disable startup autosave.
 
-Network protocol 2 requires the exact ordered profile and resulting registry
+Network protocol 3 requires the exact ordered profile and resulting registry
 fingerprint before world transfer. Hashes include manifests, definitions,
 assets and code; root `README.md` and generated/hidden metadata are excluded.
 Mismatches receive a readable rejection and keep their local world. The game
 does not download or execute the host's files: install matching trusted mods on
 every peer yourself.
 
-Snapshots stream chunks and state records. Reliable authoritative state deltas
+Snapshots stream stored chunks or a procedural descriptor and edit journal,
+followed by state records. Procedural clients generate their own identical
+baseline; gameplay edits remain host-authoritative. Reliable authoritative state deltas
 are coalesced by key and buffered during transfer. New worlds, loaded saves and
 late joins include mod state. Existing co-op authority rules still apply.
 

@@ -3,7 +3,7 @@ extends Node
 
 # Cooperative, host-authoritative ENet. All RPCs share the reliable ordered channel.
 signal connection_status(message: String)
-const PROTOCOL = 2
+const PROTOCOL = 3
 const MAX_PEERS = 8
 const COMMANDS_PER_SECOND = 30
 var session
@@ -79,9 +79,11 @@ func send_command(command: Dictionary, sequence: int) -> Error:
 func _bind_world(world: WorldData):
 	if _bound_world and _bound_world.cells_changed.is_connected(_world_changed):
 		_bound_world.cells_changed.disconnect(_world_changed)
+		_bound_world.edits_changed.disconnect(_edits_changed)
 		_bound_world.mod_state.changed.disconnect(_state_changed)
 	_bound_world = world
 	_bound_world.cells_changed.connect(_world_changed)
+	_bound_world.edits_changed.connect(_edits_changed)
 	_bound_world.mod_state.changed.connect(_state_changed)
 	_dirty_state.clear()
 	if session.is_authority() and multiplayer.has_multiplayer_peer():
@@ -146,8 +148,10 @@ func _start_snapshot(peer: int):
 	for scope in ["systems", "things"]:
 		for key in document.mod_state[scope]:
 			states.append([scope, key, document.mod_state[scope][key]])
-	_outgoing[peer] = {"chunks": document.world.chunks, "index": 0, "states": states, "state_index": 0}
+	_outgoing[peer] = {"chunks": document.world.chunks, "index": 0, "states": states, "state_index": 0, "edits": document.world.get("edits", []), "edit_index": 0}
 	document.world.chunks = []
+	if document.world.has("edits"):
+		document.world.edits = []
 	document.mod_state = {"systems": {}, "things": {}}
 	_begin_snapshot.rpc_id(peer, PROTOCOL, document)
 
@@ -166,6 +170,11 @@ func _begin_snapshot(protocol: int, document: Dictionary):
 func _snapshot_chunk(record: Dictionary):
 	if not _incoming.is_empty():
 		_incoming.world.chunks.append(record)
+
+@rpc("authority", "call_remote", "reliable")
+func _snapshot_edits(records: Array) -> void:
+	if not _incoming.is_empty() and _incoming.world.has("edits"):
+		_incoming.world.edits.append_array(records)
 
 @rpc("authority", "call_remote", "reliable")
 func _snapshot_state(records: Array) -> void:
@@ -219,12 +228,18 @@ func _command_result(sequence: int, error: int):
 	session.command_finished.emit(multiplayer.get_unique_id(), sequence, error)
 
 func _world_changed(positions: Array[Vector2i]):
-	if not session.is_authority() or multiplayer.get_peers().is_empty():
+	if session.world.is_procedural() or not session.is_authority() or multiplayer.get_peers().is_empty():
 		return
 	var records = []
 	for pos in positions:
 		for layer in range(6):
 			records.append([pos.x, pos.y, layer, session.world.get_cell(pos.x, pos.y, layer)])
+	for peer in _approved_peers:
+		_receive_cells.rpc_id(peer, records)
+
+func _edits_changed(records: Array) -> void:
+	if not session.is_authority():
+		return
 	for peer in _approved_peers:
 		_receive_cells.rpc_id(peer, records)
 
@@ -279,6 +294,11 @@ func _process(delta: float):
 				_snapshot_chunk.rpc_id(peer, state.chunks[state.index])
 				state.index += 1
 		if state.index < state.chunks.size():
+			continue
+		if state.edit_index < state.edits.size():
+			var end = mini(state.edit_index + 256, state.edits.size())
+			_snapshot_edits.rpc_id(peer, state.edits.slice(state.edit_index, end))
+			state.edit_index = end
 			continue
 		var records = []
 		var bytes = 0

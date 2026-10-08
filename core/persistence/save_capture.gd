@@ -14,7 +14,7 @@ func capture(world: WorldData, camera: Dictionary, tick: int, paused: bool) -> D
 	var records: Array = []
 	var next_cache: Dictionary = {}
 	var copied = 0
-	for coords in world.chunks:
+	for coords in ([] if world.is_procedural() else world.chunks.keys()):
 		var chunk: WorldChunkData = world.chunks[coords]
 		var signature = "%d:%d" % [chunk.get_instance_id(), chunk.revision]
 		var record: Dictionary = _chunks.get(coords, {})
@@ -28,6 +28,8 @@ func capture(world: WorldData, camera: Dictionary, tick: int, paused: bool) -> D
 		"world": {"size": world.map_size, "seed": world.world_seed, "generation": world.generation_info.duplicate(true)},
 		"camera": camera.duplicate(true), "tick": tick, "paused": paused,
 		"content_ids": world.content.id_table(), "mods": world.content.profile(), "mod_state": world.mod_state.snapshot()}
+	if world.is_procedural():
+		metadata.world.edits = world.edit_snapshot()
 	return {"metadata": metadata, "chunks": records, "world_id": world.get_instance_id(), "registry": world.content,
 		"copied_chunks": copied, "capture_usec": Time.get_ticks_usec() - started}
 

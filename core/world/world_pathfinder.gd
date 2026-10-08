@@ -1,7 +1,7 @@
 class_name WorldPathfinder
 extends RefCounted
 
-# Demand-built navigation independent of loaded/rendered chunks.
+# Demand-built navigation independent of rendered meshes.
 # Long-distance routes above this budget require a future hierarchical planner.
 const MAX_SEARCH_CELLS = 262144
 const MAX_CACHED_REGIONS = 4
@@ -11,18 +11,26 @@ var _cache: Array[Dictionary] = []
 func bind_world(value: WorldData):
 	if world and world.cells_changed.is_connected(_invalidate):
 		world.cells_changed.disconnect(_invalidate)
+		world.region_loaded.disconnect(_region_changed)
+		world.region_unloaded.disconnect(_region_changed)
 	world = value
 	_cache.clear()
 	world.cells_changed.connect(_invalidate)
+	world.region_loaded.connect(_region_changed)
+	world.region_unloaded.connect(_region_changed)
 
 func find_path(start: Vector2i, end: Vector2i) -> Dictionary:
-	if not world or not world.is_walkable(start) or not world.is_walkable(end):
+	if not world or not world.contains(start) or not world.contains(end):
 		return {"error": ERR_INVALID_PARAMETER, "path": PackedVector2Array()}
 	var minimum = start.min(end) - Vector2i.ONE * 16
 	var maximum = start.max(end) + Vector2i.ONE * 17
 	var region = Rect2i(minimum, maximum - minimum).intersection(Rect2i(0, 0, world.map_size, world.map_size))
 	if region.get_area() > MAX_SEARCH_CELLS:
 		return {"error": ERR_OUT_OF_MEMORY, "path": PackedVector2Array()}
+	if not world.is_area_loaded(region):
+		return {"error": ERR_UNAVAILABLE, "path": PackedVector2Array()}
+	if not world.is_walkable(start) or not world.is_walkable(end):
+		return {"error": ERR_INVALID_PARAMETER, "path": PackedVector2Array()}
 	var grid: AStarGrid2D
 	for entry in _cache:
 		if entry.region == region:
@@ -49,3 +57,6 @@ func _invalidate(positions: Array[Vector2i]):
 			if _cache[i].region.has_point(position):
 				_cache.remove_at(i)
 				break
+
+func _region_changed(_coords: Vector2i) -> void:
+	_cache.clear()

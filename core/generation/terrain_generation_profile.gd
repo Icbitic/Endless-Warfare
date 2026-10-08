@@ -3,12 +3,12 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 12
-const ADDITIVE_SETTINGS = ["mud_density", "island_density", "farm_density", "beach_density"]
+const VERSION = 14
+const ADDITIVE_SETTINGS = ["mud_density", "island_density", "farm_density", "beach_density", "ocean_density"]
 const DEFAULTS = {
 	"coast_roughness": 0.55, "river_probability": 0.0, "pond_density": 1.0,
 	"mud_density": 1.0, "island_density": 1.0, "farm_density": 1.0,
-	"beach_density": 1.0,
+	"beach_density": 1.0, "ocean_density": 1.0,
 	"tree_density": 0.28, "bush_density": 0.035, "dead_tree_ratio": 0.07,
 	"forest_scale": 56, "ruin_density": 1.0, "ruin_spacing": 44,
 	"starting_clearance": 12, "max_ruins": 256,
@@ -19,6 +19,7 @@ var pond_density: float = DEFAULTS.pond_density
 var mud_density: float = DEFAULTS.mud_density
 var beach_density: float = DEFAULTS.beach_density
 var island_density: float = DEFAULTS.island_density
+var ocean_density: float = DEFAULTS.ocean_density
 var farm_density: float = DEFAULTS.farm_density
 var tree_density: float = DEFAULTS.tree_density
 var bush_density: float = DEFAULTS.bush_density
@@ -72,6 +73,8 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 		return null
 	if profile.island_density < 0.0 or profile.island_density > 3.0:
 		return null
+	if profile.ocean_density < 0.0 or profile.ocean_density > 2.0:
+		return null
 	if profile.farm_density < 0.0 or profile.farm_density > 3.0:
 		return null
 	if profile.dead_tree_ratio < 0.0 or profile.dead_tree_ratio > 0.7 or profile.ruin_density < 0.0 or profile.ruin_density > 4.0:
@@ -88,8 +91,11 @@ static func valid_metadata(value: Variant, size: int) -> bool:
 	if value.is_empty(): # Saves made before generation metadata remain supported.
 		return true
 	var version: Variant = value.get("version")
-	if value.size() != 3 or not SaveService.integer(version, 2, VERSION) or from_dictionary(value.get("profile")) == null:
+	if value.size() not in [3, 4] or not SaveService.integer(version, 2, VERSION) or from_dictionary(value.get("profile")) == null:
 		return false
+	for key in value:
+		if key not in ["version", "profile", "start", "geography", "streaming"]:
+			return false
 	if version >= 7 and not value.profile.has("mud_density"):
 		return false
 	if version >= 9 and not value.profile.has("island_density"):
@@ -97,6 +103,14 @@ static func valid_metadata(value: Variant, size: int) -> bool:
 	if version >= 10 and not value.profile.has("farm_density"):
 		return false
 	if version >= 12 and not value.profile.has("beach_density"):
+		return false
+	if version >= 13 and not value.profile.has("ocean_density"):
+		return false
+	if value.has("geography") and (version < 13 or not OceanGeography.valid(value.geography, size)):
+		return false
+	if value.has("streaming") and (version < 14 or not ProceduralTerrain.valid_descriptor(value.streaming, size, int(version)) or value.has("geography") or value.profile.ocean_density <= 0.0):
+		return false
+	if version >= 13 and size >= OceanLayoutPass.MIN_SIZE and value.profile.ocean_density > 0.0 and not value.has("geography") and not value.has("streaming"):
 		return false
 	var start: Variant = value.get("start")
 	if not start is Array or start.size() != 2:

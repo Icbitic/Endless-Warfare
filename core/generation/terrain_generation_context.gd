@@ -16,6 +16,10 @@ var island_ids = PackedInt32Array()
 var islands: Array[Dictionary] = []
 var shores = PackedInt32Array()
 var island_sites: Array[Dictionary] = []
+var archipelago_sites: Array[Dictionary] = []
+var island_group_sites: Array[Dictionary] = []
+var starting_clearings: Array[Dictionary] = []
+var island_groups_by_id: Dictionary[int, int] = {}
 var ruins: Array[Dictionary] = []
 var ruin_path_exits: Array[Dictionary] = []
 var farms: Array[Dictionary] = []
@@ -51,6 +55,11 @@ func is_land(x: int, y: int) -> bool:
 	return x >= 0 and y >= 0 and x < size and y < size and land[y * size + x] != 0
 
 func reserved(pos: Vector2i, margin: int = 0) -> bool:
+	if not starting_clearings.is_empty():
+		for clearing in starting_clearings:
+			if pos.distance_squared_to(clearing.center) <= (clearing.radius + margin) * (clearing.radius + margin):
+				return true
+		return false
 	return pos.distance_squared_to(center) <= (clearing_radius + margin) * (clearing_radius + margin)
 
 func stamp_water(pos: Vector2, radius: float) -> void:
@@ -60,10 +69,14 @@ func stamp_water(pos: Vector2, radius: float) -> void:
 				land[y * size + x] = 0
 
 func protect_start() -> void:
-	for y in range(maxi(1, center.y - clearing_radius), mini(size - 1, center.y + clearing_radius + 1)):
-		for x in range(maxi(1, center.x - clearing_radius), mini(size - 1, center.x + clearing_radius + 1)):
-			if reserved(Vector2i(x, y)):
-				land[y * size + x] = 1
+	var clearings: Array = starting_clearings if not starting_clearings.is_empty() else [{"center": center, "radius": clearing_radius}]
+	for clearing in clearings:
+		var origin: Vector2i = clearing.center
+		var radius: int = clearing.radius
+		for y in range(maxi(1, origin.y - radius), mini(size - 1, origin.y + radius + 1)):
+			for x in range(maxi(1, origin.x - radius), mini(size - 1, origin.x + radius + 1)):
+				if Vector2i(x, y).distance_squared_to(origin) <= radius * radius:
+					land[y * size + x] = 1
 
 func island_at(pos: Vector2i) -> int:
 	return island_ids[pos.y * size + pos.x] if is_land(pos.x, pos.y) else -1
@@ -109,3 +122,9 @@ func find_islands() -> void:
 		mainland_cells = islands[start_island].cells
 		for cell in range(island_ids.size()):
 			mainland[cell] = int(island_ids[cell] == start_island)
+	island_groups_by_id.clear()
+	for island in islands:
+		for island_group in island_group_sites:
+			if island_group.bounds.encloses(island.bounds):
+				island_groups_by_id[island.id] = island_group.id
+				break

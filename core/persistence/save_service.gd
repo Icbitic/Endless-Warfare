@@ -100,16 +100,45 @@ static func begin_decode(document, registry: ContentRegistry = null) -> Dictiona
 	if not data is Dictionary or not integer(data.get("size"), 1, WorldTypes.MAX_WORLD_SIZE) or not integer(data.get("seed"), 0, 2147483647):
 		return failure(ERR_FILE_CORRUPT, "Invalid world metadata")
 	for key in data:
-		if key not in ["size", "seed", "generation", "chunks"]:
+		if key not in ["size", "seed", "generation", "chunks", "edits"]:
 			return failure(ERR_FILE_CORRUPT, "Unknown world metadata field")
 	var world = WorldData.new(int(data.size), int(data.seed), registry)
 	var generation: Variant = data.get("generation", {})
+	if generation is Dictionary and generation.has("streaming") and integer(generation.get("version"), 2, 9007199254740991) and generation.version != TerrainGenerationProfile.VERSION:
+		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain generator version")
+	if generation is Dictionary and generation.get("streaming") is Dictionary and integer(generation.streaming.get("version"), 1, 9007199254740991) and generation.streaming.version != ProceduralTerrain.VERSION:
+		return failure(ERR_UNAVAILABLE, "This procedural world requires a different terrain streaming version")
 	if not TerrainGenerationProfile.valid_metadata(generation, world.map_size):
 		return failure(ERR_FILE_CORRUPT, "Invalid generation metadata")
+	if generation.has("streaming") and generation.streaming.rules_hash != ProceduralTerrain.rules_hash(registry):
+		return failure(ERR_UNAVAILABLE, "Generation rules changed since this procedural world was created")
 	if not generation.is_empty():
 		# JSON decodes integral fields as floats. Restore their canonical types so
 		# in-memory snapshots compare identically before and after a save/load.
 		world.generation_info = {"version": int(generation.version), "profile": TerrainGenerationProfile.from_dictionary(generation.profile).snapshot(), "start": [int(generation.start[0]), int(generation.start[1])]}
+		if generation.has("geography"):
+			world.generation_info.geography = OceanGeography.canonical(generation.geography)
+		if generation.has("streaming"):
+			world.generation_info.streaming = ProceduralTerrain.descriptor(registry)
+	if data.has("edits"):
+		if not world.is_procedural() or not data.edits is Array or data.edits.size() > ProceduralTerrain.MAX_EDITS:
+			return failure(ERR_FILE_CORRUPT, "Invalid procedural terrain journal")
+		var seen_edits = {}
+		world.notifications_enabled = false
+		for edit in data.edits:
+			if not edit is Array or edit.size() != 4 or not integer(edit[0], 0, world.map_size - 1) or not integer(edit[1], 0, world.map_size - 1) or not integer(edit[2], 0, 5) or not integer(edit[3], -1, mapping.size() - 1):
+				return failure(ERR_FILE_CORRUPT, "Invalid terrain edit")
+			var address = Vector3i(edit[0], edit[1], edit[2])
+			if seen_edits.has(address) or edit[3] == -1 and edit[2] == 0:
+				return failure(ERR_FILE_CORRUPT, "Duplicate or invalid terrain edit")
+			var tile = mapping[int(edit[3])] if edit[3] >= 0 else -1
+			if tile >= 0 and registry.layer_for(tile) != int(edit[2]):
+				return failure(ERR_FILE_CORRUPT, "Invalid terrain edit layer")
+			seen_edits[address] = true
+			world.set_cell(address.x, address.y, address.z, tile)
+		world.notifications_enabled = true
+	elif world.is_procedural():
+		return failure(ERR_FILE_CORRUPT, "Missing procedural terrain journal")
 	var camera = document.get("camera", {})
 	if not camera is Dictionary or (not camera.is_empty() and (camera.size() != 2 or not pair(camera.get("position"), -32768, 32768) or not pair(camera.get("zoom"), 0.25, 16))):
 		return failure(ERR_FILE_CORRUPT, "Invalid camera state")
@@ -155,6 +184,8 @@ static func decode(document, registry: ContentRegistry = null) -> Dictionary:
 	return finish_decode(context)
 
 static func restore_chunk(world: WorldData, coords: Vector2i, terrain: PackedInt32Array, objects: Dictionary, mapping: Array[int]) -> Dictionary:
+	if world.is_procedural():
+		return failure(ERR_FILE_CORRUPT, "Procedural saves contain edits, not generated baseline chunks")
 	var count = ceili(float(world.map_size) / WorldTypes.CHUNK_SIZE)
 	if coords.x < 0 or coords.y < 0 or coords.x >= count or coords.y >= count or world.chunks.has(coords):
 		return failure(ERR_FILE_CORRUPT, "Invalid/duplicate chunk coordinate")

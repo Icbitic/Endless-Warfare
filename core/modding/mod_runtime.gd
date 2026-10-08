@@ -29,6 +29,8 @@ func _create(descriptor: Dictionary) -> Dictionary:
 func bind_world(world: WorldData) -> void:
 	if _world and _world.cells_changed.is_connected(_cells_changed):
 		_world.cells_changed.disconnect(_cells_changed)
+		_world.region_loaded.disconnect(_region_loaded)
+		_world.region_unloaded.disconnect(_region_unloaded)
 	_world = world
 	_systems_started = false
 	_instances.clear()
@@ -36,6 +38,8 @@ func bind_world(world: WorldData) -> void:
 	for group in _groups.values():
 		group.clear()
 	_world.cells_changed.connect(_cells_changed)
+	_world.region_loaded.connect(_region_loaded)
+	_world.region_unloaded.connect(_region_unloaded)
 	# Scan sparse overlays once. Scripted terrain is deliberately unsupported in v1.
 	if not _behaviors.is_empty():
 		for coords in world.chunks:
@@ -57,11 +61,32 @@ func _cells_changed(positions: Array[Vector2i]) -> void:
 	for position in positions:
 		_dirty[position] = true
 
+func _region_loaded(coords: Vector2i) -> void:
+	if _behaviors.is_empty():
+		return
+	for chunk_coords in _world.regions[coords].chunks:
+		for local in _world.chunks[chunk_coords].objects:
+			_dirty[chunk_coords * WorldTypes.CHUNK_SIZE + Vector2i(local.x, local.y)] = true
+
+func _region_unloaded(coords: Vector2i) -> void:
+	# Eviction suspends callbacks. It is not a gameplay removal, and persisted
+	# instance state must still be available when the baseline returns.
+	for key in _instances.keys():
+		var record: Dictionary = _instances[key]
+		if ProceduralTerrain.region_at(record.position) == coords:
+			_groups[record.behavior].erase(key)
+			_instances.erase(key)
+	for position in _dirty.keys():
+		if ProceduralTerrain.region_at(position) == coords:
+			_dirty.erase(position)
+
 func _sync_instances() -> void:
 	var positions = _dirty.keys()
 	positions.sort_custom(func(a: Vector2i, b: Vector2i): return a.y < b.y or (a.y == b.y and a.x < b.x))
 	_dirty.clear()
 	for position in positions:
+		if not _world.is_area_loaded(Rect2i(position, Vector2i.ONE)):
+			continue
 		for layer in range(1, 6):
 			var key = ModStateStore.thing_key(position, layer)
 			var tile = _world.get_cell(position.x, position.y, layer)
@@ -127,6 +152,8 @@ func interact(position: Vector2i, layer: int, actor: int) -> Error:
 func shutdown() -> void:
 	if _world and _world.cells_changed.is_connected(_cells_changed):
 		_world.cells_changed.disconnect(_cells_changed)
+		_world.region_loaded.disconnect(_region_loaded)
+		_world.region_unloaded.disconnect(_region_unloaded)
 	if _systems_started:
 		for system in _systems.values():
 			system.instance.shutdown(system.context)

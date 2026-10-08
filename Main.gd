@@ -65,6 +65,8 @@ func start_game():
 
 func _world_replaced(world: WorldData):
 	camera.configure(world.map_size)
+	var start: Array = world.generation_info.get("start", [world.map_size / 2, world.map_size / 2])
+	camera.teleport_to_cell(Vector2i(start[0], start[1]))
 
 func save_game() -> Error:
 	# Blocking compatibility API for tools. Keyboard, console, autosave and quit

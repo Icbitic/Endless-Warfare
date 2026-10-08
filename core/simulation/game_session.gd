@@ -15,6 +15,7 @@ var tick: int = 0
 var paused: bool = false
 var world_origin_remote: bool = false
 var network: ColonyNetwork
+var terrain_stream: TerrainStream
 var mod_configuration = ModConfiguration.empty()
 var content: ContentRegistry = mod_configuration.content
 var mod_runtime: ModRuntime
@@ -24,6 +25,9 @@ var _generation_thread: Thread
 var _sequence: int = 0
 
 func _ready():
+	terrain_stream = TerrainStream.new()
+	terrain_stream.name = "TerrainStream"
+	add_child(terrain_stream)
 	mod_runtime = ModRuntime.new(self, mod_configuration)
 	network = ColonyNetwork.new()
 	network.name = "Network"
@@ -77,7 +81,9 @@ func new_world(size: int, seed_value: int, generation_profile: TerrainGeneration
 
 func _generate(size: int, seed_value: int, profile: TerrainGenerationProfile) -> WorldData:
 	var result = WorldData.new(size, seed_value, content)
-	return result if TerrainGenerator.new().generate(result, profile) == OK else null
+	var generator = TerrainGenerator.new()
+	var error = generator.generate_streamed(result, profile) if size >= ProceduralTerrain.MIN_WORLD_SIZE and profile.ocean_density > 0.0 else generator.generate(result, profile)
+	return result if error == OK else null
 
 func replace_world(value: WorldData, saved_tick: int, remote: bool = false, saved_paused: Variant = null) -> Error:
 	if value == null or saved_tick < 0 or saved_tick > 9007199254740991 or (saved_paused != null and not saved_paused is bool):
@@ -94,6 +100,7 @@ func replace_world(value: WorldData, saved_tick: int, remote: bool = false, save
 	_commands.clear()
 	_accumulator = 0.0
 	pathfinder.bind_world(world)
+	terrain_stream.bind_world(world)
 	mod_runtime = ModRuntime.new(self, mod_configuration)
 	mod_runtime.bind_world(world)
 	world_replaced.emit(world)
@@ -114,8 +121,20 @@ func enqueue_command(command: Dictionary, actor: int, sequence: int) -> Error:
 	if error != OK:
 		command_finished.emit(actor, sequence, error)
 		return error
-	_commands.append({"command": command.duplicate(true), "actor": actor, "sequence": sequence})
+	var pin = "command:%d:%d" % [actor, sequence]
+	var area = _command_area(command)
+	if area.has_area():
+		error = terrain_stream.pin_area(pin, area)
+		if error != OK:
+			command_finished.emit(actor, sequence, error)
+			return error
+	_commands.append({"command": command.duplicate(true), "actor": actor, "sequence": sequence, "pin": pin, "issued": Time.get_ticks_msec()})
 	return OK
+
+func _command_area(command: Dictionary) -> Rect2i:
+	if command.get("type") in ["place_tile", "interact"]:
+		return Rect2i(Vector2i(command.position[0], command.position[1]) - Vector2i.ONE, Vector2i.ONE * 3)
+	return Rect2i()
 
 func validate_command(command: Dictionary, actor: int) -> Error:
 	if not world or not command.get("type") is String or not ModData.bounded_value(command):
@@ -148,13 +167,22 @@ func step():
 	if world == null or not is_authority():
 		return
 	var processed = 0
-	while not _commands.is_empty() and processed < MAX_COMMANDS_PER_TICK:
+	var available = mini(_commands.size(), MAX_COMMANDS_PER_TICK)
+	while not _commands.is_empty() and processed < available:
 		var request = _commands.pop_front()
+		processed += 1
+		if not world.is_area_loaded(_command_area(request.command)):
+			if Time.get_ticks_msec() - request.issued < 30000:
+				_commands.append(request)
+				continue
+			terrain_stream.unpin(request.pin)
+			command_finished.emit(request.actor, request.sequence, ERR_TIMEOUT)
+			continue
 		var error = validate_command(request.command, request.actor)
 		if error == OK:
 			error = _apply_command(request.command, request.actor)
 		command_finished.emit(request.actor, request.sequence, error)
-		processed += 1
+		terrain_stream.unpin(request.pin)
 	mod_runtime.synchronize()
 	if not paused:
 		tick += 1

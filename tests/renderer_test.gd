@@ -30,6 +30,12 @@ func _run() -> void:
 	job.snapshot = copy
 	job.visuals = TileVisuals.new()
 	job.build()
+	var flattened_matches = true
+	for layer in range(6):
+		for y in range(-1, 33):
+			for x in range(-1, 33):
+				flattened_matches = flattened_matches and job.cells[layer][(y + 1) * 34 + x + 1] == copy.get_cell(x, y, layer)
+	check(flattened_matches, "sparse flattening preserves every layer, neighbour halo and outside-world void")
 	check(job.cells[0][32 * 34 + 33] == 0, "halo includes adjacent chunk land")
 	# Land along the shared edge forms a bottom shore, rather than icon fallback.
 	var vertex = (31 * 33 + 32) * 4

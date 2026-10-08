@@ -23,7 +23,7 @@ a replay log.
 
 The database's `application_id` is `0x45575356`, and `user_version` is disk schema
 1. The independently versioned JSON document codec remains version 2, preserving
-the network protocol and existing JSON imports.
+existing JSON imports. Network transport is independently versioned (currently protocol 3).
 
 | Table | Purpose |
 | --- | --- |
@@ -89,7 +89,7 @@ If a checkpoint is damaged, loading can try older retained complete checkpoints.
 It never mixes good chunks from different checkpoints. Recovery is reported in
 the console and result metadata, and periodic autosaving is disabled until an
 explicit manual save. Unsupported schemas, missing content/mods, incompatible
-content schemas and changed code-mod hashes are compatibility failures: they
+content schemas, procedural generator versions and changed code-mod hashes are compatibility failures: they
 never trigger silent rollback to an older checkpoint or backup.
 
 After commit, the worker reserves the writer slot, uses SQLite's backup API to
@@ -114,7 +114,7 @@ require an explicit version/migration, with fixtures from the previous format.
 
 ## Limits and release validation
 
-- The world remains in memory; this is not disk paging or an infinite world.
+- New procedural oceans keep only demanded baseline regions in memory. Checkpoints store the exact-version generator descriptor, core generation-rule hash and bounded sparse edits, including tombstones, instead of generated baseline chunks. Loading validates the journal and rule compatibility before replacement, then regenerates regions on demand and reapplies edits. Cosmetic names and artwork can change; changed generation rules require an explicit migration. This is finite procedural regeneration, not infinite coordinates or general entity paging. Old fully materialized saves retain their complete original chunks and never regenerate.
 - Map dimension is at most 4096; checkpoint decoded size is at most 256 MiB,
   metadata at most 20 MiB, and database pages at most 2 GiB. Mod state retains
   its existing 16 MiB budget and per-record limits. Blob extraction is bounded
@@ -138,7 +138,7 @@ Run `python3 tools/validate.py --godot /path/to/Godot --visual --export`.
 Persistence checks cover round trips, incremental capture/storage, bounded
 history, mod-state/ID remapping, failed transaction rollback, checksum recovery,
 future-version rejection, backup publication failure, immutable worker state,
-failed-close decisions and close during an active save. Real child processes
+failed-close decisions and close during an active save. Terrain streaming tests also verify procedural JSON/SQLite round trips, edits restored after eviction, exact geographic seams, compatibility rejection and saved state for unloaded scripted objects. Real child processes
 are SIGKILLed after chunk insertion, before commit, after commit and before
 backup. Two writers start with the same token; exactly one succeeds. The
 benchmark verifies that the main thread continues processing while saving and

@@ -3,6 +3,9 @@ extends RefCounted
 
 func generate(context: TerrainGenerationContext) -> void:
 	_coast(context)
+	complete(context)
+
+func complete(context: TerrainGenerationContext) -> void:
 	_smooth(context)
 	context.protect_start()
 	_waterways(context)
@@ -11,6 +14,9 @@ func generate(context: TerrainGenerationContext) -> void:
 	context.find_islands()
 
 func _coast(context: TerrainGenerationContext) -> void:
+	if context.size >= OceanLayoutPass.MIN_SIZE and context.profile.ocean_density > 0.0:
+		OceanLayoutPass.new().generate(context)
+		return
 	if context.size >= 128 and context.profile.island_density > 0.0:
 		ArchipelagoPass.new().generate(context)
 		return
@@ -90,7 +96,7 @@ func _waterways(context: TerrainGenerationContext) -> void:
 	if context.size < 64:
 		return
 	var rng = context.random(21)
-	if rng.randf() < context.profile.river_probability:
+	if context.island_group_sites.is_empty() and rng.randf() < context.profile.river_probability:
 		_river(context, rng)
 	rng = context.random(22)
 	if not context.island_sites.is_empty():
