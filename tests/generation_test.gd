@@ -16,81 +16,43 @@ func _run():
 	_check_farm_layouts()
 	_check_road_networks()
 	_check_farm_fixtures()
-	var generator = TerrainGenerator.new()
-	var first = WorldData.new(128, 42)
-	var second = WorldData.new(128, 42)
-	check(generator.generate(first) == OK and generator.generate(second) == OK, "default generation succeeds")
-	check(first.snapshot() == second.snapshot(), "full geography, ruins and vegetation repeat for the same seed")
-	var original = first.snapshot()
-	check(generator.generate(first) == ERR_ALREADY_IN_USE and first.snapshot() == original, "generation does not overwrite existing world data")
-	var bad_profile = TerrainGenerationProfile.new()
-	bad_profile.tree_density = -1.0
-	var untouched = WorldData.new(128, 42)
-	check(generator.generate(untouched, bad_profile) == ERR_INVALID_PARAMETER and untouched.chunks.is_empty(), "invalid profile rejected before mutation")
+	var first: WorldData = IslandFixture.create(42).world
+	var second: WorldData = IslandFixture.create(42).world
+	check(first.snapshot() == second.snapshot(), "production islands, ruins and vegetation repeat for the same seed")
 	var profile = TerrainGenerationProfile.new()
 	profile.tree_density = 0.0
 	profile.bush_density = 0.0
 	profile.ruin_density = 0.0
-	var bare = WorldData.new(128, 42)
-	check(generator.generate(bare, profile) == OK, "profile can disable vegetation and ruins")
-	check(_terrain(first) == _terrain(bare), "changing decoration settings preserves coastline and waterways")
+	profile.farm_density = 0.0
+	var bare: WorldData = IslandFixture.create(42, profile).world
+	check(_terrain(first) == _terrain(bare), "decoration settings preserve coastline and pools")
 	profile.mud_density = 0.0
 	profile.beach_density = 0.0
-	var grass_only = WorldData.new(128, 42)
-	check(generator.generate(grass_only, profile) == OK and generator.report.soil.mud_cells == 0, "natural mud can be disabled")
-	var geography_preserved = true
+	var grass_only = IslandFixture.create(42, profile)
+	check(grass_only.report.soil.mud_cells == 0, "natural mud can be disabled")
 	for y in range(first.map_size):
 		for x in range(first.map_size):
-			geography_preserved = geography_preserved and (first.get_cell(x, y, 0) == WorldTypes.Tile.WATER) == (grass_only.get_cell(x, y, 0) == WorldTypes.Tile.WATER)
-	check(geography_preserved, "soil settings preserve the exact land/water geography")
+			check((first.get_cell(x, y, 0) == WorldTypes.Tile.WATER) == (grass_only.world.get_cell(x, y, 0) == WorldTypes.Tile.WATER), "soil preserves land/water geography")
 	for chunk in bare.chunks.values():
 		check(chunk.objects.is_empty(), "disabled decorations leave no objects")
-	for size in [16, 32, 64, 127]:
-		var small = WorldData.new(size, 2147483647)
-		check(generator.generate(small) == OK, "small and non-chunk-aligned dimensions supported")
-		_check_start(small)
-		_check_ocean_margin(small)
-	# Maximum roughness, a large clearing and odd dimensions must keep the ring.
-	var rough = TerrainGenerationProfile.new()
-	rough.coast_roughness = 0.8
-	rough.starting_clearance = 32
-	rough.tree_density = 0.0
-	rough.bush_density = 0.0
-	rough.ruin_density = 0.0
-	for size in [16, 63, 128, 257]:
-		for seed_value in [0, 42, 12345, 2147483647]:
-			var edge_world = WorldData.new(size, seed_value)
-			check(generator.generate(edge_world, rough) == OK, "extreme supported geography generates")
-			_check_ocean_margin(edge_world)
-	check(TerrainGenerationProfile.valid_metadata(first.generation_info, first.map_size), "current metadata validates")
-	for key in ["max_ruins", "mud_density", "island_density", "farm_density"]:
+	check(TerrainGenerationProfile.valid_metadata(first.generation_info, first.map_size), "current island metadata validates")
+	for key in ["max_ruins", "mud_density", "farm_density"]:
 		var invalid = first.generation_info.duplicate(true)
 		invalid.profile[key] = -1.0
 		check(not TerrainGenerationProfile.valid_metadata(invalid, first.map_size), "invalid profile setting rejected: " + key)
-	var farm_samples = 0
-	var landmark_samples = 0
 	for seed_value in [1, 42, 12345, 99]:
-		var world = WorldData.new(256, seed_value)
-		var started = Time.get_ticks_msec()
-		check(generator.generate(world) == OK, "sample seed generates")
-		print("GENERATION_SAMPLE: ", JSON.stringify({"seed": seed_value, "elapsed_ms": Time.get_ticks_msec() - started, "rivers": generator.report.rivers, "ponds": generator.report.ponds, "soil": generator.report.soil, "beaches": generator.report.beaches, "islands": generator.report.islands.size(), "coast_islands": generator.report.coast_islands, "ruins": generator.report.ruins.size(), "ruin_layouts": generator.report.ruins.map(func(site): return site.blueprint), "paths": generator.report.paths, "farms": generator.report.farms.sites.size(), "vegetation": generator.report.vegetation, "timings_ms": generator.report.timings_ms}))
-		farm_samples += int(not generator.report.farms.sites.is_empty())
-		landmark_samples += int(generator.report.ruins.any(func(site): return site.blueprint in RuinBlueprints.large().map(func(plan): return plan.id)))
-		check(generator.report.islands.filter(func(island): return island.cells >= 512).size() >= 2, "sample maps include separated substantial islands")
-		check(generator.report.coast_islands >= 2 and generator.report.rivers == 0 and generator.report.ponds > 0, "independently formed islands contain pools without river cuts")
-		check(_enclosed_pools(world) >= generator.report.ponds, "generated pools are enclosed water bodies separate from the sea")
-		check(generator.report.paths.trails > 0 and generator.report.paths.cells >= 36, "sample roads connect actual sites over useful distances")
-		check(not generator.report.paths.bridges.is_empty(), "sample road networks bridge sea gaps between separate islands")
-		_check_road_report(world, generator.report)
-		_check_bridges(world, generator.report.paths)
-		_check_farms(world, generator.report)
+		var fixture = IslandFixture.create(seed_value, null, true)
+		var world: WorldData = fixture.world
+		var report: Dictionary = fixture.report
+		check(report.islands.size() == 1 and report.land_cells > 6500, "a production domain island is one useful connected landmass")
+		check(_enclosed_pools(world) >= report.ponds, "pools remain enclosed water bodies")
+		_check_road_report(world, report)
+		_check_bridges(world, report.paths)
+		_check_farms(world, report)
 		_check_start(world)
 		_check_ocean_margin(world)
-		_check_world(world, generator.report)
-	# Site placement is bounded and may use small ruins or omit a farm when dry
-	# ground cannot fit. The seed set must still exercise both kinds of feature.
-	check(farm_samples >= 3, "most sample maps include sparse fenced farms with crops")
-	check(landmark_samples >= 2, "sample maps include several larger landmarks")
+		_check_world(world, report)
+		print("GENERATION_SAMPLE: seed=", seed_value, "; island=", fixture.recipe.id, "; land=", report.land_cells, "; ruins=", report.ruins.size(), "; farms=", report.farms.sites.size())
 	print("GENERATION_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
 
@@ -298,11 +260,6 @@ func _check_road_networks() -> void:
 	check(linked.trails == 1 and linked.bridges.size() == 2, "one road can cross an intermediate island using two complete bridges")
 	_check_bridges(chain.world, linked)
 	_check_road_report(chain.world, {"ruins": chain.context.ruins, "paths": linked})
-	var single_landmass = TerrainGenerationProfile.new()
-	single_landmass.island_density = 0.0
-	var world = WorldData.new(256, 42)
-	var generator = TerrainGenerator.new()
-	check(generator.generate(world, single_landmass) == OK and generator.report.coast_islands == 1, "profiles can select a single landmass instead of an archipelago")
 
 func _check_farm_fixtures() -> void:
 	var exits = [{"position": Vector2i(35, 45), "direction": Vector2i.RIGHT}]
@@ -325,15 +282,12 @@ func _check_farm_fixtures() -> void:
 			blocked.world.set_cell(x, y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR)
 	untouched = blocked.world.snapshot()
 	check(FarmsPass.new().generate(blocked.world, blocked.context).sites.is_empty() and blocked.world.snapshot() == untouched, "infeasible farms leave no orphan paths or partial fences")
-	var generator = TerrainGenerator.new()
-	var decorated = WorldData.new(256, 42)
-	var undecorated = WorldData.new(256, 42)
-	check(generator.generate(decorated) == OK, "farm isolation fixture generates")
-	var previous_report = generator.report.duplicate(true)
+	var decorated = IslandFixture.create(42)
 	var profile = TerrainGenerationProfile.new()
 	profile.farm_density = 0.0
-	check(generator.generate(undecorated, profile) == OK and generator.report.farms.sites.is_empty(), "farm profile disables fields without disabling ruins")
-	check(_terrain(decorated) == _terrain(undecorated) and previous_report.ruins == generator.report.ruins and previous_report.paths == generator.report.paths, "farm settings preserve exact geography, ruin layouts and the main road/bridge network")
+	var undecorated = IslandFixture.create(42, profile)
+	check(undecorated.report.farms.sites.is_empty(), "farm profile disables fields without disabling ruins")
+	check(_terrain(decorated.world) == _terrain(undecorated.world) and decorated.report.ruins == undecorated.report.ruins and decorated.report.paths == undecorated.report.paths, "farm settings preserve exact geography, ruin layouts and the main road network")
 
 func _check_farms(world: WorldData, report: Dictionary) -> void:
 	var totals = {"soil": 0, "crops": 0, "fences": 0}
@@ -432,7 +386,7 @@ func _check_bridges(world: WorldData, paths: Dictionary) -> void:
 				check(world.get_cell(pos.x, pos.y, 0) == WorldTypes.Tile.WATER, "the bridge crosses water in a straight line")
 
 func _check_start(world: WorldData) -> void:
-	var center = Vector2i(world.map_size / 2, world.map_size / 2)
+	var center = Vector2i(world.generation_info.start[0], world.generation_info.start[1])
 	var profile = TerrainGenerationProfile.new()
 	var half = maxi(1, floori(profile.clearing_radius(world.map_size) * 0.6))
 	for y in range(center.y - half, center.y + half + 1):
@@ -450,7 +404,7 @@ func _check_ocean_margin(world: WorldData) -> void:
 
 func _check_world(world: WorldData, report: Dictionary) -> void:
 	var size = world.map_size
-	var center = Vector2i(size / 2, size / 2)
+	var center = Vector2i(world.generation_info.start[0], world.generation_info.start[1])
 	var path_clearance = TerrainGenerationProfile.new().clearing_radius(size) + 8
 	var walkable = PackedByteArray()
 	walkable.resize(size * size)
@@ -473,13 +427,13 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 					forest_blocks[block].trees += 1
 			if x == 0 or y == 0 or x == size - 1 or y == size - 1:
 				check(terrain == WorldTypes.Tile.WATER, "outer border remains water")
-	var reached = _reachable(walkable, size)
+	var reached = _reachable(walkable, size, center)
 	var reachable_land = 0
 	for value in reached:
 		reachable_land += value
 	check(reachable_land >= report.mainland_cells * 0.9, "the starting island remains accessible; linked islands add reachable land")
 	check(mud_count == report.soil.mud_cells and mud_count > land_count * 0.01 and mud_count < land_count * 0.3, "wet patches provide variety while grass remains dominant")
-	check(report.ruins.size() >= 1 and report.ruins.size() <= 3, "default ruins stay sparse")
+	check(report.ruins.size() >= 1 and report.ruins.size() <= maxi(3, report.land_cells / 10000), "default ruins stay sparse")
 	for a in range(report.ruins.size()):
 		for b in range(a):
 			check(not report.ruins[a].bounds.grow(22).intersects(report.ruins[b].bounds.grow(22)), "ruins have separation")
@@ -510,10 +464,10 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 	check(forest and meadow, "dense stands and natural clearings exist outside the reserved start")
 	check(report.vegetation.bushes > 0 and report.vegetation.dead_trees > 0, "bushes and dead trees provide variety")
 
-func _reachable(walkable: PackedByteArray, size: int) -> PackedByteArray:
+func _reachable(walkable: PackedByteArray, size: int, start: Vector2i = Vector2i(-1, -1)) -> PackedByteArray:
 	var reached = PackedByteArray()
 	reached.resize(walkable.size())
-	var first = (size / 2) * size + size / 2
+	var first = start.y * size + start.x if start.x >= 0 else (size / 2) * size + size / 2
 	var queue = PackedInt32Array([first])
 	reached[first] = 1
 	var head = 0

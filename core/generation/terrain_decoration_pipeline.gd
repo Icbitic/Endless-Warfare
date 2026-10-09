@@ -33,12 +33,9 @@ func generate(world: WorldData, context: TerrainGenerationContext, timings: Dict
 	var vegetation = VegetationPass.new().generate(world, context)
 	timings.vegetation_ms = (Time.get_ticks_usec() - started) / 1000.0
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(), "start": [context.center.x, context.center.y]}
-	if not context.archipelago_sites.is_empty():
-		world.generation_info.geography = OceanGeography.from_context(context)
 	world.notifications_enabled = previous_notifications
-	return {"mainland_cells": context.mainland_cells, "land_cells": context.land_cells, "islands": context.islands.duplicate(true), "coast_islands": maxi(1, context.island_sites.size()),
-		"rivers": context.river_count, "ponds": context.pond_count, "soil": soil, "beaches": beaches, "ruins": context.ruins.duplicate(true), "paths": paths, "farms": farms, "vegetation": vegetation, "timings_ms": timings,
-		"geography": world.generation_info.get("geography", {})}
+	return {"mainland_cells": context.mainland_cells, "land_cells": context.land_cells, "islands": context.islands.duplicate(true),
+		"ponds": context.pond_count, "soil": soil, "beaches": beaches, "ruins": context.ruins.duplicate(true), "paths": paths, "farms": farms, "vegetation": vegetation, "timings_ms": timings}
 
 func _materialize(world: WorldData, context: TerrainGenerationContext) -> void:
 	for y in range(context.size):

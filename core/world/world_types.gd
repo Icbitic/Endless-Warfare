@@ -25,3 +25,10 @@ static func coordinate_hash(x: int, y: int, salt: int) -> int:
 	var value = (x * 73856093 ^ y * 19349663 ^ salt * 83492791) & 0x7fffffff
 	value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff
 	return value ^ (value >> 16)
+
+static func chunk_footprint(bounds: Rect2i) -> Rect2i:
+	if not bounds.has_area():
+		return Rect2i()
+	var first = Vector2i(floor_div(bounds.position.x, CHUNK_SIZE), floor_div(bounds.position.y, CHUNK_SIZE))
+	var last = Vector2i(floor_div(bounds.end.x - 1, CHUNK_SIZE), floor_div(bounds.end.y - 1, CHUNK_SIZE))
+	return Rect2i(first, last - first + Vector2i.ONE)

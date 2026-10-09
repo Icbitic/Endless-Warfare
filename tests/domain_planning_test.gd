@@ -19,7 +19,7 @@ func _run() -> void:
 	check(not service.prepare(home, func(_ok): check(false, "a reserved footprint cannot wait for shelf planning")), "reserved island chunks route immediately while their shelf plan warms")
 	check(atlas.cached_partition(Vector2i.ZERO).is_empty(), "direct island ownership does not build a cold plan synchronously")
 	check(atlas.domain_for_chunk(home) == "island:" + island.id, "reserved footprints have authoritative ownership before planning")
-	var coords = OceanAtlas._chunk_footprint(island.bounds).end + Vector2i(2, 0)
+	var coords = WorldTypes.chunk_footprint(island.bounds).end + Vector2i(2, 0)
 	while not DomainAtlas.reserved_domain(coords, atlas.ownership_candidates(coords)).is_empty() or not DomainAtlas.reserved_domain(coords + Vector2i.RIGHT, atlas.ownership_candidates(coords)).is_empty():
 		coords += Vector2i.RIGHT
 	var completed = {"count": 0}
@@ -53,7 +53,7 @@ func _run() -> void:
 	service.shutdown()
 	# A fresh host has neither recipes nor ownership. Discovery must run on a
 	# worker and release reserved land before the much larger water plan finishes.
-	OceanAtlas.clear_cache()
+	WorldRegions.clear_cache()
 	var cold = DomainAtlas.new(12345)
 	var cold_service = DomainPlanningService.new(cold, 1)
 	var discovered = {"value": false}

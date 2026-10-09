@@ -101,14 +101,11 @@ func _island_sites() -> Array:
 	if world.is_ocean():
 		var result = []
 		var cell: Vector2i = game.camera.focus_cell()
-		for arch in OceanAtlas.query(Rect2i(cell - Vector2i.ONE * 12000, Vector2i.ONE * 24000), world.world_seed, world.generation_info.profile.ocean_density, world.generation_info.profile.ocean_island_scale):
+		for arch in ArchipelagoAtlas.query(Rect2i(cell - Vector2i.ONE * 12000, Vector2i.ONE * 24000), world.world_seed, TerrainGenerationProfile.from_dictionary(world.generation_info.profile)):
 			result.append_array(arch.islands)
 		result.sort_custom(func(a, b): return Vector2(a.center - cell).length_squared() < Vector2(b.center - cell).length_squared())
 		return result
-	if world.is_procedural():
-		var profile = TerrainGenerationProfile.from_dictionary(world.generation_info.profile)
-		return OceanLayoutPlan.create(world.map_size, world.world_seed, profile).island_groups
-	return world.generation_info.get("geography", {}).get("island_groups", [])
+	return []
 
 func _islands() -> void:
 	if not game.session.world:

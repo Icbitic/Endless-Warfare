@@ -50,13 +50,11 @@ func _run():
 	var ruins_gallery = Image.create(2080, 2080, false, Image.FORMAT_RGB8)
 	ruins_gallery.fill(Color("#19212a"))
 	for index in range(SEEDS.size()):
-		var world = WorldData.new(256, SEEDS[index])
-		var generator = TerrainGenerator.new()
-		if generator.generate(world) != OK:
-			quit(1)
-			return
+		var fixture = IslandFixture.create(SEEDS[index], null, true)
+		var world: WorldData = fixture.world
+		var report: Dictionary = fixture.report
 		renderer.position = Vector2.ZERO
-		renderer.scale = Vector2(0.5, 0.5)
+		renderer.scale = Vector2.ONE * minf(0.5, 1024.0 / (world.map_size * WorldTypes.CELL_SIZE))
 		label.text = "Seed %d" % SEEDS[index]
 		renderer.bind_world(world)
 		if not await _wait_for_view(renderer):
@@ -70,7 +68,7 @@ func _run():
 			return
 		image.convert(Image.FORMAT_RGB8)
 		gallery.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i(index % 2, index / 2) * 1056)
-		print("TERRAIN_PREVIEW: seed=", SEEDS[index], " islands=", generator.report.islands, " soil=", generator.report.soil, " ruins=", generator.report.ruins, " paths=", generator.report.paths, " timings=", generator.report.timings_ms)
+		print("TERRAIN_PREVIEW: seed=", SEEDS[index], " islands=", report.islands, " soil=", report.soil, " ruins=", report.ruins, " paths=", report.paths, " timings=", report.timings_ms)
 		renderer.scale = Vector2.ONE * 3.0
 		renderer.position = Vector2(viewport.size) * 0.5 - Vector2(_mud_focus(world)) * WorldTypes.CELL_SIZE * 3.0
 		label.text = "Seed %d — muddy banks" % SEEDS[index]
@@ -81,13 +79,13 @@ func _run():
 		if viewport.get_texture().get_image().save_png(directory.path_join("mud-detail-%d.png" % SEEDS[index])) != OK:
 			quit(1)
 			return
-		if not generator.report.ruins.is_empty():
-			var bounds: Rect2i = generator.report.ruins[0].bounds
+		if not report.ruins.is_empty():
+			var bounds: Rect2i = report.ruins[0].bounds
 			var padded_size = (bounds.size + Vector2i.ONE * 24) * WorldTypes.CELL_SIZE
 			var zoom = minf(2.0, minf(viewport.size.x / float(padded_size.x), viewport.size.y / float(padded_size.y)))
 			renderer.scale = Vector2.ONE * zoom
 			renderer.position = Vector2(viewport.size) * 0.5 - Vector2(bounds.get_center()) * WorldTypes.CELL_SIZE * zoom
-			label.text = "Seed %d — abandoned %s" % [SEEDS[index], generator.report.ruins[0].blueprint]
+			label.text = "Seed %d — abandoned %s" % [SEEDS[index], report.ruins[0].blueprint]
 			if not await _wait_for_view(renderer):
 				quit(1)
 				return
@@ -101,10 +99,10 @@ func _run():
 				return
 			detail.convert(Image.FORMAT_RGB8)
 			ruins_gallery.blit_rect(detail, Rect2i(Vector2i.ZERO, detail.get_size()), Vector2i(index % 2, index / 2) * 1056)
-		if not generator.report.paths.connections.is_empty():
-			var bounds: Rect2i = generator.report.paths.connections[0].bounds
-			for connection in generator.report.paths.connections:
-				bounds = bounds.merge(connection.bounds).merge(generator.report.ruins[connection.from].bounds).merge(generator.report.ruins[connection.to].bounds)
+		if not report.paths.connections.is_empty():
+			var bounds: Rect2i = report.paths.connections[0].bounds
+			for connection in report.paths.connections:
+				bounds = bounds.merge(connection.bounds).merge(report.ruins[connection.from].bounds).merge(report.ruins[connection.to].bounds)
 			var padded_size = (bounds.size + Vector2i.ONE * 24) * WorldTypes.CELL_SIZE
 			var zoom = minf(2.0, minf(viewport.size.x / float(padded_size.x), viewport.size.y / float(padded_size.y)))
 			renderer.scale = Vector2.ONE * zoom
@@ -117,8 +115,8 @@ func _run():
 			if viewport.get_texture().get_image().save_png(directory.path_join("road-network-%d.png" % SEEDS[index])) != OK:
 				quit(1)
 				return
-		if not generator.report.paths.bridges.is_empty():
-			var span: Dictionary = generator.report.paths.bridges[0]
+		if not report.paths.bridges.is_empty():
+			var span: Dictionary = report.paths.bridges[0]
 			var center = (Vector2(span.start) + Vector2(span.end) + Vector2.ONE) * 0.5
 			renderer.scale = Vector2.ONE * 4.0
 			renderer.position = Vector2(viewport.size) * 0.5 - center * WorldTypes.CELL_SIZE * 4.0
@@ -130,9 +128,9 @@ func _run():
 			if viewport.get_texture().get_image().save_png(directory.path_join("bridge-detail-%d.png" % SEEDS[index])) != OK:
 				quit(1)
 				return
-		if not generator.report.farms.sites.is_empty():
-			var farm: Dictionary = generator.report.farms.sites[0]
-			var bounds: Rect2i = farm.bounds.merge(generator.report.ruins[farm.site].bounds)
+		if not report.farms.sites.is_empty():
+			var farm: Dictionary = report.farms.sites[0]
+			var bounds: Rect2i = farm.bounds.merge(report.ruins[farm.site].bounds)
 			for pos in farm.access:
 				bounds = bounds.expand(pos)
 			var pixels = (bounds.size + Vector2i.ONE * 10) * WorldTypes.CELL_SIZE
@@ -150,7 +148,7 @@ func _run():
 				return
 			detail.convert(Image.FORMAT_RGB8)
 			farms_gallery.blit_rect(detail, Rect2i(Vector2i.ZERO, detail.get_size()), Vector2i(index % 2, index / 2) * 1056)
-			print("FARM_PREVIEW: seed=", SEEDS[index], " farms=", generator.report.farms.sites.size(), " cells=", generator.report.farms.soil_cells, " crops=", generator.report.farms.crop_cells, " fences=", generator.report.farms.fence_cells)
+			print("FARM_PREVIEW: seed=", SEEDS[index], " farms=", report.farms.sites.size(), " cells=", report.farms.soil_cells, " crops=", report.farms.crop_cells, " fences=", report.farms.fence_cells)
 	if gallery.save_png(directory.path_join("terrain-gallery.png")) != OK:
 		quit(1)
 		return

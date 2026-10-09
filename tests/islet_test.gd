@@ -25,7 +25,7 @@ func _run() -> void:
 			var geometry = IslandGeometry.generate(island, number, profile, arch)
 			for cell in geometry.context.shores:
 				var point: Vector2i = island.bounds.position + Vector2i(cell % geometry.context.size, cell / geometry.context.size)
-				check(OceanAtlas.reservation_at(arch, WorldData.chunk_at(point)) == island.domain_code, "complete finished coasts fit their reservation without trimming")
+				check(ArchipelagoAtlas.reservation_at(arch, WorldData.chunk_at(point)) == island.domain_code, "complete finished coasts fit their reservation without trimming")
 		# A complete empty chunk separates even conservative major footprints.
 		for chunk in occupied:
 			for offset in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
@@ -37,16 +37,16 @@ func _run() -> void:
 			check(recipe.domain_code == 0 and recipe not in arch.islands, "islets are omitted from domain seeds and home candidates")
 			for chunk in recipe.chunks:
 				shared += int(occupied.has(chunk))
-				check(OceanAtlas.reservation_at(arch, chunk) == occupied.get(chunk, 0), "islets cannot replace another island's chunk reservation")
+				check(ArchipelagoAtlas.reservation_at(arch, chunk) == occupied.get(chunk, 0), "islets cannot replace another island's chunk reservation")
 			if islet.is_empty() or recipe.land_samples < islet.land_samples:
 				islet = recipe
-		check(not islet.is_empty() and OceanAtlas.recipe_for(islet.id, number) == islet, "islet terrain recipes remain recoverable")
+		check(not islet.is_empty() and ArchipelagoAtlas.recipe_for(islet.id, number) == islet, "islet terrain recipes remain recoverable")
 		var geometry = IslandGeometry.generate(islet, number, profile, arch)
 		check(geometry.context.land_cells > 0, "unclaimable islets retain visible terrain")
 		var local_arch = arch.duplicate()
 		local_arch.landforms = [islet]
 		local_arch.islands = []
-		var area = OceanAtlas._chunk_footprint(islet.bounds)
+		var area = WorldTypes.chunk_footprint(islet.bounds)
 		var envelope = DomainEnvelope.geography(area, number, [local_arch], profile)
 		check(envelope.coast.get_true_bit_count() == 0, "islets never create a coastal domain belt")
 		var generated = OceanTerrain.generate_region(ProceduralTerrain.region_at(islet.center), number, profile, ContentCatalog.built_in())
@@ -85,10 +85,12 @@ func _check_shared_chunk() -> void:
 		sources.append({"world": source, "heights": heights})
 	var results = []
 	for order in [[0, 1], [1, 0]]:
-		var baseline = WorldChunkData.new()
-		baseline.elevation.resize(1024)
-		baseline.elevation.fill(-100.0)
-		var chunks = {Vector2i(-1, -2): baseline}
+		var heights = PackedFloat32Array()
+		heights.resize(1024)
+		heights.fill(-100.0)
+		for index in order:
+			heights = TerrainKernel.new().compose_height_grid(bounds.position, bounds.size, heights, features, bounds, index + 1, sources[index].heights)
+		var chunks = TerrainRegionAssembler.from_heights(bounds, heights)
 		for index in order:
 			TerrainRegionAssembler.copy_island(chunks, sources[index], {"bounds": bounds, "code": index + 1}, bounds, features)
 		var chunk: WorldChunkData = chunks[Vector2i(-1, -2)]

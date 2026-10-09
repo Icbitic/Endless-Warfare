@@ -20,14 +20,14 @@ func _run() -> void:
 	quit(0 if failures == 0 else 1)
 
 func _check_generation(seed_value: int) -> void:
-	var generator = TerrainGenerator.new()
-	var world = WorldData.new(256, seed_value)
-	check(generator.generate(world) == OK, "beach map generates")
-	var reported: Dictionary = generator.report.beaches.duplicate()
+	var generated = IslandFixture.create(seed_value)
+	var world: WorldData = generated.world
+	var reported: Dictionary = generated.report.beaches
 	var profile = TerrainGenerationProfile.new()
 	profile.beach_density = 0.0
-	var original = WorldData.new(256, seed_value)
-	check(generator.generate(original, profile) == OK and generator.report.beaches.sand_cells == 0 and generator.report.beaches.wet_sand_cells == 0, "beaches can be disabled")
+	var without_beaches = IslandFixture.create(seed_value, profile)
+	var original: WorldData = without_beaches.world
+	check(without_beaches.report.beaches.sand_cells == 0 and without_beaches.report.beaches.wet_sand_cells == 0, "beaches can be disabled")
 	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, profile)
 	for y in range(world.map_size):
 		for x in range(world.map_size):

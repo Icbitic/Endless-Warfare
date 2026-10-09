@@ -9,12 +9,20 @@
 #include <vector>
 using namespace godot;
 using ew::geography::OceanField;
+
+namespace {
+bool valid_grid(Vector2i origin, Vector2i size, int64_t stride) {
+    return size.x > 0 && size.y > 0 && int64_t(size.x) * size.y <= 1048576 && stride >= 1 && stride <= 1024 &&
+           int64_t(origin.x) + int64_t(size.x - 1) * stride <= std::numeric_limits<int32_t>::max() &&
+           int64_t(origin.y) + int64_t(size.y - 1) * stride <= std::numeric_limits<int32_t>::max();
+}
+int floor_chunk(int value) { return int(std::floor(double(value) / 32)); }
+} // namespace
+
 PackedFloat32Array TerrainKernel::elevation_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
                                              int64_t stride) {
     PackedFloat32Array result;
-    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 1048576 || stride < 1 || stride > 1024 ||
-        int64_t(origin.x) + (size.x - 1) * stride > std::numeric_limits<int32_t>::max() ||
-        int64_t(origin.y) + (size.y - 1) * stride > std::numeric_limits<int32_t>::max())
+    if (!valid_grid(origin, size, stride))
         return result;
     OceanField field(seed, arches);
     result.resize(size.x * size.y);
@@ -36,9 +44,7 @@ PackedFloat32Array TerrainKernel::seabed_grid(Vector2i origin, Vector2i size, in
 
 PackedInt32Array TerrainKernel::feature_grid(Vector2i origin, Vector2i size, Array arches, int64_t stride) {
     PackedInt32Array result;
-    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 1048576 || stride < 1 || stride > 1024 ||
-        int64_t(origin.x) + (size.x - 1) * stride > std::numeric_limits<int32_t>::max() ||
-        int64_t(origin.y) + (size.y - 1) * stride > std::numeric_limits<int32_t>::max())
+    if (!valid_grid(origin, size, stride))
         return result;
     OceanField field(0, arches);
     result.resize(size.x * size.y);
@@ -46,6 +52,53 @@ PackedInt32Array TerrainKernel::feature_grid(Vector2i origin, Vector2i size, Arr
     for (int y = 0; y < size.y; ++y)
         for (int x = 0; x < size.x; ++x)
             out[y * size.x + x] = field.feature(origin + Vector2i(x * stride, y * stride));
+    return result;
+}
+
+PackedFloat32Array TerrainKernel::compose_height_grid(Vector2i origin, Vector2i size,
+        const PackedFloat32Array &base, const PackedInt32Array &features, Rect2i bounds, int64_t code,
+        const PackedFloat32Array &heights, int64_t stride) {
+    const int64_t count = int64_t(size.x) * size.y;
+    if (!valid_grid(origin, size, stride) || !valid_grid(bounds.position, bounds.size, 1) || code < 1 ||
+        base.size() != count || features.size() != count || heights.size() != int64_t(bounds.size.x) * bounds.size.y)
+        return {};
+    auto result = base;
+    auto out = result.ptrw();
+    const auto identity = features.ptr();
+    const auto overlay = heights.ptr();
+    for (int y = 0; y < size.y; ++y) {
+        const int64_t local_y = int64_t(origin.y) + y * stride - bounds.position.y;
+        if (local_y < 0 || local_y >= bounds.size.y) continue;
+        for (int x = 0; x < size.x; ++x) {
+            const int64_t local_x = int64_t(origin.x) + x * stride - bounds.position.x;
+            if (local_x < 0 || local_x >= bounds.size.x) continue;
+            const int index = y * size.x + x;
+            const float height = overlay[local_y * bounds.size.x + local_x];
+            // Terrain identity preserves pools; positive finished land is
+            // complete, and overlapping open-water aprons use the shallowest.
+            if (identity[index] == code || height > 0)
+                out[index] = height;
+            else if (identity[index] == 0)
+                out[index] = std::max(out[index], height);
+        }
+    }
+    return result;
+}
+
+Array TerrainKernel::land_chunks(Vector2i origin, Vector2i size, const PackedFloat32Array &heights) {
+    Array result;
+    if (!valid_grid(origin, size, 1) || heights.size() != int64_t(size.x) * size.y) return result;
+    const Vector2i first(floor_chunk(origin.x), floor_chunk(origin.y));
+    const Vector2i last(floor_chunk(origin.x + size.x - 1), floor_chunk(origin.y + size.y - 1));
+    const int width = last.x - first.x + 1;
+    std::vector<bool> occupied(width * (last.y - first.y + 1), false);
+    const auto in = heights.ptr();
+    for (int y = 0; y < size.y; ++y)
+        for (int x = 0; x < size.x; ++x)
+            if (in[y * size.x + x] > 0)
+                occupied[(floor_chunk(origin.y + y) - first.y) * width + floor_chunk(origin.x + x) - first.x] = true;
+    for (int i = 0; i < int(occupied.size()); ++i)
+        if (occupied[i]) result.append(first + Vector2i(i % width, i / width));
     return result;
 }
 

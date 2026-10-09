@@ -19,7 +19,7 @@ func _run() -> void:
 		await _cluster_gallery(directory)
 		quit(0)
 		return
-	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
+	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, seed_value)
 	var extent = arch.bounds
 	if not args.has("--closeups") and not args.has("--birds-eye") and not args.has("--silhouettes-only"):
 		_chart(extent, 1024).save_png(directory.path_join("archipelago.png"))
@@ -65,20 +65,16 @@ func _run() -> void:
 	quit(0)
 
 func _chart(area: Rect2i, resolution: int) -> Image:
-	var arches = OceanAtlas.query(area, seed_value)
-	var elevation = OceanElevation.new(seed_value, arches)
-	var image = Image.create(resolution, resolution, false, Image.FORMAT_RGB8)
-	for y in range(resolution):
-		for x in range(resolution):
-			var cell = area.position + Vector2i(x * area.size.x / resolution, y * area.size.y / resolution)
-			var height = elevation.seabed(cell)
-			for arch in arches:
-				if not arch.bounds.has_point(cell):
-					continue
-				for recipe in arch.landforms:
-					if recipe.bounds.has_point(cell):
-						height = maxf(height, elevation.height(cell, recipe))
-			image.set_pixel(x, y, _color(height))
+	var profile = TerrainGenerationProfile.new()
+	var regions = WorldRegions.query(area, seed_value, profile)
+	var stride = maxi(1, ceili(maxf(area.size.x, area.size.y) / resolution))
+	var size = (area.size - Vector2i.ONE) / stride + Vector2i.ONE
+	var heights: PackedFloat32Array = WorldEnvironmentSampler.sample(area.position, size, seed_value, profile, regions, stride).heights
+	var image = Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
+	for y in range(size.y):
+		for x in range(size.x):
+			image.set_pixel(x, y, _color(heights[y * size.x + x]))
+	image.resize(resolution, resolution, Image.INTERPOLATE_NEAREST)
 	return image
 
 func _color(height: float) -> Color:
@@ -155,7 +151,7 @@ func _birds_eye(directory: String, selected: Dictionary) -> void:
 		{"name": "archipelago-overview", "title": "Inside the starting archipelago", "area": local, "bar": 1000},
 		{"name": "cluster-overview", "title": "A closer look at one island cluster", "area": core, "bar": 250, "group": selected.groups[0].id}]:
 		var area = _fit_chart(view.area, graph_size)
-		var arches = OceanAtlas.query(area, seed_value)
+		var arches = ArchipelagoAtlas.query(area, seed_value)
 		var canvas = ChartCanvas.new()
 		canvas.title = view.title
 		canvas.area = area
@@ -187,7 +183,7 @@ func _silhouettes(directory: String) -> void:
 	var water = (load("res://asset/Tiles.png") as Texture2D).get_image().get_pixel(64, 24)
 	canvas.water = water
 	for number in [1, 42, 12345, 7777, 934095, 8675309]:
-		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
+		var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, number)
 		var feature = OceanTerrain.generate_island(arch.islands[0], number, TerrainGenerationProfile.new(), ContentCatalog.built_in())
 		var world: WorldData = feature.world
 		var image = Image.create(world.map_size, world.map_size, false, Image.FORMAT_RGB8)
@@ -215,7 +211,7 @@ func _cluster_gallery(directory: String) -> void:
 	canvas.footnote = "Finished coastlines and pools. Each grouping is fitted separately; dimensions show its actual world scale."
 	var samples = []
 	for number in [1, 42, 12345, 991, 19281, 30847]:
-		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
+		var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, number)
 		var area: Rect2i = arch.islands[0].bounds
 		for recipe in arch.landforms:
 			area = area.merge(recipe.bounds)
@@ -262,9 +258,9 @@ func _land_chart(area: Rect2i, pixels: Vector2i, arches: Array, number: int, sta
 			var last = Vector2i((Vector2(recipe.bounds.end - area.position) * scale).ceil()).min(pixels)
 			if first.x >= last.x or first.y >= last.y:
 				continue
-			var geometry = IslandGeometry.generate(recipe, number, profile, arch)
+			var geometry = IslandGeometry.baseline(recipe, number, profile, arch)
 			var heights: PackedFloat32Array = geometry.heights
-			land_cells += geometry.context.land_cells
+			land_cells += geometry.land_cells
 			radius_sum += recipe.radius
 			count += 1
 			var painted = false
@@ -415,4 +411,4 @@ func materialize_view(world: WorldData, area: Rect2i):
 		for x in range(first.x, last.x + 1):
 			var coords = Vector2i(x, y)
 			if not world.regions.has(coords):
-				world.install_region(coords, ProceduralTerrain.generate_region(coords, world.map_size, world.world_seed, profile, world.content))
+				world.install_region(coords, ProceduralTerrain.generate_region(coords, world.world_seed, profile, world.content))

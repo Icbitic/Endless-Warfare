@@ -12,6 +12,8 @@ var queue: Array[Vector2i] = []
 var cache: Dictionary = {}
 var order: Array[Vector2i] = []
 var worker_budget = 2
+var pending = 0
+var _closed = false
 
 func _init(seed_number: int, settings: TerrainGenerationProfile, workers: int = 2):
 	seed_value = seed_number
@@ -19,13 +21,21 @@ func _init(seed_number: int, settings: TerrainGenerationProfile, workers: int = 
 	worker_budget = clampi(workers, 1, 8)
 
 func request(coords: Vector2i, callback: Callable):
-	var region = ProceduralTerrain.region_at(coords * 32)
-	if cache.has(region):
-		callback.call(cache[region].get(coords))
-		return
-	if waiting.size() >= MAX_PENDING and not waiting.has(region):
+	if _closed:
 		callback.call(null)
 		return
+	var region = ProceduralTerrain.region_at(coords * 32)
+	if cache.has(region):
+		order.erase(region)
+		order.append(region)
+		callback.call(cache[region].get(coords))
+		return
+	# Bound callers, not only unique regions: hundreds of clients can wait on
+	# one region. Coalescing must not bypass admission control.
+	if pending >= MAX_PENDING:
+		callback.call(null)
+		return
+	pending += 1
 	if not waiting.has(region):
 		waiting[region] = []
 		queue.append(region)
@@ -49,6 +59,7 @@ func poll():
 				cache.erase(order.pop_front())
 		var callbacks: Array = waiting.get(region, [])
 		waiting.erase(region)
+		pending -= callbacks.size()
 		for entry in callbacks:
 			entry.callback.call(result.get("chunks", {}).get(entry.coords))
 	while jobs.size() < worker_budget and not queue.is_empty():
@@ -58,6 +69,16 @@ func poll():
 		jobs[region] = {"box": box, "task": task}
 
 func shutdown():
+	_closed = true
 	for entry in jobs.values():
 		WorkerThreadPool.wait_for_task_completion(entry.task)
 	jobs.clear()
+	var callbacks = waiting.values()
+	waiting.clear()
+	queue.clear()
+	cache.clear()
+	order.clear()
+	pending = 0
+	for entries in callbacks:
+		for entry in entries:
+			entry.callback.call(null)

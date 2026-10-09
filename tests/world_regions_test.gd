@@ -1,0 +1,75 @@
+extends SceneTree
+
+var failures = 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(value: bool, message: String) -> void:
+	if not value:
+		failures += 1
+		push_error("WORLD_REGIONS: " + message)
+
+func _run() -> void:
+	_check_native_composition()
+	var profile = TerrainGenerationProfile.new()
+	WorldRegions.clear_cache()
+	var area = Rect2i(-80000, -50000, 160000, 100000)
+	var plans = WorldRegionPlanner.query(area, 12345, profile)
+	check(not plans.is_empty() and WorldRegions.stats().builds == 0, "planning does not materialize fields")
+	for plan in plans:
+		var again = WorldRegionPlanner.at(plan.address, 12345, profile)
+		check(again.id == plan.id and again.seed_value == plan.seed_value and again.bounds == plan.bounds, "plans are coordinate-addressed and independent of query order")
+		check(WorldRegionPlanner.address_at(plan.center) == plan.address, "jitter stays in the planning cell")
+		for other in plans:
+			if plan.id != other.id:
+				check(Vector2(plan.center - other.center).length() >= WorldRegionPlanner.MIN_SEPARATION, "regions have disjoint bounded influences")
+	check(WorldRegionPlanner.at(Vector2i(2147483647, 0), 12345, profile) == null, "out-of-world plans are rejected before coordinate multiplication")
+	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, 12345, profile)
+	check(arch.is_read_only() and arch.landforms.is_read_only() and arch.landforms[0].is_read_only(), "published region containers are immutable")
+	ArchipelagoAtlas.archipelago(Vector2i.ZERO, 12345, profile)
+	check(WorldRegions.stats().builds == 1 and WorldRegions.stats().hits == 1, "the typed island view reuses the common region cache")
+	var recipe: Dictionary = arch.islands[0]
+	IslandGeometry.clear_cache()
+	var first = IslandGeometry.generate(recipe, 12345, profile, arch)
+	var second = IslandGeometry.generate(recipe, 12345, profile, arch)
+	check(IslandGeometry.stats().builds == 1 and first.context != second.context, "geometry is shared while decoration contexts are worker-owned")
+	first.context.land[0] = 1
+	first.context.islands[0].cells = -1
+	first.heights[0] = 123.0
+	check(second.context.land[0] == 0 and second.context.islands[0].cells > 0 and second.heights[0] < 0.0, "caller mutations cannot change cached geometry or another worker")
+	var decoration_only = profile.copy()
+	decoration_only.tree_density = 0.0
+	IslandGeometry.generate(recipe, 12345, decoration_only, arch)
+	check(IslandGeometry.stats().builds == 1, "decoration-only settings reuse finished geography")
+	var no_pools = profile.copy()
+	no_pools.pond_density = 0.0
+	var changed = IslandGeometry.generate(recipe, 12345, no_pools, arch)
+	check(IslandGeometry.stats().builds == 2 and changed.context.pond_count == 0, "geometry settings invalidate the shared baseline")
+	var content = ContentCatalog.built_in()
+	OceanTerrain.clear_cache()
+	var decorated = OceanTerrain.generate_island(recipe, 12345, profile, content, arch)
+	var center: Vector2i = recipe.center - recipe.bounds.position
+	var before = decorated.world.get_cell(center.x, center.y, 0)
+	decorated.world.set_cell(center.x, center.y, 0, WorldTypes.Tile.WATER)
+	var again = OceanTerrain.generate_island(recipe, 12345, profile, content, arch)
+	check(again.world.get_cell(center.x, center.y, 0) == before and OceanTerrain.stats().builds == 1, "mutable caller worlds do not leak edits into cached decoration")
+	print("WORLD_REGIONS_RESULT: ", "PASS" if failures == 0 else "FAIL", "; failures=", failures)
+	quit(0 if failures == 0 else 1)
+
+func _check_native_composition() -> void:
+	var kernel = TerrainKernel.new()
+	var metadata = [{"id": "activity-area", "bounds": Rect2i(-32, -32, 64, 64)}]
+	var environment = WorldEnvironmentSampler.sample(Vector2i(-16, -16), Vector2i(2, 2), 12345, TerrainGenerationProfile.new(), metadata, 32)
+	check(environment.heights == kernel.seabed_grid(Vector2i(-16, -16), Vector2i(2, 2), 12345, [], 32) and environment.landforms.is_empty(), "metadata-only regions leave background geography unchanged")
+	var base = PackedFloat32Array([-100, -100, -100, -100])
+	var identities = PackedInt32Array([1, 2, 2, 0])
+	var overlay = PackedFloat32Array([-9, -3, 7, -5])
+	var composed = kernel.compose_height_grid(Vector2i(-2, -1), Vector2i(4, 1), base, identities, Rect2i(-2, -1, 4, 1), 1, overlay)
+	check(composed == PackedFloat32Array([-9, -100, 7, -5]), "composition preserves owned pools, complete land and shallow open-water aprons")
+	check(base == PackedFloat32Array([-100, -100, -100, -100]) and overlay[0] == -9, "composition does not mutate source buffers")
+	var coarse = kernel.compose_height_grid(Vector2i(-2, -1), Vector2i(2, 1), PackedFloat32Array([-100, -100]), PackedInt32Array([1, 2]), Rect2i(-2, -1, 4, 1), 1, overlay, 2)
+	check(coarse == PackedFloat32Array([composed[0], composed[2]]), "strided composition samples exactly the same finished heights")
+	check(kernel.compose_height_grid(Vector2i.ZERO, Vector2i(2, 1), base, identities, Rect2i(0, 0, 4, 1), 1, overlay).is_empty(), "malformed sample buffers are rejected")
+	var chunks = kernel.land_chunks(Vector2i(-1, -1), Vector2i(2, 2), PackedFloat32Array([1, 1, 1, 1]))
+	check(chunks == [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i.ZERO], "finished coast footprints use correct signed chunk boundaries")

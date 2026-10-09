@@ -16,9 +16,9 @@ func _run() -> void:
 	for family in range(4):
 		for composition in range(4):
 			var center = Vector2i(-317, 251)
-			var arch = kernel.archipelago_geography(center, OceanAtlas.REACH, 12345, 38101, 0.5, family, composition)
+			var arch = kernel.archipelago_geography(center, WorldRegionPlanner.REACH, 12345, 38101, 0.5, family, composition)
 			check(arch.landforms.size() >= 40 and arch.home_count >= 5, "every geographic family/composition has useful islands")
-			var again = kernel.archipelago_geography(center, OceanAtlas.REACH, 12345, 38101, 0.5, family, composition)
+			var again = kernel.archipelago_geography(center, WorldRegionPlanner.REACH, 12345, 38101, 0.5, family, composition)
 			check(arch.elevation == again.elevation and arch.chunk_domains == again.chunk_domains and arch.field_features == again.field_features and arch.landforms == again.landforms,
 				"signed fields and island identities are reproducible")
 			var hasher = HashingContext.new()
@@ -41,7 +41,7 @@ func _run() -> void:
 					for chunk in recipe.chunks:
 						check(not occupied.has(chunk), "substantial land footprints never share a chunk")
 						occupied[chunk] = recipe.domain_code
-						check(OceanAtlas.reservation_at(arch, chunk) == recipe.domain_code, "indexed reservations identify their substantial island")
+						check(ArchipelagoAtlas.reservation_at(arch, chunk) == recipe.domain_code, "indexed reservations identify their substantial island")
 				else:
 					check(recipe not in arch.islands and recipe.domain_code == 0, "unclaimable islets never reserve a domain")
 			check(largest > 4 * float(land_samples) / arch.landforms.size(), "island sizes have a substantial hierarchy")
@@ -58,7 +58,7 @@ func _run() -> void:
 			var features = kernel.feature_grid(recipe.bounds.position, recipe.bounds.size, [arch])
 			for cell in range(0, heights.size(), 31):
 				var point: Vector2i = recipe.bounds.position + Vector2i(cell % recipe.bounds.size.x, cell / recipe.bounds.size.x)
-				check(features[cell] == OceanAtlas.landform_at(arch, point), "sparse and batched terrain identity agree")
+				check(features[cell] == ArchipelagoAtlas.landform_at(arch, point), "sparse and batched terrain identity agree")
 				if features[cell] == recipe.code:
 					check(heights[cell] == regional[cell], "island heights are sampled from the shared field without independent stamps")
 				else:

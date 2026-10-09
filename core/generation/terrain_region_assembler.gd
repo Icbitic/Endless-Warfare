@@ -1,27 +1,12 @@
 class_name TerrainRegionAssembler
 extends RefCounted
 
-# Copy a complete feature into region-owned chunks. Offsets and clipping stay
-# integer-addressed, including negative coordinates; no source buffer is shared.
-static func copy_feature(chunks: Dictionary, source: WorldData, origin: Vector2i, bounds: Rect2i) -> void:
-	var overlap = Rect2i(origin, Vector2i.ONE * source.map_size).intersection(bounds)
-	for y in range(overlap.position.y, overlap.end.y):
-		for x in range(overlap.position.x, overlap.end.x):
-			var point = Vector2i(x, y)
-			var local = point - origin
-			var tile = source.get_cell(local.x, local.y, 0)
-			if tile != WorldTypes.Tile.WATER:
-				write_cell(chunks, point, 0, tile)
-	for source_coords in source.chunks:
-		for local in source.chunks[source_coords].objects:
-			var point = origin + source_coords * WorldTypes.CHUNK_SIZE + Vector2i(local.x, local.y)
-			if bounds.has_point(point):
-				write_cell(chunks, point, local.z, source.chunks[source_coords].objects[local])
-
+# Copy terrain and decoration into region-owned chunks. Elevation has already
+# been composed by WorldEnvironmentSampler; this stage does not shape coasts.
 static func copy_island(chunks: Dictionary, feature: Dictionary, recipe: Dictionary, bounds: Rect2i, features: PackedInt32Array) -> void:
 	var source: WorldData = feature.world
 	var overlap: Rect2i = recipe.bounds.intersection(bounds)
-	var chunk_area = OceanAtlas._chunk_footprint(overlap)
+	var chunk_area = WorldTypes.chunk_footprint(overlap)
 	for cy in range(chunk_area.position.y, chunk_area.end.y):
 		for cx in range(chunk_area.position.x, chunk_area.end.x):
 			var coords = Vector2i(cx, cy)
@@ -35,17 +20,29 @@ static func copy_island(chunks: Dictionary, feature: Dictionary, recipe: Diction
 					var owner = features[(y - bounds.position.y) * bounds.size.x + x - bounds.position.x]
 					var height: float = feature.heights[local.y * source.map_size + local.x]
 					if owner == recipe.code or height > 0.0:
-						chunk.elevation[index] = height
 						chunk.terrain[index] = source.get_cell(local.x, local.y, 0)
-					elif owner == 0:
-						# Water aprons combine by the shallowest slope. Feature
-						# identity preserves pools even when islets share a chunk.
-						chunk.elevation[index] = maxf(chunk.elevation[index], height)
 	for source_coords in source.chunks:
 		for local in source.chunks[source_coords].objects:
 			var point: Vector2i = recipe.bounds.position + source_coords * 32 + Vector2i(local.x, local.y)
 			if bounds.has_point(point):
 				write_cell(chunks, point, local.z, source.chunks[source_coords].objects[local])
+
+# Slice rows instead of copying individual elevation cells in GDScript.
+static func from_heights(bounds: Rect2i, heights: PackedFloat32Array) -> Dictionary:
+	assert(bounds.has_area() and bounds.position.x % WorldTypes.CHUNK_SIZE == 0 and bounds.position.y % WorldTypes.CHUNK_SIZE == 0 and bounds.size.x % WorldTypes.CHUNK_SIZE == 0 and bounds.size.y % WorldTypes.CHUNK_SIZE == 0, "Storage assembly requires complete chunk-aligned regions")
+	assert(heights.size() == bounds.size.x * bounds.size.y, "Every region cell needs an elevation sample")
+	var chunks = {}
+	var footprint = WorldTypes.chunk_footprint(bounds)
+	for cy in range(footprint.position.y, footprint.end.y):
+		for cx in range(footprint.position.x, footprint.end.x):
+			var coords = Vector2i(cx, cy)
+			var chunk = WorldChunkData.new()
+			var local = coords * WorldTypes.CHUNK_SIZE - bounds.position
+			for y in range(WorldTypes.CHUNK_SIZE):
+				var start = (local.y + y) * bounds.size.x + local.x
+				chunk.elevation.append_array(heights.slice(start, start + WorldTypes.CHUNK_SIZE))
+			chunks[coords] = chunk
+	return chunks
 
 static func write_cell(chunks: Dictionary, position: Vector2i, layer: int, tile: int) -> void:
 	var coords = WorldData.chunk_at(position)

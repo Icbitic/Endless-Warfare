@@ -15,7 +15,7 @@ static func _plan(arch: Dictionary) -> Dictionary:
 	var footprints: Array[Rect2i] = []
 	var bounds = Rect2i()
 	for island in arch.islands:
-		var footprint = OceanAtlas._chunk_footprint(island.bounds)
+		var footprint = WorldTypes.chunk_footprint(island.bounds)
 		footprints.append(footprint)
 		bounds = footprint if not bounds.has_area() else bounds.merge(footprint)
 	# Padding keeps circular closing away from the bitmap border. It is working

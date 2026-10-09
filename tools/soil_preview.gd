@@ -16,7 +16,7 @@ func _run() -> void:
 	var seed_value = int(args[1]) if args.size() > 1 else 12345
 	DirAccess.make_dir_recursive_absolute(directory)
 	var profile = TerrainGenerationProfile.new()
-	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
+	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, seed_value)
 	var source = OceanTerrain.generate_island(arch.islands[0], seed_value, profile, ContentCatalog.built_in(), arch)
 	if source.error != OK:
 		quit(1)

@@ -22,12 +22,8 @@ func _run() -> void:
 	if DirAccess.make_dir_recursive_absolute(directory) != OK:
 		quit(1)
 		return
-	var world = WorldData.new(256, 99)
-	var generator = TerrainGenerator.new()
-	if generator.generate(world) != OK or generator.report.farms.sites.is_empty():
-		push_error("Preview seed needs a generated field")
-		quit(1)
-		return
+	var fixture = IslandFixture.create(99, null, true)
+	var world: WorldData = fixture.world
 	var canvas = SubViewport.new()
 	canvas.size = Vector2i(1040, 584)
 	canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -36,7 +32,7 @@ func _run() -> void:
 	background.size = Vector2(canvas.size)
 	background.color = Color("19212a")
 	canvas.add_child(background)
-	var farm: Dictionary = generator.report.farms.sites[0]
+	var farm: Dictionary = fixture.report.farms.sites[0]
 	_panel(canvas, Vector2(8, 32), world, _woodland_focus(world), zoom if zoom > 0.0 else 4.0, "Cloud shadows over woodland")
 	_panel(canvas, Vector2(528, 32), world, Vector2(farm.bounds.get_center()) + Vector2(0.5, 0.5), zoom if zoom > 0.0 else 3.0, "Cloud shadows over the fields")
 	var display = TextureRect.new()

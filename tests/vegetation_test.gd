@@ -106,7 +106,8 @@ func _check_eligibility():
 	var fixture = _fixture(12345, WorldTypes.Tile.LAND)
 	var world: WorldData = fixture.world
 	var context: TerrainGenerationContext = fixture.context
-	context.starting_clearings = [{"center": Vector2i(144, 144), "radius": 12}]
+	context.center = Vector2i(144, 144)
+	context.clearing_radius = 12
 	context.cultivated.resize(context.land.size())
 	for y in range(24, 40):
 		for x in range(24, 88):

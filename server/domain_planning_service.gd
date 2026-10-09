@@ -22,17 +22,17 @@ func prepare(coords: Vector2i, callback: Callable) -> bool:
 	var candidates = []
 	var missing = []
 	for site in atlas.ownership_sites(coords):
-		var arch = atlas.cached_archipelago(site.address)
+		var arch = atlas.cached_archipelago(site)
 		if not arch.is_empty():
 			candidates.append(arch)
 		if atlas.cached_partition(site.address).is_empty():
-			missing.append(arch if not arch.is_empty() else site)
+			missing.append({"site": site, "arch": arch})
 	if not DomainAtlas.reserved_domain(coords, candidates).is_empty():
 		# Serve known island footprints immediately and warm their water plan in
 		# the background. First terrain and home commands need no global wait.
-		for arch in missing:
-			if not waiting.has(arch.address):
-				_request(arch, func(_ok): pass)
+		for entry in missing:
+			if not waiting.has(entry.site.address):
+				_request(entry, func(_ok): pass)
 		return false
 	if missing.is_empty():
 		return false
@@ -41,8 +41,8 @@ func prepare(coords: Vector2i, callback: Callable) -> bool:
 		return true
 	pending += 1
 	var request = {"remaining": missing.size(), "ok": true}
-	for arch in missing:
-		_request(arch, func(ok):
+	for entry in missing:
+		_request(entry, func(ok):
 			request.ok = request.ok and ok
 			request.remaining -= 1
 			if request.remaining == 0:
@@ -50,14 +50,14 @@ func prepare(coords: Vector2i, callback: Callable) -> bool:
 				callback.call(request.ok), coords)
 	return true
 
-func _request(arch: Dictionary, callback: Callable, coords: Variant = null) -> void:
-	var address: Vector2i = arch.address
+func _request(entry: Dictionary, callback: Callable, coords: Variant = null) -> void:
+	var address: Vector2i = entry.site.address
 	if not waiting.has(address):
 		if waiting.size() >= MAX_ARCHIPELAGOS:
 			callback.call(false)
 			return
 		waiting[address] = []
-		queue.append(arch)
+		queue.append(entry)
 	waiting[address].append({"callback": callback, "coords": coords})
 
 func poll() -> void:
@@ -77,7 +77,7 @@ func poll() -> void:
 				else:
 					remaining.append(entry)
 			waiting[address] = remaining
-			queue.append(result)
+			queue.append({"site": job.site, "arch": result})
 			continue
 		if not result.is_empty():
 			atlas.cache_geography(address, job.box.arch, result)
@@ -86,15 +86,17 @@ func poll() -> void:
 		for entry in callbacks:
 			entry.callback.call(not result.is_empty())
 	while jobs.size() < worker_budget and not queue.is_empty():
-		var arch = queue.pop_front()
+		var entry = queue.pop_front()
+		var site: WorldRegionPlan = entry.site
+		var arch: Dictionary = entry.arch
 		var profile = atlas.profile.copy()
 		var seed_value = atlas.seed_value
-		var discovery = not arch.has("islands")
+		var discovery = arch.is_empty()
 		var box = {"result": {}, "arch": arch}
 		var task = WorkerThreadPool.add_task(func():
-			box.result = OceanAtlas.archipelago(arch.address, seed_value, profile.ocean_density, profile.ocean_island_scale) if discovery else DomainPartition.create(arch, seed_value, profile),
-			false, "Discover geography %s" % arch.id if discovery else "Plan island domains %s" % arch.id)
-		jobs[arch.address] = {"task": task, "box": box, "phase": "discovery" if discovery else "partition"}
+			box.result = WorldRegions.materialize(site, seed_value, profile) if discovery else DomainPartition.create(arch, seed_value, profile),
+			false, "Discover geography %s" % site.id if discovery else "Plan island domains %s" % site.id)
+		jobs[site.address] = {"task": task, "box": box, "site": site, "phase": "discovery" if discovery else "partition"}
 
 func shutdown() -> void:
 	for job in jobs.values():
@@ -102,3 +104,4 @@ func shutdown() -> void:
 	jobs.clear()
 	waiting.clear()
 	queue.clear()
+	pending = 0

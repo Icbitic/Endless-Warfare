@@ -6,7 +6,7 @@ const OCEAN_BLOCK_CHUNKS = 32
 const COASTAL_REACH = DomainEnvelope.COASTAL_REACH_TILES
 const WATER_REACH = DomainEnvelope.SHELF_REACH_TILES
 # Axis-aligned chart/search bounds, never a circular ownership envelope.
-const OWNERSHIP_REACH = OceanAtlas.REACH + WATER_REACH + WorldTypes.CHUNK_SIZE
+const OWNERSHIP_REACH = WorldRegionPlanner.REACH + WATER_REACH + WorldTypes.CHUNK_SIZE
 const CACHE_LIMIT = 32
 var seed_value: int
 var profile: TerrainGenerationProfile
@@ -22,7 +22,7 @@ func _init(seed_number: int = 12345, settings: TerrainGenerationProfile = null):
 
 func archipelago(address: Vector2i) -> Dictionary:
 	if not _arches.has(address):
-		_arches[address] = OceanAtlas.archipelago(address, seed_value, profile.ocean_density, profile.ocean_island_scale)
+		_arches[address] = ArchipelagoAtlas.archipelago(address, seed_value, profile)
 	cache_archipelago(address, _arches[address])
 	return _arches[address]
 
@@ -38,10 +38,11 @@ func cache_archipelago(address: Vector2i, value: Dictionary) -> void:
 func cached_partition(address: Vector2i) -> Dictionary:
 	return _partitions.get(address, {})
 
-func cached_archipelago(address: Vector2i) -> Dictionary:
+func cached_archipelago(plan: WorldRegionPlan) -> Dictionary:
+	var address = plan.address
 	if _arches.has(address):
 		return _arches[address]
-	var result = OceanAtlas.cached_archipelago(address, seed_value, profile.ocean_island_scale)
+	var result = WorldRegions.cached(plan, seed_value, profile)
 	if not result.is_empty():
 		cache_archipelago(address, result)
 	return result
@@ -52,15 +53,10 @@ func cache_geography(address: Vector2i, arch: Dictionary, value: Dictionary) -> 
 
 func ownership_sites(coords: Vector2i) -> Array:
 	var center = coords * 32 + Vector2i.ONE * 16
-	var address = OceanAtlas.address_at(center)
+	var address = WorldRegionPlanner.address_at(center)
 	if not _sites.has(address):
-		var nearby = []
-		for y in range(address.y - 1, address.y + 2):
-			for x in range(address.x - 1, address.x + 2):
-				var candidate = OceanAtlas.site(Vector2i(x, y), seed_value, profile.ocean_density)
-				if not candidate.is_empty():
-					nearby.append(candidate)
-		_sites[address] = nearby
+		var area = Rect2i(address * WorldRegionPlanner.CELL_SPAN - Vector2i.ONE * (WorldRegionPlanner.CELL_SPAN / 2), Vector2i.ONE * WorldRegionPlanner.CELL_SPAN)
+		_sites[address] = WorldRegionPlanner.query(area.grow(WATER_REACH + WorldTypes.CHUNK_SIZE), seed_value, profile, WorldRegionPlan.Kind.ARCHIPELAGO)
 	_site_order.erase(address)
 	_site_order.append(address)
 	while _site_order.size() > CACHE_LIMIT:
@@ -116,7 +112,7 @@ static func reserved_domain(coords: Vector2i, candidates: Array) -> String:
 	# Reserved land footprints cannot change owner during water allocation.
 	# Their identity is available before expensive shelf planning completes.
 	for arch in candidates:
-		var owner = OceanAtlas.reservation_at(arch, coords)
+		var owner = ArchipelagoAtlas.reservation_at(arch, coords)
 		if owner != 0:
 			return "island:" + arch.islands[owner - 1].id
 	return ""
@@ -140,7 +136,7 @@ func candidate_page(page: int) -> Array:
 	# the exhausted-page cursor, so gateways do not rescan all previous claims.
 	for index in range(page * 16, (page + 1) * 16):
 		var address = _spiral_address(index)
-		if maxi(absi(address.x), absi(address.y)) * OceanAtlas.CELL_SPAN > WorldTypes.OCEAN_COORD_LIMIT - OceanAtlas.CELL_SPAN:
+		if maxi(absi(address.x), absi(address.y)) * WorldRegionPlanner.CELL_SPAN > WorldTypes.OCEAN_COORD_LIMIT - WorldRegionPlanner.CELL_SPAN:
 			continue
 		for island in archipelago(address).get("islands", []):
 			result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": island.archipelago})

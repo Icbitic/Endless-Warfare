@@ -10,16 +10,16 @@ func _run() -> void:
 	var directory = args[0] if not args.is_empty() else "res://builds/bathymetry"
 	DirAccess.make_dir_recursive_absolute(directory)
 	var seed_value = 12345
-	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
-	var extent = Vector2i(OceanAtlas.REACH * 2, roundi(OceanAtlas.REACH * 2 * 0.73))
+	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, seed_value)
+	var extent = Vector2i(WorldRegionPlanner.REACH * 2, roundi(WorldRegionPlanner.REACH * 2 * 0.73))
 	var area = Rect2i(arch.center - extent, extent * 2)
 	var detail = Rect2i(arch.center - extent / 2, extent)
 	var current = OceanElevation.new(seed_value, [arch])
 	var canvas = Chart.new()
 	canvas.overview_size = area.size
 	canvas.detail_size = detail.size
-	canvas.overview = ImageTexture.create_from_image(_map(area, arch, current))
-	canvas.detail = ImageTexture.create_from_image(_map(detail, arch, current))
+	canvas.overview = ImageTexture.create_from_image(_map(area, seed_value))
+	canvas.detail = ImageTexture.create_from_image(_map(detail, seed_value))
 	for index in range(701):
 		var point = Vector2i(area.position.x + index * area.size.x / 700, arch.islands[0].center.y)
 		canvas.section.append(current.seabed(point))
@@ -35,31 +35,24 @@ func _run() -> void:
 	print("BATHYMETRY_PREVIEW: ", "PASS" if error == OK else "FAIL", "; ", ProjectSettings.globalize_path(directory))
 	quit(0 if error == OK else 1)
 
-func _map(area: Rect2i, arch: Dictionary, field: OceanElevation) -> Image:
+func _map(area: Rect2i, seed_value: int) -> Image:
 	var pixels = Vector2i(512, 374)
-	var heights = PackedFloat32Array()
-	heights.resize(pixels.x * pixels.y)
-	for y in range(pixels.y):
-		for x in range(pixels.x):
-			var point = area.position + Vector2i(x * area.size.x / pixels.x, y * area.size.y / pixels.y)
-			heights[y * pixels.x + x] = field.seabed(point)
-	for recipe in arch.landforms:
-		var first = Vector2i((Vector2(recipe.bounds.position - area.position) / Vector2(area.size) * Vector2(pixels)).floor()).max(Vector2i.ZERO)
-		var last = Vector2i((Vector2(recipe.bounds.end - area.position) / Vector2(area.size) * Vector2(pixels)).ceil()).min(pixels)
-		for y in range(first.y, last.y):
-			for x in range(first.x, last.x):
-				var point = area.position + Vector2i(x * area.size.x / pixels.x, y * area.size.y / pixels.y)
-				heights[y * pixels.x + x] = maxf(heights[y * pixels.x + x], field.height(point, recipe))
-	var image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGB8)
-	for y in range(pixels.y):
-		for x in range(pixels.x):
-			var height = heights[y * pixels.x + x]
+	var stride = maxi(1, ceili(maxf(area.size.x / float(pixels.x), area.size.y / float(pixels.y))))
+	var size = (area.size - Vector2i.ONE) / stride + Vector2i.ONE
+	var profile = TerrainGenerationProfile.new()
+	var regions = WorldRegions.query(area, seed_value, profile)
+	var heights: PackedFloat32Array = WorldEnvironmentSampler.sample(area.position, size, seed_value, profile, regions, stride).heights
+	var image = Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
+	for y in range(size.y):
+		for x in range(size.x):
+			var height = heights[y * size.x + x]
 			var color = _color(height)
 			if height < 0.0 and x > 0 and y > 0:
 				var band = floori(-height / 100.0)
-				if band != floori(-heights[y * pixels.x + x - 1] / 100.0) or band != floori(-heights[(y - 1) * pixels.x + x] / 100.0):
+				if band != floori(-heights[y * size.x + x - 1] / 100.0) or band != floori(-heights[(y - 1) * size.x + x] / 100.0):
 					color = color.lightened(0.10)
 			image.set_pixel(x, y, color)
+	image.resize(pixels.x, pixels.y, Image.INTERPOLATE_NEAREST)
 	return image
 
 func _color(height: float) -> Color:

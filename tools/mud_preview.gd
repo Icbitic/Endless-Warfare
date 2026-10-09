@@ -9,7 +9,7 @@ func _run():
 	var args = OS.get_cmdline_user_args()
 	var directory = args[0] if not args.is_empty() else "res://builds/mud"
 	DirAccess.make_dir_recursive_absolute(directory)
-	var arch = OceanAtlas.archipelago(Vector2i.ZERO, 12345)
+	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, 12345)
 	var generated = OceanTerrain.generate_island(arch.islands[0], 12345, TerrainGenerationProfile.new(), ContentCatalog.built_in(), arch)
 	if generated.error != OK:
 		quit(1)

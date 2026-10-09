@@ -17,12 +17,12 @@ func _run() -> void:
 	var high = -INF
 	var max_step = 0.0
 	for seed_value in [1, 42, 12345]:
-		var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
+		var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, seed_value)
 		var field = OceanElevation.new(seed_value, [arch])
 		var center: Vector2i = arch.islands[0].center
 		check(field.seabed(center) > -180.0, "an island cluster rises from a shallow shelf")
-		var previous = field.seabed(arch.center + Vector2i(0, OceanAtlas.REACH))
-		for y in range(OceanAtlas.REACH + 1, OceanAtlas.CELL_SPAN, 16):
+		var previous = field.seabed(arch.center + Vector2i(0, WorldRegionPlanner.REACH))
+		for y in range(WorldRegionPlanner.REACH + 1, WorldRegionPlanner.CELL_SPAN, 16):
 			var value = field.seabed(arch.center + Vector2i(0, y))
 			low = minf(low, value)
 			high = maxf(high, value)
@@ -54,14 +54,13 @@ func _run() -> void:
 	# distant addresses. Query ordering must not introduce seams or stale fields.
 	for base in [Vector2i(-513, -513), Vector2i(-750000000, 314159264), Vector2i(999999400, -999999900)]:
 		var area = Rect2i(base, Vector2i(32, 32))
-		var first = OceanElevation.new(12345, OceanAtlas.query(area.grow(16), 12345))
-		var second = OceanElevation.new(12345, OceanAtlas.query(area.grow(512), 12345))
+		var first = OceanElevation.new(12345, ArchipelagoAtlas.query(area.grow(16), 12345))
+		var second = OceanElevation.new(12345, ArchipelagoAtlas.query(area.grow(512), 12345))
 		for offset in range(32):
 			var point = base + Vector2i(offset, 15)
 			check(first.seabed(point) == second.seabed(point), "neighboring requests agree across signed grid and feature boundaries")
 	check(low < -1200.0 and high - low > 300.0, "open ocean has substantial, varied deep basins")
 	check(max_step < 32.0, "deep-ocean gradients remain smooth between samples")
-	_check_cache()
 	_check_native_grids()
 	_check_native_geometry()
 	_check_final_domain_depth()
@@ -109,24 +108,13 @@ func _check_native_geometry() -> void:
 	authored.resize(2048 * 1024)
 	authored.fill(1)
 	var large = kernel.land_topology(Vector2i(2048, 1024), authored, Vector2i(1024, 512))
-	check(large.islands.size() == 1 and large.mainland_cells == authored.size(), "finite authoring connectivity supports grids larger than island height batches")
+	check(large.islands.size() == 1 and large.mainland_cells == authored.size(), "handcrafted connectivity supports grids larger than island height batches")
 	authored.fill(0)
-	check(kernel.ocean_grid(Vector2i(2048, 1024), authored).count(1) == authored.size(), "finite authoring exterior-ocean scans retain the full supported grid")
+	check(kernel.ocean_grid(Vector2i(2048, 1024), authored).count(1) == authored.size(), "handcrafted exterior-ocean scans retain the full supported grid")
 	check(kernel.land_topology(size, PackedByteArray([1]), Vector2i.ZERO).is_empty()
 		and kernel.ocean_grid(Vector2i.ZERO, land).is_empty()
 		and kernel.coast_depth_grid(size, heights, land, ocean, 0).is_empty(),
 		"native geometry rejects malformed and unbounded requests")
-
-func _check_cache() -> void:
-	OceanTerrain.clear_cache()
-	var heights = PackedFloat32Array()
-	heights.resize(200000)
-	for index in range(10):
-		OceanFeatureCache.store("fixture-%d" % index, {"heights": heights})
-	var stats = OceanFeatureCache.stats()
-	check(stats.cells <= stats.capacity and stats.features < 10, "feature memory stays bounded under eviction pressure")
-	check(OceanFeatureCache.find("fixture-0").is_empty() and not OceanFeatureCache.find("fixture-9").is_empty(), "feature eviction retains recently generated baselines")
-	OceanTerrain.clear_cache()
 
 func _check_native_grids() -> void:
 	var kernel = TerrainKernel.new()
@@ -149,7 +137,7 @@ func _check_native_grids() -> void:
 func _check_final_domain_depth() -> void:
 	var seed_value = 12345
 	var profile = TerrainGenerationProfile.new()
-	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
+	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, seed_value)
 	var field = OceanElevation.new(seed_value, [arch], profile)
 	# Islands are contours of the shared signed field, not separate uplift
 	# stamps. Finishing pools and coasts must also reach domain bathymetry.
@@ -160,7 +148,7 @@ func _check_final_domain_depth() -> void:
 	var local_arch = arch.duplicate()
 	local_arch.islands = [recipe]
 	local_arch.landforms = [recipe]
-	var bounds = OceanAtlas._chunk_footprint(recipe.bounds).grow(3)
+	var bounds = WorldTypes.chunk_footprint(recipe.bounds).grow(3)
 	var depths: PackedFloat32Array = DomainEnvelope.geography(bounds, seed_value, [local_arch], profile).depths
 	var lifted = false
 	for y in range(bounds.size.y):
@@ -170,11 +158,11 @@ func _check_final_domain_depth() -> void:
 				for dx in range(-2, 3):
 					var point = (bounds.position + Vector2i(x + dx, y + dy)) * 32 + Vector2i(16, 16)
 					var height = field.seabed(point)
-					if recipe.bounds.has_point(point) and OceanAtlas.landform_at(arch, point) in [0, recipe.code]:
+					if recipe.bounds.has_point(point) and ArchipelagoAtlas.landform_at(arch, point) in [0, recipe.code]:
 						var local: Vector2i = point - recipe.bounds.position
-						height = source.heights[local.y * recipe.bounds.size.x + local.x] if OceanAtlas.landform_at(arch, point) == recipe.code else maxf(height, source.heights[local.y * recipe.bounds.size.x + local.x])
+						height = source.heights[local.y * recipe.bounds.size.x + local.x] if ArchipelagoAtlas.landform_at(arch, point) == recipe.code else maxf(height, source.heights[local.y * recipe.bounds.size.x + local.x])
 						lifted = lifted or height > field.seabed(point) + 10.0
-						if OceanAtlas.landform_at(arch, point) == recipe.code:
+						if ArchipelagoAtlas.landform_at(arch, point) == recipe.code:
 							check(field.height(point, recipe) == height, "authoring height samples match the finished streamed island")
 					expected += maxf(0.0, -height)
 			check(is_equal_approx(depths[y * bounds.size.x + x], expected / 25.0), "domain depth is the smoothed final terrain, including submerged slopes and land clamping")

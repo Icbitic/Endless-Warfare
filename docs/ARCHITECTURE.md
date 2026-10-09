@@ -16,6 +16,14 @@ flowchart LR
     H2 --> T2[Bounded terrain workers]
 ```
 
+## Geographic generation
+
+`WorldRegionPlanner` performs cheap, coordinate-addressed placement on the shared planning grid. Typed descriptors contain kind, address, ID, seed, center and bounded influence. `WorldRegions` dispatches descriptors to built-in regional providers; currently `ArchipelagoGenerator` is the only provider. Future ocean activities can occupy planning cells without becoming simulation actors. `ArchipelagoAtlas` provides the island-only view used by ownership and home discovery.
+
+`IslandGeometry` caches finished land, pools, heights, topology and land-chunk footprints. `WorldEnvironmentSampler` composes these with the regional seabed through one native height-composition rule, shared by streaming, domain planning and charts. `OceanTerrain` decorates complete islands and slices results into storage regions. The alternate finite-world layout/generator has been removed; development captures select actual production islands.
+
+Three process-local `GenerationCache` instances bound regional fields, finished geometry and decorated terrain independently. Concurrent same-key requests share one build. Data-only baselines remain read-only; mutable contexts and worlds receive separate buffers. SQL edits and actor state are never stored in generation caches. The server's terrain queue also limits coalesced callers, refreshes LRU on reads and completes queued callbacks during shutdown.
+
 ## Ownership
 
 Land and water share a global 32×32 chunk grid with signed integer coordinates. `DomainAtlas` reconstructs ownership from a seed and settings, independently of exploration order.

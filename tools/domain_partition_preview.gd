@@ -15,7 +15,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(directory)
 	var profile = TerrainGenerationProfile.new()
 	var atlas = DomainAtlas.new(seed_value, profile)
-	var arches = OceanAtlas.query(area.grow(DomainAtlas.WATER_REACH + 32), seed_value, profile.ocean_density, profile.ocean_island_scale)
+	var arches = ArchipelagoAtlas.query(area.grow(DomainAtlas.WATER_REACH + 32), seed_value, profile)
 	var result = {"seed": seed_value, "area": _rect(area), "chunk_size": 32,
 		"ocean_domain_chunks": DomainAtlas.OCEAN_BLOCK_CHUNKS,
 		"generator_version": TerrainGenerationProfile.VERSION, "coastal_reach_tiles": DomainAtlas.COASTAL_REACH,
@@ -73,7 +73,7 @@ func _run() -> void:
 		var scale = Vector2.ONE * LAND_RESOLUTION / Vector2(cells.size)
 		var land_cells = 0
 		for recipe in arch.landforms:
-			var heights: PackedFloat32Array = IslandGeometry.generate(recipe, seed_value, profile, arch).heights
+			var heights: PackedFloat32Array = IslandGeometry.baseline(recipe, seed_value, profile, arch).heights
 			if heights.size() != recipe.bounds.size.x * recipe.bounds.size.y:
 				push_error("Finished elevation export failed: " + recipe.id)
 				quit(1)

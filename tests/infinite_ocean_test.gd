@@ -20,19 +20,19 @@ func _run() -> void:
 	var start = Vector2i(home.center[0], home.center[1])
 	var world = WorldData.new(0, 12345)
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(), "start": home.center, "streaming": ProceduralTerrain.descriptor()}
-	world.install_region(ProceduralTerrain.region_at(start), ProceduralTerrain.generate_region(ProceduralTerrain.region_at(start), 0, 12345, profile, world.content))
+	world.install_region(ProceduralTerrain.region_at(start), ProceduralTerrain.generate_region(ProceduralTerrain.region_at(start), 12345, profile, world.content))
 	check(world.is_walkable(start), "home has a clear usable interior")
 	check(world.contains(Vector2i(-800000000, 900000000)), "world accepts distant signed coordinates")
 	check(WorldData.chunk_at(Vector2i(-1, -33)) == Vector2i(-1, -2), "chunk addressing floors negative integers")
 	check(ProceduralTerrain.region_at(Vector2i(-513, -1)) == Vector2i(-2, -1), "region addressing floors negative integers")
-	var recipe = OceanAtlas.recipe_for(home.island, world.world_seed)
+	var recipe = ArchipelagoAtlas.recipe_for(home.island, world.world_seed)
 	var source = OceanTerrain.generate_island(recipe, world.world_seed, profile, world.content)
 	check(source.error == OK and source.report.land_cells >= 3000, "home is a substantial connected landmass")
 	_check_shape(source, recipe)
 	_check_coast_variants()
 	var region = ProceduralTerrain.region_at(start)
 	OceanTerrain.clear_cache()
-	var original: Dictionary = ProceduralTerrain.generate_region(region, 0, world.world_seed, profile, world.content)
+	var original: Dictionary = ProceduralTerrain.generate_region(region, world.world_seed, profile, world.content)
 	check(_digest(original) == _digest({"chunks": world.chunks}), "independent regeneration is identical, including bathymetry")
 	var before = _digest(original)
 	world.set_cell(start.x, start.y, 2, WorldTypes.Tile.CLEAN_FLOOR)
@@ -46,9 +46,9 @@ func _run() -> void:
 	_check_camera()
 	_check_navigation()
 	# Ocean regions far from any land have real, varying seabed data.
-	var distant = ProceduralTerrain.generate_region(Vector2i(-1400000, 900000), 0, 12345, profile, world.content)
+	var distant = ProceduralTerrain.generate_region(Vector2i(-1400000, 900000), 12345, profile, world.content)
 	check(distant.error == OK and distant.chunks.size() == 256, "distant terrain generates without allocating the intervening ocean")
-	check(_digest(ProceduralTerrain.generate_region(region, 0, world.world_seed, profile, world.content)) == before, "gameplay edits never change the generated baseline")
+	check(_digest(ProceduralTerrain.generate_region(region, world.world_seed, profile, world.content)) == before, "gameplay edits never change the generated baseline")
 	print("INFINITE_OCEAN_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures); elapsed_ms=", Time.get_ticks_msec() - started)
 	quit(0 if failures == 0 else 1)
 
@@ -56,8 +56,8 @@ func _check_atlas() -> void:
 	var broad = 0
 	for seed_value in [1, 42, 12345, 7777, 934095]:
 		var area = Rect2i(-40000, -40000, 80000, 80000)
-		var arches = OceanAtlas.query(area, seed_value)
-		check(arches == OceanAtlas.query(area, seed_value), "regional recipes are deterministic")
+		var arches = ArchipelagoAtlas.query(area, seed_value)
+		check(arches == ArchipelagoAtlas.query(area, seed_value), "regional recipes are deterministic")
 		check(arches.size() >= 4, "large ocean has several distinct archipelagos")
 		for arch in arches:
 			check(arch.groups.size() >= 2 and arch.landforms.size() >= 50, "regional geography contains many islands in distinct neighborhoods")
@@ -77,8 +77,8 @@ func _check_atlas() -> void:
 				print("INFINITE_CLUSTER_SAMPLE: seed=", seed_value, "; islands=", arch.landforms.size(), "; groups=", arch.groups.map(func(group): return group.islands.size()), "; mean_radius=", radius_sum / arch.landforms.size(), "; spread_ratio=", spread)
 				for index in [0, arch.landforms.size() / 2, arch.landforms.size() - 1]:
 					var island: Dictionary = arch.landforms[index]
-					check(OceanAtlas.recipe_for(island.id, seed_value) == island, "stable ID recovers exactly the same island")
-					check(arch in OceanAtlas.query(Rect2i(island.center, Vector2i.ONE), seed_value), "local queries recover features despite anchor jitter")
+					check(ArchipelagoAtlas.recipe_for(island.id, seed_value) == island, "stable ID recovers exactly the same island")
+					check(arch in ArchipelagoAtlas.query(Rect2i(island.center, Vector2i.ONE), seed_value), "local queries recover features despite anchor jitter")
 				var occupied = {}
 				for island in arch.islands:
 					for chunk in island.chunks:
@@ -87,13 +87,13 @@ func _check_atlas() -> void:
 
 			for other in arches:
 				if arch.id < other.id:
-					check(Vector2(arch.center - other.center).length() >= OceanAtlas.MIN_SEPARATION, "archipelagos have long open-sea passages")
+					check(Vector2(arch.center - other.center).length() >= WorldRegionPlanner.MIN_SEPARATION, "archipelagos have long open-sea passages")
 	check(broad >= 3, "broad groupings remain common")
 	# Geometry, rather than parameter labels, must demonstrate varied arrangements.
 	var low = 1.0
 	var high = 0.0
 	for seed_value in [1, 42, 12345, 991, 19281, 30847]:
-		var spread = _spread_ratio(OceanAtlas.archipelago(Vector2i.ZERO, seed_value))
+		var spread = _spread_ratio(ArchipelagoAtlas.archipelago(Vector2i.ZERO, seed_value))
 		low = minf(low, spread)
 		high = maxf(high, spread)
 	check(low < 0.25 and high > 0.40, "actual layouts include elongated provinces and broad island seas")
@@ -119,7 +119,7 @@ func _spread_ratio(arch: Dictionary) -> float:
 func _check_coast_variants() -> void:
 	var indented = 0
 	for number in [1, 42, 12345, 7777, 934095, 8675309]:
-		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
+		var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, number)
 		var recipe: Dictionary = arch.landforms[0]
 		for island in arch.landforms:
 			if island.land_samples > recipe.land_samples:
@@ -174,10 +174,10 @@ func _check_seam(world: WorldData, recipe: Dictionary, source: Dictionary, profi
 	var left_coords = ProceduralTerrain.region_at(Vector2i(boundary - 1, start.y))
 	var right_coords = left_coords + Vector2i.RIGHT
 	for coords in [left_coords, right_coords]:
-		var generated = ProceduralTerrain.generate_region(coords, 0, world.world_seed, profile, world.content)
+		var generated = ProceduralTerrain.generate_region(coords, world.world_seed, profile, world.content)
 		var temporary = WorldData.new(0, world.world_seed)
 		temporary.chunks.assign(generated.chunks)
-		var bounds = ProceduralTerrain.region_rect(coords, 0).intersection(recipe.bounds)
+		var bounds = ProceduralTerrain.region_rect(coords).intersection(recipe.bounds)
 		var same = true
 		for y in range(bounds.position.y, bounds.end.y):
 			for x in [boundary - 1, boundary]:

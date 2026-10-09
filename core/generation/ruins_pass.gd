@@ -12,8 +12,6 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> void:
 	var large = RuinBlueprints.large(context.seed_value) if context.size >= 192 else []
 	var small = RuinBlueprints.small(context.seed_value)
 	var islands = context.islands.filter(func(island): return island.cells >= 512)
-	if context.size >= 192 and context.profile.island_density > 0.0 and islands.size() >= 2:
-		target = mini(context.profile.max_ruins, maxi(2, target))
 	var start_island = context.island_at(context.center)
 	islands.sort_custom(func(a, b):
 		if a.id == start_island or b.id == start_island:

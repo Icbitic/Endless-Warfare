@@ -16,7 +16,7 @@ func _run():
 	var directory = args[0] if not args.is_empty() else "res://builds/vegetation"
 	DirAccess.make_dir_recursive_absolute(directory)
 	var profile = TerrainGenerationProfile.new()
-	var arch = OceanAtlas.archipelago(Vector2i.ZERO, 12345)
+	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, 12345)
 	var current = OceanTerrain.generate_island(arch.islands[0], 12345, profile, ContentCatalog.built_in(), arch)
 	if current.error != OK:
 		quit(1)

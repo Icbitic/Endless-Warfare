@@ -25,11 +25,8 @@ func _run() -> void:
 	var gallery = Image.create(1936, 1296, false, Image.FORMAT_RGB8)
 	gallery.fill(Color("#19212a"))
 	for index in range(SEEDS.size()):
-		var world = WorldData.new(256, SEEDS[index])
-		var generator = TerrainGenerator.new()
-		if generator.generate(world) != OK:
-			quit(1)
-			return
+		var fixture = IslandFixture.create(SEEDS[index])
+		var world: WorldData = fixture.world
 		renderer.scale = Vector2.ONE * 3.0
 		renderer.position = Vector2(viewport.size) * 0.5 - Vector2(_focus(world)) * 8.0 * 3.0
 		renderer.bind_world(world)
@@ -48,7 +45,7 @@ func _run() -> void:
 			return
 		image.convert(Image.FORMAT_RGB8)
 		gallery.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i(index % 2, index / 2) * Vector2i(976, 656))
-		print("BEACH_PREVIEW: seed=", SEEDS[index], " ", generator.report.beaches)
+		print("BEACH_PREVIEW: seed=", SEEDS[index], " ", fixture.report.beaches)
 	if gallery.save_png(directory.path_join("beach-gallery.png")) != OK:
 		quit(1)
 		return

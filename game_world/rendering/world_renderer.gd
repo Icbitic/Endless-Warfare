@@ -397,7 +397,7 @@ func _on_cells_changed(positions: Array[Vector2i]) -> void:
 		_versions[coords] = _versions.get(coords, 0) + 1
 
 func _on_region_changed(region: Vector2i) -> void:
-	var area = ProceduralTerrain.region_rect(region, world.map_size).grow(WorldTypes.CHUNK_SIZE)
+	var area = ProceduralTerrain.region_rect(region).grow(WorldTypes.CHUNK_SIZE)
 	var first = WorldData.chunk_at(area.position)
 	var last = WorldData.chunk_at(area.end - Vector2i.ONE)
 	for y in range(first.y, last.y + 1):

@@ -26,12 +26,9 @@ func _run():
 	check(change_batches.size() == 1 and change_batches[0].size() == 2, "batch notifications coalesce")
 	check(world.set_cell(5, 5, 0, WorldTypes.Tile.TREE) == ERR_INVALID_PARAMETER, "catalog enforces layers")
 
-	var first = WorldData.new(64, 42)
-	var second = WorldData.new(64, 42)
-	var different = WorldData.new(64, 43)
-	TerrainGenerator.new().generate(first)
-	TerrainGenerator.new().generate(second)
-	TerrainGenerator.new().generate(different)
+	var first: WorldData = IslandFixture.create(42).world
+	var second: WorldData = IslandFixture.create(42).world
+	var different: WorldData = IslandFixture.create(43).world
 	check(first.snapshot() == second.snapshot(), "seeded generation is reproducible")
 	check(first.snapshot() != different.snapshot(), "seed affects generation")
 	var record = ChunkCodec.encode(first.chunks.values()[0])
@@ -88,8 +85,7 @@ func _run():
 	check(session.request_command({"type": "place_tile", "position": [0, 0], "tile": WorldTypes.Tile.CLEAN_FLOOR}) == ERR_UNAVAILABLE, "disconnected client cannot authoritatively edit terrain")
 	session.queue_free()
 	var started = Time.get_ticks_msec()
-	var large = WorldData.new(512, 12345)
-	TerrainGenerator.new().generate(large)
-	print("BENCHMARK: 512x512 generated in ", Time.get_ticks_msec() - started, " ms; ", large.chunks.size(), " chunks; terrain storage <= ", large.chunks.size() * 32 * 32 * 4, " bytes")
+	var large: WorldData = IslandFixture.create(12345).world
+	print("BENCHMARK: production island generated in ", Time.get_ticks_msec() - started, " ms; ", large.chunks.size(), " chunks; terrain storage <= ", large.chunks.size() * 32 * 32 * 4, " bytes")
 	print("CORE_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)

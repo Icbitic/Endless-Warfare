@@ -3,22 +3,19 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 30
+const VERSION = 31
 const DEFAULTS = {
-	"coast_roughness": 0.55, "river_probability": 0.0, "pond_density": 1.0,
-	"mud_density": 1.0, "island_density": 1.0, "farm_density": 1.0,
+	"pond_density": 1.0,
+	"mud_density": 1.0, "farm_density": 1.0,
 	"beach_density": 1.0, "ocean_density": 1.0, "ocean_island_scale": 0.5,
 	"ocean_coast_complexity": 1.0,
 	"tree_density": 0.28, "bush_density": 0.035, "dead_tree_ratio": 0.07,
 	"forest_scale": 56, "ruin_density": 1.0, "ruin_spacing": 44,
 	"starting_clearance": 12, "max_ruins": 256,
 }
-var coast_roughness: float = DEFAULTS.coast_roughness
-var river_probability: float = DEFAULTS.river_probability
 var pond_density: float = DEFAULTS.pond_density
 var mud_density: float = DEFAULTS.mud_density
 var beach_density: float = DEFAULTS.beach_density
-var island_density: float = DEFAULTS.island_density
 var ocean_density: float = DEFAULTS.ocean_density
 var ocean_island_scale: float = DEFAULTS.ocean_island_scale
 var ocean_coast_complexity: float = DEFAULTS.ocean_coast_complexity
@@ -64,15 +61,11 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 		if DEFAULTS[key] is int and float(number) != floor(float(number)):
 			return null
 		profile.set(key, number)
-	if profile.coast_roughness < 0.0 or profile.coast_roughness > 0.8 or profile.river_probability < 0.0 or profile.river_probability > 1.0:
-		return null
 	if profile.pond_density < 0.0 or profile.pond_density > 4.0 or profile.tree_density < 0.0 or profile.tree_density > 0.6 or profile.bush_density < 0.0 or profile.bush_density > 0.15:
 		return null
 	if profile.mud_density < 0.0 or profile.mud_density > 3.0:
 		return null
 	if profile.beach_density < 0.0 or profile.beach_density > 3.0:
-		return null
-	if profile.island_density < 0.0 or profile.island_density > 3.0:
 		return null
 	if profile.ocean_density < 0.0 or profile.ocean_density > 2.0:
 		return null
@@ -93,19 +86,15 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 static func valid_metadata(value: Variant, size: int) -> bool:
 	if not value is Dictionary:
 		return false
-	if value.is_empty(): # Hand-authored finite worlds have no procedural recipe.
+	if value.is_empty(): # Handcrafted test buffers have no procedural recipe.
 		return true
 	var version: Variant = value.get("version")
 	if value.size() not in [3, 4] or not DataChecks.integer(version, VERSION, VERSION) or from_dictionary(value.get("profile")) == null:
 		return false
 	for key in value:
-		if key not in ["version", "profile", "start", "geography", "streaming"]:
+		if key not in ["version", "profile", "start", "streaming"]:
 			return false
-	if value.has("geography") and not OceanGeography.valid(value.geography, size):
-		return false
-	if value.has("streaming") and (not ProceduralTerrain.valid_descriptor(value.streaming, size, int(version)) or value.has("geography") or value.profile.ocean_density <= 0.0):
-		return false
-	if size >= OceanLayoutPass.MIN_SIZE and value.profile.ocean_density > 0.0 and not value.has("geography") and not value.has("streaming"):
+	if value.has("streaming") and (not ProceduralTerrain.valid_descriptor(value.streaming, size, int(version)) or value.profile.ocean_density <= 0.0):
 		return false
 	var start: Variant = value.get("start")
 	if size == 0:

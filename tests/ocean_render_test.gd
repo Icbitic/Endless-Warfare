@@ -54,7 +54,7 @@ func _run() -> void:
 	for y in range(-1, 2):
 		for x in range(-1, 2):
 			var coords = ProceduralTerrain.region_at(center) + Vector2i(x, y)
-			world.install_region(coords, ProceduralTerrain.generate_region(coords, 0, 12345, TerrainGenerationProfile.new(), world.content))
+			world.install_region(coords, ProceduralTerrain.generate_region(coords, 12345, TerrainGenerationProfile.new(), world.content))
 	game.session.world = world
 	game.session.world_replaced.emit(world)
 	game.session.terrain_stream.set_process(false)
@@ -105,7 +105,7 @@ func _run() -> void:
 	game.camera.restore_view(game.camera.position, saved_zoom, game.camera.cell_origin)
 	await settle()
 	renderer.max_cached_chunks = 96
-	var arches = OceanAtlas.query(Rect2i(-700000000, 500000000, 100000, 100000), 12345)
+	var arches = ArchipelagoAtlas.query(Rect2i(-700000000, 500000000, 100000, 100000), 12345)
 	check(not arches.is_empty(), "distant ocean has local geography")
 	var distant: Vector2i = arches[0].islands[0].center
 	game.camera.teleport_to_cell(distant)
@@ -113,7 +113,7 @@ func _run() -> void:
 	check(game.camera.focus_cell() == distant and game.camera.position.length() < 512.0, "distant world retains subcell camera precision")
 
 	check(renderer._cache.size() <= renderer.max_cached_chunks, "mesh cache stays bounded")
-	await check_original_water(arches[0].center + Vector2i.ONE * (OceanAtlas.REACH + 512))
+	await check_original_water(arches[0].center + Vector2i.ONE * (WorldRegionPlanner.REACH + 512))
 	game.camera.teleport_to_cell(home)
 	await settle()
 	check(game.session.world.get_cell(home.x, home.y, 2) == WorldTypes.Tile.CLEAN_FLOOR, "returning to an unloaded island restores edits")
@@ -152,4 +152,4 @@ func materialize_view(world: WorldData, area: Rect2i):
 		for x in range(first.x, last.x + 1):
 			var coords = Vector2i(x, y)
 			if not world.regions.has(coords):
-				world.install_region(coords, ProceduralTerrain.generate_region(coords, 0, world.world_seed, TerrainGenerationProfile.new(), world.content))
+				world.install_region(coords, ProceduralTerrain.generate_region(coords, world.world_seed, TerrainGenerationProfile.new(), world.content))

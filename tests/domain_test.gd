@@ -193,7 +193,7 @@ func _check_envelope_fixtures():
 func _fixture_partition(arch: Dictionary, depth: float = 1000.0) -> Dictionary:
 	for island in arch.islands:
 		island.chunks = []
-		var footprint = OceanAtlas._chunk_footprint(island.bounds)
+		var footprint = WorldTypes.chunk_footprint(island.bounds)
 		for y in range(footprint.position.y, footprint.end.y):
 			for x in range(footprint.position.x, footprint.end.x):
 				island.chunks.append(Vector2i(x, y))

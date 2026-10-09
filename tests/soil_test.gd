@@ -103,7 +103,7 @@ func _check_islands() -> void:
 	var content = ContentCatalog.built_in()
 	var profile = TerrainGenerationProfile.new()
 	for seed_value in SEEDS:
-		var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
+		var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, seed_value)
 		var selected = [arch.islands[0]]
 		for radius in [25, 55]:
 			var nearest = {}

@@ -2,7 +2,6 @@ class_name OceanElevation
 extends RefCounted
 
 # Authoring/profiling sampler over the same native batches used by the server.
-const GRID = 16
 var _seed: int
 var _arches: Array
 var _profile: TerrainGenerationProfile
@@ -32,7 +31,7 @@ func height(cell: Vector2i, recipe: Dictionary) -> float:
 			_islands.erase(_islands.keys()[0])
 		for arch in _arches:
 			if arch.id == recipe.archipelago:
-				_islands[recipe.id] = IslandGeometry.generate(recipe, _seed, _profile, arch).heights
+				_islands[recipe.id] = IslandGeometry.baseline(recipe, _seed, _profile, arch).heights
 				break
 		assert(_islands.has(recipe.id), "Island height sampling requires its archipelago")
 	var local: Vector2i = cell - recipe.bounds.position
