@@ -15,10 +15,10 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(directory)
 	var profile = TerrainGenerationProfile.new()
 	var atlas = DomainAtlas.new(seed_value, profile)
-	var arches = OceanAtlas.query(area.grow(DomainAtlas.HULL_WATER_MARGIN + 32), seed_value, profile.ocean_density, profile.ocean_island_scale)
+	var arches = OceanAtlas.query(area.grow(DomainAtlas.COASTAL_REACH + 32), seed_value, profile.ocean_density, profile.ocean_island_scale)
 	var result = {"seed": seed_value, "area": _rect(area), "chunk_size": 32,
 		"ocean_domain_chunks": DomainAtlas.OCEAN_BLOCK_CHUNKS,
-		"generator_version": TerrainGenerationProfile.VERSION, "hull_margin_tiles": DomainAtlas.HULL_WATER_MARGIN,
+		"generator_version": TerrainGenerationProfile.VERSION, "coastal_reach_tiles": DomainAtlas.COASTAL_REACH,
 		"archipelagos": [], "source": "DomainAtlas.domain_for_chunk + TerrainKernel.island_grid"}
 	var kernel = TerrainKernel.new()
 	var total_islands = 0
@@ -37,9 +37,7 @@ func _run() -> void:
 			"chunks": _rect(chunks), "cells": _rect(cells), "islands": [],
 			"owners": "owners-%d.png" % result.archipelagos.size(),
 			"land": "land-%d.png" % result.archipelagos.size()}
-		entry.hull = []
-		for point in atlas.partition(arch.address).hull:
-			entry.hull.append([point.x + arch.center.x, point.y + arch.center.y])
+		entry.partition = atlas.partition(arch.address).statistics
 		for recipe in arch.islands:
 			var code = entry.islands.size() + 1
 			ids["island:" + recipe.id] = code

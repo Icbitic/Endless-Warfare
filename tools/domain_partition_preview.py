@@ -220,11 +220,11 @@ def render(directory, data):
         (1.0, f"{len(selected['islands'])} island domains", 19, 'bold'),
         (.94, 'Each island has one permanent\ndomain, including assigned water.\nSmall unclaimed islands also\nhave domains.', 12, 'normal'),
         (.77, 'Waters between islands', 15, 'bold'),
-        (.72, 'All water inside the archipelago\nconvex hull belongs to islands.\nThere are no internal ocean gaps.', 12, 'normal'),
+        (.72, 'Interior assignments are preserved.\nEnclosed water stays island-owned,\nwithout internal ocean gaps.', 12, 'normal'),
         (.57, 'Far ocean', 15, 'bold'),
-        (.52, 'Ocean domains begin outside the\nbuffered hull. Every archipelago\nhas its own separate hull.', 12, 'normal'),
-        (.35, 'Compact outer margin', 15, 'bold'),
-        (.30, f"The hull has a {data['hull_margin_tiles']}-tile water\nmargin. Ownership grows from\neach island footprint, forming\nconnected island domains.", 12, 'normal'),
+        (.52, 'A concave outer edge follows the\nexposed islands. Narrow ocean\nincursions are closed.', 12, 'normal'),
+        (.35, 'Coastal outer territories', 15, 'bold'),
+        (.30, f"Exposed coasts have a roughly\n{data['coastal_reach_tiles']}-tile water belt. Sheltered\nwaters and connected territories\nare retained where needed.", 12, 'normal'),
         (.13, 'No host assignment shown', 14, 'bold'),
         (.08, 'Domains can move between hosts\nwithout changing these borders.', 12, 'normal'),
     ]
@@ -238,6 +238,8 @@ def render(directory, data):
     plt.close(fig)
     report = {'seed': data['seed'], 'overview': broad_stats, 'detail': detail_stats,
               'detail_archipelago': selected['id'], 'detail_islands': len(selected['islands']),
+              'detail_partition': selected['partition'],
+              'total_trimmed_chunks': sum(arch['partition']['trimmed_chunks'] for arch in data['archipelagos']),
               'images': ['ocean-domains.png', 'archipelago-domains.png']}
     (directory / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))

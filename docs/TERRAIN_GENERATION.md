@@ -1,6 +1,6 @@
 # Terrain generation
 
-The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **24**. A world manifest pins the seed, complete profile and built-in content fingerprint. Use a fresh database/world for changed generation builds; historical recipes and saves are not supported.
+The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **25**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
 
 ## Geographic hierarchy
 
@@ -8,7 +8,9 @@ The runtime world is a signed ocean, not a finite map loaded into memory. The cu
 
 Recipes have stable IDs, bounds, seeds, orientations and geographic roles. Small islands are unclaimed. Gateways plan home candidates in bounded pages of a deterministic square spiral; PostgreSQL persists the exhausted-page cursor and unique player/island claims. New players can be placed in further archipelagos without generating intervening ocean or scanning every previous claim.
 
-`DomainAtlas` assigns every 32×32 chunk permanently. Complete island bounding footprints cannot overlap, so a chunk never contains two islands. Each archipelago has its own convex hull of these footprints, expanded by a 192-tile rounded water margin. All water within that buffered hull belongs to island domains; there are no internal far-ocean gaps. `DomainPartition` assigns connected territories by a deterministic multi-source flood from the full island footprints. Water outside the hull uses regular 32×32-chunk ocean domains. Hulls are independent for distant archipelagos, and their margins stop peripheral territories expanding into a large fixed circle. These operational boundaries do not alter coastlines. Generation and domain identity are independent of exploration order and physical host placement. Version 24 pins this partition; the local launcher discards incompatible saves when a changed build is first launched.
+`DomainAtlas` assigns every 32×32 chunk permanently. Complete island bounding footprints cannot overlap, so a chunk never contains two islands. `DomainPartition` first grows connected island territories within each archipelago's convex planning hull. `DomainEnvelope` refines only its exposed domains, retaining every interior domain unchanged and preserving the original owner of every surviving chunk. It samples native land silhouettes only for exposed islands, targets a roughly 192-tile coastal belt, closes narrow exterior inlets with circular six-chunk morphology, and fills enclosed water. Retained chunks keep their original flood-parent routes to their island, guaranteeing connected territories without internal ocean holes. Restoration converges monotonically within the original planning hull. Sheltered water and protected interior territories may exceed the coastal target. Sparse outlying coastal lobes may remain separate, with broad exterior water between them.
+
+Water outside the concave coastal envelope uses regular 32×32-chunk ocean domains. Archipelagos are independent; no world-wide hull joins distant clusters. These operational boundaries do not change the generated land. Domain identity and boundaries are independent of exploration order and physical host placement. Version 25 pins the refined partition.
 
 ## Height and depth
 

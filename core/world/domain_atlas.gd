@@ -3,9 +3,9 @@ extends RefCounted
 
 # Geography fixes domain IDs permanently. Placement and epoch are stored in SQL.
 const OCEAN_BLOCK_CHUNKS = 32
-const HULL_WATER_MARGIN = DomainPartition.WATER_MARGIN_TILES
+const COASTAL_REACH = DomainEnvelope.COASTAL_REACH_TILES
 # Axis-aligned chart/search bounds, never a circular ownership envelope.
-const OWNERSHIP_REACH = OceanAtlas.REACH + HULL_WATER_MARGIN + WorldTypes.CHUNK_SIZE
+const OWNERSHIP_REACH = OceanAtlas.REACH + COASTAL_REACH + WorldTypes.CHUNK_SIZE
 const CACHE_LIMIT = 32
 var seed_value: int
 var profile: TerrainGenerationProfile
@@ -32,7 +32,7 @@ func partition(address: Vector2i) -> Dictionary:
 	if arch.is_empty():
 		return {}
 	if not _partitions.has(address):
-		_partitions[address] = DomainPartition.create(arch)
+		_partitions[address] = DomainPartition.create(arch, seed_value, profile.ocean_coast_complexity)
 	return _partitions[address]
 
 func domain_for_chunk(coords: Vector2i) -> String:
@@ -42,7 +42,7 @@ func domain_for_chunk(coords: Vector2i) -> String:
 		for x in range(address.x - 1, address.x + 2):
 			var candidate = Vector2i(x, y)
 			var arch = archipelago(candidate)
-			if arch.is_empty() or not arch.bounds.grow(HULL_WATER_MARGIN + WorldTypes.CHUNK_SIZE).has_point(center):
+			if arch.is_empty() or not arch.bounds.grow(COASTAL_REACH + WorldTypes.CHUNK_SIZE).has_point(center):
 				continue
 			var owner = DomainPartition.owner_at(partition(candidate), coords)
 			if owner != 0:
