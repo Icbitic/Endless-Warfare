@@ -132,7 +132,8 @@ func _closeups(directory: String, first: Dictionary, source: Dictionary, whole_i
 		# Wait for the resized 3D viewport as well as the parent composite.
 		for _frame in range(4):
 			await process_frame
-		await RenderingServer.frame_post_draw
+		# Occluded macOS windows may suspend automatic drawing. Capture a full
+		# frame explicitly instead of waiting for a callback that may never fire.
 		RenderingServer.force_draw(false)
 		if focus.name == "island-overview":
 			var spatial = renderer._foliage_pass.viewport.get_texture().get_image()
@@ -239,7 +240,7 @@ func _capture_canvas(canvas: Node2D, path: String) -> void:
 	viewport.add_child(canvas)
 	await process_frame
 	await process_frame
-	await RenderingServer.frame_post_draw
+	RenderingServer.force_draw(false)
 	viewport.get_texture().get_image().save_png(path)
 	viewport.queue_free()
 	await process_frame
