@@ -7,7 +7,7 @@ static func clear_cache() -> void:
 	OceanFeatureCache.clear_cache()
 
 static func generate_island(recipe: Dictionary, seed_value: int, settings: TerrainGenerationProfile, content: ContentRegistry, arch: Dictionary = {}) -> Dictionary:
-	var key = "%d/%s/%s/%s" % [seed_value, recipe.id, JSON.stringify(settings.snapshot()), content.fingerprint()]
+	var key = "%d/%d/%s/%s/%s" % [TerrainGenerationProfile.VERSION, seed_value, recipe.id, JSON.stringify(settings.snapshot()), content.fingerprint()]
 	var result = OceanFeatureCache.find(key)
 	if result.is_empty():
 		result = IslandTerrainGenerator.generate(recipe, seed_value, settings, content, arch)
