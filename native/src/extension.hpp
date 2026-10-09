@@ -28,6 +28,7 @@ class TerrainKernel : public RefCounted {
                                        double scale, int64_t family, int64_t composition);
     PackedFloat32Array elevation_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
                                       int64_t stride);
+    PackedInt32Array feature_grid(Vector2i origin, Vector2i size, Array arches, int64_t stride);
     PackedFloat32Array seabed_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
                                    int64_t stride);
     PackedFloat32Array distance_grid(Vector2i size, const PackedByteArray &sources, int64_t radius);

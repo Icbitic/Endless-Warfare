@@ -34,6 +34,21 @@ PackedFloat32Array TerrainKernel::seabed_grid(Vector2i origin, Vector2i size, in
     return result;
 }
 
+PackedInt32Array TerrainKernel::feature_grid(Vector2i origin, Vector2i size, Array arches, int64_t stride) {
+    PackedInt32Array result;
+    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 1048576 || stride < 1 || stride > 1024 ||
+        int64_t(origin.x) + (size.x - 1) * stride > std::numeric_limits<int32_t>::max() ||
+        int64_t(origin.y) + (size.y - 1) * stride > std::numeric_limits<int32_t>::max())
+        return result;
+    OceanField field(0, arches);
+    result.resize(size.x * size.y);
+    auto out = result.ptrw();
+    for (int y = 0; y < size.y; ++y)
+        for (int x = 0; x < size.x; ++x)
+            out[y * size.x + x] = field.feature(origin + Vector2i(x * stride, y * stride));
+    return result;
+}
+
 PackedFloat32Array TerrainKernel::distance_grid(Vector2i size, const PackedByteArray &sources,
                                                 int64_t radius) {
     PackedFloat32Array result;
@@ -129,24 +144,17 @@ PackedFloat32Array TerrainKernel::island_grid(Dictionary recipe, int64_t seed, A
                                               double complexity) {
     Rect2i bounds = recipe["bounds"];
     PackedFloat32Array result;
-    if (bounds.size.x < 1 || bounds.size.y < 1 || int64_t(bounds.size.x) * bounds.size.y > 1048576)
+    if (arches.is_empty() || bounds.size.x < 1 || bounds.size.y < 1 || int64_t(bounds.size.x) * bounds.size.y > 1048576)
         return result;
     OceanField field(seed, arches);
-    Dictionary arch = arches[0];
-    Vector2i chunk_origin = arch["chunk_origin"], chunk_size = arch["chunk_size"];
-    PackedInt32Array owners = arch["chunk_owners"];
     int code = recipe["code"];
     result.resize(bounds.size.x * bounds.size.y);
     auto out = result.ptrw();
     for (int y = 0; y < bounds.size.y; ++y)
         for (int x = 0; x < bounds.size.x; ++x) {
             Vector2i p = bounds.position + Vector2i(x, y);
-            Vector2i chunk(int(std::floor(p.x / 32.0)), int(std::floor(p.y / 32.0)));
-            Vector2i local = chunk - chunk_origin;
-            int owner = local.x >= 0 && local.y >= 0 && local.x < chunk_size.x && local.y < chunk_size.y
-                            ? owners[local.y * chunk_size.x + local.x] : 0;
             double height = field.sample(p, complexity);
-            out[y * bounds.size.x + x] = owner != code ? std::min(height, -1.0) : height;
+            out[y * bounds.size.x + x] = field.feature(p) != code ? std::min(height, -1.0) : height;
         }
     return result;
 }

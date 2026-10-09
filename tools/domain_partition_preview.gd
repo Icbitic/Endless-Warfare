@@ -34,7 +34,7 @@ func _run() -> void:
 		owners.fill(Color.BLACK)
 		var ids = {}
 		var entry = {"id": arch.id, "center": [arch.center.x, arch.center.y],
-			"chunks": _rect(chunks), "cells": _rect(cells), "islands": [],
+			"chunks": _rect(chunks), "cells": _rect(cells), "islands": [], "islets": arch.landforms.size() - arch.islands.size(),
 			"owners": "owners-%d.png" % result.archipelagos.size(),
 			"land": "land-%d.png" % result.archipelagos.size(),
 			"depths": "depths-%d.bin" % result.archipelagos.size()}
@@ -72,7 +72,7 @@ func _run() -> void:
 		land.fill(Color.TRANSPARENT)
 		var scale = Vector2.ONE * LAND_RESOLUTION / Vector2(cells.size)
 		var land_cells = 0
-		for recipe in arch.islands:
+		for recipe in arch.landforms:
 			var heights: PackedFloat32Array = IslandGeometry.generate(recipe, seed_value, profile, arch).heights
 			if heights.size() != recipe.bounds.size.x * recipe.bounds.size.y:
 				push_error("Finished elevation export failed: " + recipe.id)

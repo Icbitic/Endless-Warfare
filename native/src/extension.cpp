@@ -38,6 +38,8 @@ void TerrainKernel::_bind_methods() {
                          &TerrainKernel::archipelago_geography, DEFVAL(-1), DEFVAL(-1));
     ClassDB::bind_method(D_METHOD("elevation_grid", "origin", "size", "seed", "arches", "stride"),
                          &TerrainKernel::elevation_grid, DEFVAL(1));
+    ClassDB::bind_method(D_METHOD("feature_grid", "origin", "size", "arches", "stride"),
+                         &TerrainKernel::feature_grid, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("seabed_grid", "origin", "size", "seed", "arches", "stride"),
                          &TerrainKernel::seabed_grid, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("distance_grid", "size", "sources", "radius"),

@@ -43,7 +43,7 @@ func _map(area: Rect2i, arch: Dictionary, field: OceanElevation) -> Image:
 		for x in range(pixels.x):
 			var point = area.position + Vector2i(x * area.size.x / pixels.x, y * area.size.y / pixels.y)
 			heights[y * pixels.x + x] = field.seabed(point)
-	for recipe in arch.islands:
+	for recipe in arch.landforms:
 		var first = Vector2i((Vector2(recipe.bounds.position - area.position) / Vector2(area.size) * Vector2(pixels)).floor()).max(Vector2i.ZERO)
 		var last = Vector2i((Vector2(recipe.bounds.end - area.position) / Vector2(area.size) * Vector2(pixels)).ceil()).min(pixels)
 		for y in range(first.y, last.y):

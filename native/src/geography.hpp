@@ -16,8 +16,7 @@ class OceanField {
         godot::Vector2i origin, size, center;
         double reach;
         godot::PackedFloat32Array heights;
-        godot::Vector2i chunk_origin, chunk_size;
-        godot::PackedInt32Array owners;
+        godot::PackedInt32Array features;
         godot::Ref<godot::FastNoiseLite> detail;
     };
     int64_t seed;
@@ -28,6 +27,7 @@ class OceanField {
   public:
     OceanField(int64_t seed_value, const godot::Array &arches);
     static double background(godot::Vector2i cell, int64_t seed_value);
+    int feature(godot::Vector2i cell) const;
     double sample(godot::Vector2i cell, double complexity = 1.0);
 };
 } // namespace ew::geography

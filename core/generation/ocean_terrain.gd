@@ -19,7 +19,7 @@ static func generate_region(coords: Vector2i, seed_value: int, profile: TerrainG
 	var bounds = ProceduralTerrain.region_rect(coords, 0)
 	var arches = OceanAtlas.query(bounds.grow(OceanElevation.GRID), seed_value, profile.ocean_density, profile.ocean_island_scale)
 	var depths = TerrainKernel.new().seabed_grid(bounds.position, bounds.size, seed_value, arches)
-	var result = {"error": OK, "chunks": {}, "geography": {"islands": []}}
+	var result = {"error": OK, "chunks": {}, "geography": {"landforms": []}}
 	# Bathymetry is disposable baseline data, just like terrain. Pure water
 	# chunks carry elevation too, so the ocean stays varied far from any shore.
 	for cy in range(ProceduralTerrain.REGION_SIZE / WorldTypes.CHUNK_SIZE):
@@ -32,14 +32,16 @@ static func generate_region(coords: Vector2i, seed_value: int, profile: TerrainG
 					chunk.elevation[y * WorldTypes.CHUNK_SIZE + x] = depths[(cy * 32 + y) * bounds.size.x + cx * 32 + x]
 			result.chunks[chunk_coords] = chunk
 	for arch in arches:
-		for recipe in arch.islands:
+		var features = TerrainKernel.new().feature_grid(bounds.position, bounds.size, [arch])
+		assert(features.size() == depths.size(), "Native terrain identity sampling failed")
+		for recipe in arch.landforms:
 			if not recipe.bounds.intersects(bounds):
 				continue
 			var feature = generate_island(recipe, seed_value, profile, content, arch)
 			if feature.error != OK:
 				return {"error": feature.error}
-			TerrainRegionAssembler.copy_island(result.chunks, feature, recipe, bounds, arch)
+			TerrainRegionAssembler.copy_island(result.chunks, feature, recipe, bounds, features)
 			var record = recipe.duplicate(true)
 			record.cells = feature.report.land_cells
-			result.geography.islands.append(record)
+			result.geography.landforms.append(record)
 	return result

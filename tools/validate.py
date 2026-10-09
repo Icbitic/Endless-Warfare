@@ -34,7 +34,7 @@ def main():
     run('import', [godot(), '--headless', '--editor', '--path', str(ROOT), '--import', '--quit'])
     run('asset-preservation', [godot(), '--headless', '--path', str(ROOT), '--script', 'tools/remove_baked_shadows.gd', '--', '--check'])
     run('editor-launch-arguments', [godot(), '--headless', '--path', str(ROOT), '--script', 'tests/editor_launcher_test.gd', '--', '--unit-only'])
-    for name in args.tests or ['check_resources', 'core_test', 'generation_test', 'ocean_generation_test', 'geography_test', 'infinite_ocean_test', 'bathymetry_test', 'soil_test', 'vegetation_test', 'beaches_test', 'camera_test', 'desktop_controls_test', 'renderer_test', 'domain_test', 'domain_planning_test', 'home_planning_test']:
+    for name in args.tests or ['check_resources', 'core_test', 'generation_test', 'ocean_generation_test', 'geography_test', 'islet_test', 'infinite_ocean_test', 'bathymetry_test', 'soil_test', 'vegetation_test', 'beaches_test', 'camera_test', 'desktop_controls_test', 'renderer_test', 'domain_test', 'domain_planning_test', 'home_planning_test']:
         run(name, [godot(), '--headless', '--path', str(ROOT), '--script', 'tests/'+name+'.gd'])
     if not args.skip_cluster:
         run('editor-launcher', [godot(), '--headless', '--path', str(ROOT), '--script', 'tests/editor_launcher_test.gd'])

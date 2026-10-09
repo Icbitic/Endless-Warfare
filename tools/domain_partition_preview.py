@@ -332,7 +332,7 @@ def render(directory, data):
     side.axis('off')
     paragraphs = [
         (1.0, f"{len(selected['islands'])} island domains", 19, 'bold'),
-        (.94, 'Each island has one permanent\ndomain, including assigned water.\nSmall unclaimed islands also\nhave domains.', 12, 'normal'),
+        (.94, 'Each substantial island has one\npermanent domain and nearby water.\nTiny islets are unclaimable and\ndo not create domains.', 12, 'normal'),
         (.77, 'Waters between islands', 15, 'bold'),
         (.72, 'Each island grows connected water\nterritory by straight-line proximity.\nEnclosed water stays island-owned.', 12, 'normal'),
         (.57, 'Far ocean', 15, 'bold'),

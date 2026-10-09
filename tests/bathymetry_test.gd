@@ -159,6 +159,7 @@ func _check_final_domain_depth() -> void:
 	var source = OceanTerrain.generate_island(recipe, seed_value, profile, ContentCatalog.built_in(), arch)
 	var local_arch = arch.duplicate()
 	local_arch.islands = [recipe]
+	local_arch.landforms = [recipe]
 	var bounds = OceanAtlas._chunk_footprint(recipe.bounds).grow(3)
 	var depths: PackedFloat32Array = DomainEnvelope.geography(bounds, seed_value, [local_arch], profile).depths
 	var lifted = false
@@ -169,11 +170,11 @@ func _check_final_domain_depth() -> void:
 				for dx in range(-2, 3):
 					var point = (bounds.position + Vector2i(x + dx, y + dy)) * 32 + Vector2i(16, 16)
 					var height = field.seabed(point)
-					if recipe.bounds.has_point(point) and OceanAtlas.reservation_at(arch, WorldData.chunk_at(point)) in [0, recipe.code]:
+					if recipe.bounds.has_point(point) and OceanAtlas.landform_at(arch, point) in [0, recipe.code]:
 						var local: Vector2i = point - recipe.bounds.position
-						height = source.heights[local.y * recipe.bounds.size.x + local.x] if OceanAtlas.reservation_at(arch, WorldData.chunk_at(point)) == recipe.code else maxf(height, source.heights[local.y * recipe.bounds.size.x + local.x])
+						height = source.heights[local.y * recipe.bounds.size.x + local.x] if OceanAtlas.landform_at(arch, point) == recipe.code else maxf(height, source.heights[local.y * recipe.bounds.size.x + local.x])
 						lifted = lifted or height > field.seabed(point) + 10.0
-						if OceanAtlas.reservation_at(arch, WorldData.chunk_at(point)) == recipe.code:
+						if OceanAtlas.landform_at(arch, point) == recipe.code:
 							check(field.height(point, recipe) == height, "authoring height samples match the finished streamed island")
 					expected += maxf(0.0, -height)
 			check(is_equal_approx(depths[y * bounds.size.x + x], expected / 25.0), "domain depth is the smoothed final terrain, including submerged slopes and land clamping")

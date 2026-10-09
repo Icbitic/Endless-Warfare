@@ -131,8 +131,7 @@ func candidates() -> Array:
 					continue
 				var arch = archipelago(Vector2i(x, y))
 				for island in arch.get("islands", []):
-					if island.habitable:
-						result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": arch.id})
+					result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": arch.id})
 	return result
 
 func candidate_page(page: int) -> Array:
@@ -144,8 +143,7 @@ func candidate_page(page: int) -> Array:
 		if maxi(absi(address.x), absi(address.y)) * OceanAtlas.CELL_SPAN > WorldTypes.OCEAN_COORD_LIMIT - OceanAtlas.CELL_SPAN:
 			continue
 		for island in archipelago(address).get("islands", []):
-			if island.habitable:
-				result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": island.archipelago})
+			result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": island.archipelago})
 	return result
 
 static func _spiral_address(index: int) -> Vector2i:

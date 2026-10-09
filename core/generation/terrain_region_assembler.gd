@@ -18,16 +18,13 @@ static func copy_feature(chunks: Dictionary, source: WorldData, origin: Vector2i
 			if bounds.has_point(point):
 				write_cell(chunks, point, local.z, source.chunks[source_coords].objects[local])
 
-static func copy_island(chunks: Dictionary, feature: Dictionary, recipe: Dictionary, bounds: Rect2i, arch: Dictionary) -> void:
+static func copy_island(chunks: Dictionary, feature: Dictionary, recipe: Dictionary, bounds: Rect2i, features: PackedInt32Array) -> void:
 	var source: WorldData = feature.world
 	var overlap: Rect2i = recipe.bounds.intersection(bounds)
 	var chunk_area = OceanAtlas._chunk_footprint(overlap)
 	for cy in range(chunk_area.position.y, chunk_area.end.y):
 		for cx in range(chunk_area.position.x, chunk_area.end.x):
 			var coords = Vector2i(cx, cy)
-			var owner = OceanAtlas.reservation_at(arch, coords)
-			if owner != 0 and owner != recipe.code:
-				continue
 			var area = Rect2i(coords * 32, Vector2i.ONE * 32).intersection(overlap)
 			var chunk: WorldChunkData = chunks[coords]
 			for y in range(area.position.y, area.end.y):
@@ -35,18 +32,19 @@ static func copy_island(chunks: Dictionary, feature: Dictionary, recipe: Diction
 					var local: Vector2i = Vector2i(x, y) - recipe.bounds.position
 					var in_chunk = Vector2i(x, y) - coords * 32
 					var index = in_chunk.y * 32 + in_chunk.x
+					var owner = features[(y - bounds.position.y) * bounds.size.x + x - bounds.position.x]
 					var height: float = feature.heights[local.y * source.map_size + local.x]
-					if owner == recipe.code:
+					if owner == recipe.code or height > 0.0:
 						chunk.elevation[index] = height
 						chunk.terrain[index] = source.get_cell(local.x, local.y, 0)
-					else:
-						# Water aprons combine by the shallowest slope. Reserved
-						# chunks use their own finished island exactly.
+					elif owner == 0:
+						# Water aprons combine by the shallowest slope. Feature
+						# identity preserves pools even when islets share a chunk.
 						chunk.elevation[index] = maxf(chunk.elevation[index], height)
 	for source_coords in source.chunks:
 		for local in source.chunks[source_coords].objects:
 			var point: Vector2i = recipe.bounds.position + source_coords * 32 + Vector2i(local.x, local.y)
-			if bounds.has_point(point) and OceanAtlas.reservation_at(arch, WorldData.chunk_at(point)) == recipe.code:
+			if bounds.has_point(point):
 				write_cell(chunks, point, local.z, source.chunks[source_coords].objects[local])
 
 static func write_cell(chunks: Dictionary, position: Vector2i, layer: int, tile: int) -> void:

@@ -53,7 +53,7 @@ func _run() -> void:
 	var file = FileAccess.open(directory.path_join("layout.json"), FileAccess.WRITE)
 	file.store_string(JSON.stringify({"seed": seed_value, "archipelago": arch.id,
 		"groups": arch.get("groups", []).map(func(group): return {"id": group.id, "islands": group.islands.size()}),
-		"islands": arch.islands.map(func(recipe): return {"id": recipe.id, "center": [recipe.center.x, recipe.center.y], "radius": recipe.radius, "habitable": recipe.habitable, "group": recipe.get("group", "outlying")})}, "\t"))
+		"landforms": arch.landforms.map(func(recipe): return {"id": recipe.id, "center": [recipe.center.x, recipe.center.y], "radius": recipe.radius, "habitable": recipe.habitable, "group": recipe.get("group", "outlying")})}, "\t"))
 	file.close()
 	if args.has("--birds-eye"):
 		await _birds_eye(directory, arch)
@@ -75,7 +75,7 @@ func _chart(area: Rect2i, resolution: int) -> Image:
 			for arch in arches:
 				if not arch.bounds.has_point(cell):
 					continue
-				for recipe in arch.islands:
+				for recipe in arch.landforms:
 					if recipe.bounds.has_point(cell):
 						height = maxf(height, elevation.height(cell, recipe))
 			image.set_pixel(x, y, _color(height))
@@ -172,7 +172,7 @@ func _birds_eye(directory: String, selected: Dictionary) -> void:
 
 func _group_bounds(arch: Dictionary, id: String) -> Rect2i:
 	var bounds = Rect2i()
-	for recipe in arch.islands:
+	for recipe in arch.landforms:
 		if recipe.get("group", "") == id:
 			bounds = recipe.bounds if not bounds.has_area() else bounds.merge(recipe.bounds)
 	return bounds
@@ -217,11 +217,11 @@ func _cluster_gallery(directory: String) -> void:
 	for number in [1, 42, 12345, 991, 19281, 30847]:
 		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
 		var area: Rect2i = arch.islands[0].bounds
-		for recipe in arch.islands:
+		for recipe in arch.landforms:
 			area = area.merge(recipe.bounds)
 		area = _fit_chart(area.grow(96), Vector2i(472, 352))
-		var statistics = {"seed": number, "islands": arch.islands.size(), "groups": arch.groups.size()}
-		canvas.samples.append({"seed": number, "islands": arch.islands.size(), "groups": arch.groups.size(), "size": area.size,
+		var statistics = {"seed": number, "islands": arch.landforms.size(), "groups": arch.groups.size()}
+		canvas.samples.append({"seed": number, "islands": arch.landforms.size(), "groups": arch.groups.size(), "size": area.size,
 			"texture": ImageTexture.create_from_image(_land_chart(area, Vector2i(472, 352), [arch], number, statistics))})
 		samples.append(statistics)
 		print("CLUSTER_GALLERY_SAMPLE: ", JSON.stringify(statistics))
@@ -257,7 +257,7 @@ func _land_chart(area: Rect2i, pixels: Vector2i, arches: Array, number: int, sta
 	var count = 0
 	var scale = Vector2(pixels) / Vector2(area.size)
 	for arch in arches:
-		for recipe in arch.islands:
+		for recipe in arch.landforms:
 			var first = Vector2i((Vector2(recipe.bounds.position - area.position) * scale).floor()).max(Vector2i.ZERO)
 			var last = Vector2i((Vector2(recipe.bounds.end - area.position) * scale).ceil()).min(pixels)
 			if first.x >= last.x or first.y >= last.y:

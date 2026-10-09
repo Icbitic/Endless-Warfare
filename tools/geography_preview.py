@@ -66,8 +66,8 @@ def render(directory, compare=None):
         ax.set_title(COMPOSITIONS[record['composition']], loc='left', fontsize=16, color=INK, pad=28, weight='bold')
         ax.text(0, 1.02, f"{FAMILIES[record['family']]}  /  Seed {record['seed']}", transform=ax.transAxes,
                 fontsize=11, color=INK)
-        mean = record['land_cells'] / len(record['islands'])
-        ax.text(0, -.045, f"{len(record['islands'])} islands  ·  {record['homes']} potential homes  ·  Mean land {mean:,.0f} tiles",
+        mean = record['land_cells'] / len(record['landforms'])
+        ax.text(0, -.045, f"{len(record['landforms'])} landmasses  ·  {record['homes']} claimable islands  ·  Mean land {mean:,.0f} tiles",
                 transform=ax.transAxes, fontsize=10, color=INK)
     for ax in list(axes.flat)[len(records):]:
         ax.set_axis_off()

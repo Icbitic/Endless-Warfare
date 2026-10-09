@@ -12,7 +12,7 @@ static func generate(recipe: Dictionary, seed_value: int, settings: TerrainGener
 	# Islets are mostly wilderness. Larger islands occasionally carry abandoned
 	# homesteads; their existing ruin/farm passes keep paths tied to those sites.
 	var rng = OceanAtlas.random_for(recipe.seed, Vector2i.ZERO, "settlement-v1")
-	if recipe.radius < 70 or rng.randf() < 0.45:
+	if not recipe.habitable or rng.randf() < 0.45:
 		profile.ruin_density = 0.0
 		profile.farm_density = 0.0
 	var geometry = IslandGeometry.generate(recipe, seed_value, profile, arch)

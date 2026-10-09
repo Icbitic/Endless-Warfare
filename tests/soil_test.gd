@@ -108,7 +108,7 @@ func _check_islands() -> void:
 		for radius in [25, 55]:
 			var nearest = {}
 			var distance = 100000
-			for recipe in arch.islands:
+			for recipe in arch.landforms:
 				if recipe.habitable or selected.has(recipe):
 					continue
 				if absi(recipe.radius - radius) < distance:

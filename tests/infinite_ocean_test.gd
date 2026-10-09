@@ -60,29 +60,29 @@ func _check_atlas() -> void:
 		check(arches == OceanAtlas.query(area, seed_value), "regional recipes are deterministic")
 		check(arches.size() >= 4, "large ocean has several distinct archipelagos")
 		for arch in arches:
-			check(arch.groups.size() >= 2 and arch.islands.size() >= 50, "regional geography contains many islands in distinct neighborhoods")
+			check(arch.groups.size() >= 2 and arch.landforms.size() >= 50, "regional geography contains many islands in distinct neighborhoods")
 			for group in arch.groups:
 				check(not group.islands.is_empty(), "published neighborhoods contain real sea-level components")
 			var radius_sum = 0.0
 			var homes = 0
-			for island in arch.islands:
+			for island in arch.landforms:
 				radius_sum += island.radius
 				homes += int(island.habitable)
 				check(arch.bounds.encloses(island.bounds), "whole island supports stay inside the bounded archipelago")
-			check(radius_sum / arch.islands.size() >= 60.0, "larger average islands include substantial medium landmasses")
+			check(radius_sum / arch.landforms.size() >= 60.0, "larger average islands include substantial medium landmasses")
 			check(homes >= 12, "many substantial islands can host players")
 			if arch.address == Vector2i.ZERO:
 				var spread = _spread_ratio(arch)
 				broad += int(spread > 0.12)
-				print("INFINITE_CLUSTER_SAMPLE: seed=", seed_value, "; islands=", arch.islands.size(), "; groups=", arch.groups.map(func(group): return group.islands.size()), "; mean_radius=", radius_sum / arch.islands.size(), "; spread_ratio=", spread)
-				for index in [0, arch.islands.size() / 2, arch.islands.size() - 1]:
-					var island: Dictionary = arch.islands[index]
+				print("INFINITE_CLUSTER_SAMPLE: seed=", seed_value, "; islands=", arch.landforms.size(), "; groups=", arch.groups.map(func(group): return group.islands.size()), "; mean_radius=", radius_sum / arch.landforms.size(), "; spread_ratio=", spread)
+				for index in [0, arch.landforms.size() / 2, arch.landforms.size() - 1]:
+					var island: Dictionary = arch.landforms[index]
 					check(OceanAtlas.recipe_for(island.id, seed_value) == island, "stable ID recovers exactly the same island")
 					check(arch in OceanAtlas.query(Rect2i(island.center, Vector2i.ONE), seed_value), "local queries recover features despite anchor jitter")
 				var occupied = {}
 				for island in arch.islands:
 					for chunk in island.chunks:
-						check(not occupied.has(chunk), "separate landmasses never share a reserved chunk")
+						check(not occupied.has(chunk), "substantial islands never share a reserved chunk")
 						occupied[chunk] = island.id
 
 			for other in arches:
@@ -101,13 +101,13 @@ func _check_atlas() -> void:
 
 func _spread_ratio(arch: Dictionary) -> float:
 	var mean = Vector2.ZERO
-	for island in arch.islands:
+	for island in arch.landforms:
 		mean += Vector2(island.center - arch.center)
-	mean /= arch.islands.size()
+	mean /= arch.landforms.size()
 	var xx = 0.0
 	var yy = 0.0
 	var xy = 0.0
-	for island in arch.islands:
+	for island in arch.landforms:
 		var point = Vector2(island.center - arch.center) - mean
 		xx += point.x * point.x
 		yy += point.y * point.y
@@ -120,8 +120,8 @@ func _check_coast_variants() -> void:
 	var indented = 0
 	for number in [1, 42, 12345, 7777, 934095, 8675309]:
 		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
-		var recipe: Dictionary = arch.islands[0]
-		for island in arch.islands:
+		var recipe: Dictionary = arch.landforms[0]
+		for island in arch.landforms:
 			if island.land_samples > recipe.land_samples:
 				recipe = island
 		var source = OceanTerrain.generate_island(recipe, number, TerrainGenerationProfile.new(), ContentCatalog.built_in(), arch)

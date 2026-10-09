@@ -86,9 +86,9 @@ static func recipe_for(id: String, seed_value: int, density: float = 1.0, island
 		return {}
 	var arch = archipelago(Vector2i(int(address[0]), int(address[1])), seed_value, density, island_scale)
 	var index = int(pieces[1])
-	if arch.is_empty() or index < 0 or index >= arch.islands.size() or arch.islands[index].id != id:
+	if arch.is_empty() or index < 0 or index >= arch.landforms.size() or arch.landforms[index].id != id:
 		return {}
-	return arch.islands[index]
+	return arch.landforms[index]
 
 static func _build_archipelago(address: Vector2i, seed_value: int, origin: Vector2i, island_scale: float) -> Dictionary:
 	var key = JSON.stringify([seed_value, address.x, address.y, island_scale])
@@ -108,23 +108,27 @@ static func _build_archipelago(address: Vector2i, seed_value: int, origin: Vecto
 	var arch = {"id": id, "address": address, "center": origin, "reach": REACH, "seed": land_seed,
 		"bounds": Rect2i(origin - Vector2i.ONE * REACH, Vector2i.ONE * (REACH * 2)),
 		"field_origin": geography.field_origin, "field_size": geography.field_size, "elevation": geography.elevation,
-		"chunk_origin": geography.chunk_origin, "chunk_size": geography.chunk_size, "chunk_owners": geography.chunk_owners,
+		"field_features": geography.field_features,
+		"chunk_origin": geography.chunk_origin, "chunk_size": geography.chunk_size, "chunk_domains": geography.chunk_domains,
 		"family": FAMILIES[geography.family], "composition": COMPOSITIONS[geography.composition],
-		"groups": [], "ridges": [], "islands": [], "waters": geography.waters, "raw_components": geography.raw_components}
+		"groups": [], "ridges": [], "landforms": [], "islands": [], "waters": geography.waters, "raw_components": geography.raw_components,
+		"minimum_passage": geography.minimum_passage, "rejected_spacing": geography.rejected_spacing}
 	for source in geography.groups:
 		var group = {"id": "%s/g%d" % [id, arch.groups.size()], "center": source.center, "islands": []}
 		arch.groups.append(group)
 		arch.ridges.append(source.ridge)
-	for source in geography.islands:
-		var index = arch.islands.size()
+	for source in geography.landforms:
+		var index = arch.landforms.size()
 		var group: Dictionary = arch.groups[0]
 		for candidate in arch.groups:
 			if Vector2i(candidate.center - source.center).length_squared() < Vector2i(group.center - source.center).length_squared():
 				group = candidate
 		var island = source.duplicate()
 		island.merge({"id": "%s/%d" % [id, index], "archipelago": id, "address": address,
-			"seed": rng.randi_range(0, 2147483647), "angle": 0.0, "group": group.id, "code": index + 1})
-		arch.islands.append(island)
+			"seed": rng.randi_range(0, 2147483647), "angle": 0.0, "group": group.id})
+		arch.landforms.append(island)
+		if island.habitable:
+			arch.islands.append(island)
 		group.islands.append(island.id)
 	arch.groups = arch.groups.filter(func(group): return not group.islands.is_empty())
 	var home_group: String = arch.islands[0].group
@@ -148,4 +152,26 @@ static func reservation_at(arch: Dictionary, chunk: Vector2i) -> int:
 	var size: Vector2i = arch.chunk_size
 	if local.x < 0 or local.y < 0 or local.x >= size.x or local.y >= size.y:
 		return 0
-	return arch.chunk_owners[local.y * size.x + local.x]
+	return arch.chunk_domains[local.y * size.x + local.x]
+
+# Terrain identity follows the shared elevation lattice, never domain borders.
+# Batched sampling uses TerrainKernel.feature_grid; this is for sparse lookups.
+static func landform_at(arch: Dictionary, point: Vector2i) -> int:
+	var local: Vector2i = point - arch.field_origin
+	var size: Vector2i = arch.field_size
+	if local.x < 0 or local.y < 0 or local.x >= (size.x - 1) * OceanElevation.GRID or local.y >= (size.y - 1) * OceanElevation.GRID:
+		return 0
+	var x = local.x / OceanElevation.GRID
+	var y = local.y / OceanElevation.GRID
+	var tx = float(local.x % OceanElevation.GRID) / OceanElevation.GRID
+	var ty = float(local.y % OceanElevation.GRID) / OceanElevation.GRID
+	var strongest = 0.0
+	var code = 0
+	for dy in range(2):
+		for dx in range(2):
+			var index = (y + dy) * size.x + x + dx
+			var weight = (tx if dx else 1 - tx) * (ty if dy else 1 - ty) * maxf(0.0, arch.elevation[index])
+			if arch.field_features[index] != 0 and weight > strongest:
+				strongest = weight
+				code = arch.field_features[index]
+	return code

@@ -141,7 +141,7 @@ class Landform {
         family = selected_family >= 0 ? selected_family : (pick < .45 ? 0 : pick < .7 ? 1 : pick < .9 ? 2 : 3);
         composition = selected_composition >= 0 ? selected_composition : ri(0, 3);
         rotation = f(0, 2 * pi);
-        fracture_span = (130 + 160 * scale) * f(.85, 1.15);
+        fracture_span = (280 + 280 * scale) * f(.85, 1.15);
         warp = noise(seed ^ 10331, 820, 2);
         broad = noise(seed ^ 19793, 640, 3);
         erosion = noise(seed ^ 39163, 180, 3);
@@ -226,7 +226,7 @@ class Landform {
         double incision = 1 - smooth(.035, .15, std::abs(erosion->get_noise_2dv(p * .7) - .15));
         land -= incision * (family == 3 ? 45 : 85);
         double valley = fracture(p);
-        double channel_width = 20 + 22 * scale;
+        double channel_width = 64 + 24 * scale;
         land = std::min(land, -42 + smooth(channel_width, channel_width + 100, valley) * 270);
         for (auto &gate : gateways) {
             Vector2 axis = gate[1] - gate[0];
@@ -296,9 +296,7 @@ OceanField::OceanField(int64_t value, const Array &arches) : seed(value) {
         region.center = arch["center"];
         region.reach = arch["reach"];
         region.heights = arch["elevation"];
-        region.chunk_origin = arch["chunk_origin"];
-        region.chunk_size = arch["chunk_size"];
-        region.owners = arch["chunk_owners"];
+        region.features = arch["field_features"];
         region.detail = noise(int64_t(arch["seed"]) ^ 0x434f4153, 39, 2);
         regions.push_back(std::move(region));
     }
@@ -319,6 +317,30 @@ double OceanField::at(int64_t x, int64_t y) {
     background_cache.emplace(key, v);
     return v;
 }
+int OceanField::feature(Vector2i cell) const {
+    for (auto &region : regions) {
+        Vector2i local = cell - region.origin;
+        if (local.x < 0 || local.y < 0 || local.x >= (region.size.x - 1) * grid_step || local.y >= (region.size.y - 1) * grid_step)
+            continue;
+        int x = local.x / grid_step, y = local.y / grid_step;
+        // Attribute the interpolation apron to its strongest positive corner.
+        // Islets can share chunks, so terrain identity is independent of domains.
+        double tx = double(local.x % grid_step) / grid_step, ty = double(local.y % grid_step) / grid_step;
+        double strongest = 0;
+        int feature = 0;
+        for (int dy = 0; dy < 2; ++dy)
+            for (int dx = 0; dx < 2; ++dx) {
+                int index = (y + dy) * region.size.x + x + dx;
+                double weight = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty) * std::max(0.0f, region.heights[index]);
+                if (region.features[index] && weight > strongest) {
+                    strongest = weight;
+                    feature = region.features[index];
+                }
+            }
+        return feature;
+    }
+    return 0;
+}
 double OceanField::sample(Vector2i cell, double complexity) {
     auto x = floor_div(cell.x, grid_step), y = floor_div(cell.y, grid_step);
     double tx = double(cell.x - x * grid_step) / grid_step, ty = double(cell.y - y * grid_step) / grid_step;
@@ -329,10 +351,7 @@ double OceanField::sample(Vector2i cell, double complexity) {
             if (p.x >= 0 && p.y >= 0 && p.x < (region.size.x - 1) * grid_step && p.y < (region.size.y - 1) * grid_step) {
                 Vector2 local(cell - region.center);
                 value += region.detail->get_noise_2dv(local) * 7 * complexity * (1 - smooth(12, 30, std::abs(value)));
-                Vector2i chunk(floor_div(cell.x, 32), floor_div(cell.y, 32));
-                Vector2i c = chunk - region.chunk_origin;
-                if (value > 0 && c.x >= 0 && c.y >= 0 && c.x < region.chunk_size.x && c.y < region.chunk_size.y &&
-                    region.owners[c.y * region.chunk_size.x + c.x] == 0)
+                if (value > 0 && feature(cell) == 0)
                     value = -.5;
                 break;
             }
@@ -424,24 +443,46 @@ Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, 
                               origin + Vector2i(best % size.x, best / size.x) * grid_step,
                               area, area >= 6500 && clearance > 8});
     }
-    // Keep complete connected landforms. Rejecting a competing footprint lowers
-    // that component below sea level in the shared field before publication.
+    // Select complete substantial islands with a generous water passage.
+    // Tiny unclaimable islets do not compete for space or reserve chunks.
+    // Rejected candidates disappear whole; no coast is cut at a chunk edge.
+    // The 48-tile apron allows interpolation, fine noise and coast smoothing.
+    constexpr int passage_tiles = 96, clearance_tiles = passage_tiles + 48;
+    std::vector<Vector2i> clearance_offsets;
+    for (int y = -clearance_tiles / grid_step; y <= clearance_tiles / grid_step; ++y)
+        for (int x = -clearance_tiles / grid_step; x <= clearance_tiles / grid_step; ++x)
+            if ((x * x + y * y) * grid_step * grid_step <= clearance_tiles * clearance_tiles)
+                clearance_offsets.emplace_back(x, y);
+    std::vector<uint8_t> blocked(count, 0);
     std::vector<int> order(components.size());
     std::iota(order.begin(), order.end(), 0);
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return components[a].area > components[b].area; });
     std::vector<int> accepted;
-    int homes = 0;
+    int homes = 0, rejected_spacing = 0;
     for (int index : order) {
         auto &c = components[index];
         if (c.area < 256 || c.bounds.size.x > 961 || Vector2(c.bounds.get_center() - center).length() + c.bounds.size.x * .71 > reach - 32)
             continue;
         bool fits = true;
-        for (int chunk : c.chunks)
-            if (chunk_labels[chunk] >= 0) { fits = false; break; }
-        if (!fits)
+        if (c.habitable)
+            for (int cell : c.cells)
+                if (blocked[cell]) { fits = false; break; }
+        if (!fits) {
+            ++rejected_spacing;
             continue;
-        for (int chunk : c.chunks)
-            chunk_labels[chunk] = c.label;
+        }
+        if (c.habitable) {
+            for (int cell : c.cells) {
+                int x = cell % size.x, y = cell / size.x;
+                for (auto offset : clearance_offsets) {
+                    int nx = x + offset.x, ny = y + offset.y;
+                    if (nx >= 0 && ny >= 0 && nx < size.x && ny < size.y)
+                        blocked[ny * size.x + nx] = 1;
+                }
+            }
+            for (int chunk : c.chunks)
+                chunk_labels[chunk] = c.label;
+        }
         accepted.push_back(index);
         homes += c.habitable;
     }
@@ -456,23 +497,27 @@ Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, 
         return score(a) < score(b);
     });
     std::vector<bool> keep(components.size(), false);
-    Array islands;
-    std::vector<int> codes(components.size(), 0);
+    Array landforms, islands;
+    std::vector<int> codes(components.size(), 0), domains(components.size(), 0);
     for (int index : accepted) {
         auto &c = components[index]; keep[c.label] = true;
-        codes[c.label] = islands.size() + 1;
+        codes[c.label] = landforms.size() + 1;
+        domains[c.label] = c.habitable ? islands.size() + 1 : 0;
         Dictionary island;
         island["bounds"] = c.bounds;
         island["center"] = c.home;
         island["radius"] = c.bounds.size.x / 2;
         island["habitable"] = c.habitable;
-        island["code"] = int(islands.size()) + 1;
+        island["code"] = codes[c.label];
+        island["domain_code"] = domains[c.label];
         island["land_samples"] = int(c.cells.size());
         Array chunks;
         for (int chunk : c.chunks)
             chunks.append(chunk_origin + Vector2i(chunk % chunk_size.x, chunk / chunk_size.x));
         island["chunks"] = chunks;
-        islands.append(island);
+        landforms.append(island);
+        if (c.habitable)
+            islands.append(island);
     }
     for (int i = 0; i < count; ++i)
         if (values[i] > 0 && (labels[i] < 0 || !keep[labels[i]]))
@@ -483,19 +528,28 @@ Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, 
     out["field_origin"] = origin;
     out["field_size"] = size;
     out["elevation"] = heights;
-    PackedInt32Array chunk_owners;
-    chunk_owners.resize(chunk_labels.size());
-    auto owners = chunk_owners.ptrw();
+    PackedInt32Array field_features;
+    field_features.resize(count);
+    auto features = field_features.ptrw();
+    for (int i = 0; i < count; ++i)
+        features[i] = labels[i] >= 0 ? codes[labels[i]] : 0;
+    out["field_features"] = field_features;
+    PackedInt32Array chunk_domains;
+    chunk_domains.resize(chunk_labels.size());
+    auto owners = chunk_domains.ptrw();
     for (size_t i = 0; i < chunk_labels.size(); ++i)
-        owners[i] = chunk_labels[i] >= 0 ? codes[chunk_labels[i]] : 0;
+        owners[i] = chunk_labels[i] >= 0 ? domains[chunk_labels[i]] : 0;
     out["chunk_origin"] = chunk_origin;
     out["chunk_size"] = chunk_size;
-    out["chunk_owners"] = chunk_owners;
+    out["chunk_domains"] = chunk_domains;
+    out["landforms"] = landforms;
     out["islands"] = islands;
     out["groups"] = form.groups(center);
     out["waters"] = form.waters(center);
     out["raw_components"] = int(components.size());
     out["home_count"] = homes;
+    out["minimum_passage"] = passage_tiles;
+    out["rejected_spacing"] = rejected_spacing;
     out["center"] = center;
     out["reach"] = reach;
     out["seed"] = land_seed;
