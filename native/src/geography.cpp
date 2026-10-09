@@ -1,0 +1,503 @@
+#include "extension.hpp"
+#include "geography.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <godot_cpp/classes/random_number_generator.hpp>
+#include <limits>
+#include <numeric>
+#include <unordered_set>
+using namespace godot;
+namespace {
+constexpr double pi = 3.14159265358979323846;
+double mix(double a, double b, double t) { return a + (b - a) * t; }
+double smooth(double a, double b, double v) {
+    double t = std::clamp((v - a) / (b - a), 0.0, 1.0);
+    return t * t * (3 - 2 * t);
+}
+int64_t floor_div(int64_t a, int64_t b) { return a / b - (a < 0 && a % b != 0); }
+uint32_t hash(int64_t x, int64_t y, int64_t salt) {
+    uint64_t v = uint64_t(x) * 73856093ULL ^ uint64_t(y) * 19349663ULL ^ uint64_t(salt) * 83492791ULL;
+    v &= 0x7fffffff;
+    v = ((v ^ (v >> 16)) * 0x45d9f3bULL) & 0x7fffffff;
+    return uint32_t(v ^ (v >> 16));
+}
+double lattice(Vector2i cell, int span, int64_t seed, int salt) {
+    auto x = floor_div(cell.x, span), y = floor_div(cell.y, span);
+    double tx = double(cell.x - x * span) / span, ty = double(cell.y - y * span) / span;
+    tx = tx * tx * (3 - 2 * tx);
+    ty = ty * ty * (3 - 2 * ty);
+    auto h = [&](int64_t a, int64_t b) { return double(hash(a, b, seed ^ salt) & 65535) / 65535.0; };
+    return mix(mix(h(x, y), h(x + 1, y), tx), mix(h(x, y + 1), h(x + 1, y + 1), tx), ty);
+}
+Ref<FastNoiseLite> noise(int seed, double span, int octaves = 3) {
+    Ref<FastNoiseLite> out;
+    out.instantiate();
+    out->set_seed(seed);
+    out->set_frequency(1.0 / span);
+    out->set_fractal_octaves(octaves);
+    return out;
+}
+struct RidgePoint { Vector2 p; double width, height; };
+struct Ridge { std::vector<RidgePoint> points; };
+struct Province { Vector2 center; double radius; };
+
+class Landform {
+    Ref<RandomNumberGenerator> rng;
+    Ref<FastNoiseLite> warp, broad, erosion, grain;
+    double rotation, scale, reach, fracture_span;
+    int seed;
+    std::vector<Ridge> ridges;
+    std::vector<Province> lagoons;
+    std::vector<std::array<Vector2, 2>> gateways;
+    double f(double a, double b) { return rng->randf_range(a, b); }
+    int ri(int a, int b) { return rng->randi_range(a, b); }
+    void line(const std::vector<Vector2> &points, double width, double elevation) {
+        Ridge ridge;
+        for (size_t i = 0; i < points.size(); ++i) {
+            double taper = .72 + .28 * std::sin(pi * double(i + 1) / (points.size() + 1));
+            ridge.points.push_back({points[i], width * taper * f(.82, 1.18), elevation * f(.86, 1.14)});
+        }
+        ridges.push_back(std::move(ridge));
+    }
+    void arm(Vector2 root, double heading, double length, double width, double elevation) {
+        double bend = f(-.35, .35) * length;
+        std::vector<Vector2> points;
+        for (int i = 0; i < 5; ++i) {
+            double t = i / 4.0;
+            points.push_back(root + Vector2(t * length, std::sin(t * pi) * bend).rotated(heading));
+        }
+        line(points, width, elevation);
+    }
+    void crescent(Vector2 center, double radius, double start, double sweep, double width, double elevation) {
+        double stretch = f(.7, 1.15), phase = f(0, 2 * pi);
+        std::vector<Vector2> points;
+        for (int i = 0; i < 13; ++i) {
+            double a = start + sweep * i / 12.0;
+            double r = radius * (1 + .13 * std::sin(a * 3 + phase) + .07 * std::sin(a * 5 - phase));
+            points.push_back(center + Vector2(std::cos(a) * r, std::sin(a) * r * stretch));
+        }
+        line(points, width, elevation);
+    }
+    void province(Vector2 center, double size, double heading, double width, double elevation) {
+        if (family == 1) {
+            crescent(center, size, heading - 1.6, f(2.7, 3.9), width, elevation);
+            if (rng->randf() < .7)
+                crescent(center + Vector2(250, -450).rotated(heading), size * .62, heading - 1.3,
+                         f(1.2, 2.3), width * .55, elevation * .8);
+        } else if (family == 2) {
+            int count = ri(4, 7);
+            for (int i = 0; i < count; ++i) {
+                Vector2 offset = Vector2(f(-.25, .25) * size, (i - (count - 1) * .5) * size * .22).rotated(heading);
+                arm(center + offset - Vector2(size * .8, 0).rotated(heading), heading + f(-.12, .12),
+                    size * f(1.1, 1.85), width * f(.2, .4), elevation);
+            }
+        } else if (family == 3) {
+            crescent(center, size * .74, heading, 2 * pi, width * .45, elevation * .88);
+            lagoons.push_back({center, size * .8});
+            for (int i = 0; i < ri(2, 4); ++i) {
+                double a = heading + f(0, 2 * pi);
+                gateways.push_back({center + Vector2::from_angle(a) * size * .43,
+                                    center + Vector2::from_angle(a + f(-.12, .12)) * size * 1.15});
+            }
+        } else {
+            arm(center - Vector2(size * .8, 0).rotated(heading), heading, size * 1.7, width, elevation);
+            int count = ri(3, 5);
+            for (int i = 0; i < count; ++i) {
+                Vector2 root = center + Vector2(f(-.65, .65) * size, 0).rotated(heading);
+                double side = i % 2 == 0 ? -1 : 1;
+                arm(root, heading + side * f(.7, 1.5), size * f(.55, 1.1), width * f(.45, .75), elevation * .9);
+            }
+        }
+    }
+    // Warped fractures separate flooded highlands into bounded islands. Their
+    // irregular cells are only valleys in the field, never coastline polygons.
+    double fracture(Vector2 p) const {
+        p += Vector2(warp->get_noise_2dv(p * 1.8), warp->get_noise_2d(p.x * 1.8 + 371, p.y * 1.8 - 817)) * 145;
+        if (family == 2)
+            p = Vector2(p.x / 1.45, p.y * 1.25);
+        p /= fracture_span;
+        int x = int(std::floor(p.x)), y = int(std::floor(p.y));
+        double first = 1e20, second = 1e20;
+        for (int dy = -2; dy <= 2; ++dy)
+            for (int dx = -2; dx <= 2; ++dx) {
+                uint32_t h = hash(x + dx, y + dy, seed ^ 0x4641554c);
+                Vector2 site(x + dx + .5 + ((h & 65535) / 65535.0 - .5) * .88,
+                             y + dy + .5 + ((h >> 16) / 65535.0 - .5) * .88);
+                double d = p.distance_to(site);
+                if (d < first) { second = first; first = d; }
+                else second = std::min(second, d);
+            }
+        return (second - first) * fracture_span;
+    }
+
+  public:
+    int family, composition;
+    Landform(int land_seed, double island_scale, double support, int selected_family, int selected_composition)
+        : scale(island_scale), reach(support), seed(land_seed) {
+        rng.instantiate();
+        rng->set_seed(seed);
+        double pick = rng->randf();
+        family = selected_family >= 0 ? selected_family : (pick < .45 ? 0 : pick < .7 ? 1 : pick < .9 ? 2 : 3);
+        composition = selected_composition >= 0 ? selected_composition : ri(0, 3);
+        rotation = f(0, 2 * pi);
+        fracture_span = (130 + 160 * scale) * f(.85, 1.15);
+        warp = noise(seed ^ 10331, 820, 2);
+        broad = noise(seed ^ 19793, 640, 3);
+        erosion = noise(seed ^ 39163, 180, 3);
+        grain = noise(seed ^ 81701, 65, 2);
+        double width = f(650, 1050), elevation = f(130, 180);
+        if (family == 1)
+            width *= .72;
+        if (composition == 0) { // An uneven, open inner sea.
+            double radius = f(2300, 3100), start = f(-pi, pi), sweep = f(4.2, 5.45);
+            if (family == 3) {
+                province(Vector2(-1400, -700), 2050, start, width, elevation);
+                province(Vector2(1900, 1200), 1350, start + 1, width, elevation);
+            } else if (family == 2) {
+                for (int i = 0; i < 4; ++i) {
+                    double a = start + sweep * i / 3.0;
+                    province(Vector2(std::cos(a) * radius, std::sin(a) * radius * .8),
+                             f(1100, 1600), start + .5, width * .85, elevation);
+                }
+            } else {
+                crescent(Vector2(f(-400, 400), f(-300, 300)), radius, start, sweep, width, elevation);
+                arm(Vector2::from_angle(start + sweep * .35) * radius, start + sweep * .35 - 1,
+                    f(1300, 2300), width * .65, elevation);
+                arm(Vector2::from_angle(start + sweep * .8) * radius, start + sweep * .8 + 1,
+                    f(1300, 2100), width * .45, elevation * .8);
+            }
+        } else if (composition == 1) { // Unequal provinces across a deep crossing.
+            province(Vector2(-2450, -700), f(1700, 2200), f(-.45, .45), width, elevation);
+            province(Vector2(2450, 700), f(1200, 1750), f(-.8, .8), width * .8, elevation * .88);
+            arm(Vector2(-250, -1850), f(-.2, .5), f(600, 1000), width * .28, elevation * .8);
+        } else if (composition == 2) { // Dense highlands fade into ocean outliers.
+            province(Vector2(-1900, 0), f(1800, 2350), f(-.4, .4), width, elevation);
+            arm(Vector2(-300, -200), f(-.25, .25), f(3800, 4400), width * .4, elevation * .82);
+            arm(Vector2(2400, 600), f(.6, 1.3), 1500, width * .2, elevation * .7);
+        } else { // Uneven branching arms and broad bays.
+            province(Vector2(-800, -200), f(1300, 1750), f(-.4, .4), width, elevation);
+            int count = ri(3, 5);
+            double heading = f(0, 2 * pi);
+            for (int i = 0; i < count; ++i) {
+                double a = heading + i * 2 * pi / count + f(-.4, .4);
+                Vector2 root = Vector2::from_angle(a) * f(600, 1100);
+                if (family == 3)
+                    province(root + Vector2::from_angle(a) * 1700, f(900, 1500), a, width, elevation);
+                else
+                    arm(root, a, f(2300, 3900), width * f(.35, .75), elevation * f(.7, 1));
+            }
+        }
+    }
+    double height(Vector2 local, double background) const {
+        Vector2 p = local.rotated(-rotation);
+        p += Vector2(warp->get_noise_2dv(p), warp->get_noise_2d(p.x + 1731, p.y - 517)) * 260;
+        double nearest = 1e20, uplift = 0;
+        for (auto &ridge : ridges)
+            for (size_t i = 1; i < ridge.points.size(); ++i) {
+                auto &a = ridge.points[i - 1];
+                auto &b = ridge.points[i];
+                Vector2 axis = b.p - a.p;
+                double t = std::clamp(double((p - a.p).dot(axis)) / std::max(double(axis.length_squared()), .001), 0.0, 1.0);
+                double d = p.distance_to(a.p + axis * t) / mix(a.width, b.width, t);
+                nearest = std::min(nearest, d);
+                uplift = std::max(uplift, std::exp(-d * d * 1.65) * mix(a.height, b.height, t));
+            }
+        double lagoon_influence = 0;
+        for (auto &lagoon : lagoons)
+            lagoon_influence = std::max(lagoon_influence, 1 - smooth(.8, 1.3, p.distance_to(lagoon.center) / lagoon.radius));
+        double support = std::max(1 - smooth(1.25, 3.5, nearest), lagoon_influence) *
+                         (1 - smooth(reach * .86, reach - 32, local.length()));
+        if (support <= 0)
+            return background;
+        double platform = -160 - std::abs(broad->get_noise_2dv(p * .32)) * 100;
+        for (auto &lagoon : lagoons) {
+            double d = p.distance_to(lagoon.center) / lagoon.radius;
+            if (d < 1.2) {
+                double basin = -35 - std::abs(erosion->get_noise_2dv(p * .55)) * 65;
+                platform = mix(platform, basin, 1 - smooth(.8, 1.2, d));
+            }
+        }
+        double texture = broad->get_noise_2dv(p) * 155 + erosion->get_noise_2dv(p) * 80 + grain->get_noise_2dv(p) * 18;
+        texture *= mix(1, .35, lagoon_influence);
+        double land = platform + uplift * (family == 3 ? 2.0 : 1.8) + texture;
+        // Shared sinuous erosion cuts coves and branching inlets into the
+        // highlands. It also continues below sea level through their channels.
+        double incision = 1 - smooth(.035, .15, std::abs(erosion->get_noise_2dv(p * .7) - .15));
+        land -= incision * (family == 3 ? 45 : 85);
+        double valley = fracture(p);
+        double channel_width = 20 + 22 * scale;
+        land = std::min(land, -42 + smooth(channel_width, channel_width + 100, valley) * 270);
+        for (auto &gate : gateways) {
+            Vector2 axis = gate[1] - gate[0];
+            double t = std::clamp(double((p - gate[0]).dot(axis)) / double(axis.length_squared()), 0.0, 1.0);
+            double d = p.distance_to(gate[0] + axis * t);
+            land = mix(std::min(land, -110.0), land, smooth(65, 180, d));
+        }
+        if (family != 3 && composition == 0)
+            land = mix(std::min(land, -240.0), land, smooth(1000, 1700, p.length()));
+        if (composition == 1) {
+            double crossing = (1 - smooth(300, 700, std::abs(p.x))) *
+                              (1 - smooth(1100, 1700, std::abs(p.y)));
+            land = mix(land, std::min(land, -420.0), crossing);
+        }
+        return mix(background, land, support);
+    }
+    Array groups(Vector2i origin) const {
+        Array out;
+        for (auto &ridge : ridges) {
+            PackedVector2Array points;
+            Vector2 middle;
+            for (auto &point : ridge.points) {
+                points.append(point.p.rotated(rotation));
+                middle += point.p;
+            }
+            Dictionary group;
+            group["center"] = origin + Vector2i((middle / ridge.points.size()).rotated(rotation).round());
+            group["ridge"] = points;
+            out.append(group);
+        }
+        return out;
+    }
+    Array waters(Vector2i origin) const {
+        Array out;
+        auto add = [&](const char *name, Vector2 point) {
+            Dictionary value;
+            value["kind"] = name;
+            value["position"] = origin + Vector2i(point.rotated(rotation).round());
+            out.append(value);
+        };
+        for (auto &lagoon : lagoons)
+            add("lagoon", lagoon.center);
+        if (family != 3 && composition == 0)
+            add("inner_sea", Vector2());
+        if (composition == 1)
+            add("deep_crossing", Vector2());
+        return out;
+    }
+};
+} // namespace
+
+namespace ew::geography {
+double OceanField::background(Vector2i cell, int64_t seed) {
+    Vector2 warp = Vector2(lattice(cell, 8192, seed, 31) - .5, lattice(cell, 8192, seed, 73) - .5) * 1800;
+    Vector2i warped = cell + Vector2i(warp.round());
+    double basin = 850 + lattice(cell, 16384, seed, 101) * 800 + lattice(cell, 4096, seed, 211) * 240;
+    double ridge = std::pow(std::max(0.0, 1 - std::abs(lattice(warped, 4096, seed, 307) - .5) * 7), 2) * 420;
+    double trench = std::pow(std::max(0.0, 1 - std::abs(lattice(warped, 8192, seed, 419) - .43) * 18), 3) * 360;
+    return -basin + ridge - trench + (lattice(cell, 256, seed, 521) - .5) * 28;
+}
+OceanField::OceanField(int64_t value, const Array &arches) : seed(value) {
+    for (int i = 0; i < arches.size(); ++i) {
+        Dictionary arch = arches[i];
+        Region region;
+        region.origin = arch["field_origin"];
+        region.size = arch["field_size"];
+        region.center = arch["center"];
+        region.reach = arch["reach"];
+        region.heights = arch["elevation"];
+        region.chunk_origin = arch["chunk_origin"];
+        region.chunk_size = arch["chunk_size"];
+        region.owners = arch["chunk_owners"];
+        region.detail = noise(int64_t(arch["seed"]) ^ 0x434f4153, 39, 2);
+        regions.push_back(std::move(region));
+    }
+}
+double OceanField::at(int64_t x, int64_t y) {
+    Vector2i cell(x * grid_step, y * grid_step);
+    for (auto &region : regions) {
+        Vector2i local = cell - region.origin;
+        if (Vector2(cell - region.center).length_squared() < region.reach * region.reach &&
+            local.x >= 0 && local.y >= 0 && local.x / grid_step < region.size.x && local.y / grid_step < region.size.y)
+            return region.heights[(local.y / grid_step) * region.size.x + local.x / grid_step];
+    }
+    uint64_t key = (uint64_t(uint32_t(x)) << 32) | uint32_t(y);
+    auto found = background_cache.find(key);
+    if (found != background_cache.end())
+        return found->second;
+    double v = background(cell, seed);
+    background_cache.emplace(key, v);
+    return v;
+}
+double OceanField::sample(Vector2i cell, double complexity) {
+    auto x = floor_div(cell.x, grid_step), y = floor_div(cell.y, grid_step);
+    double tx = double(cell.x - x * grid_step) / grid_step, ty = double(cell.y - y * grid_step) / grid_step;
+    double value = mix(mix(at(x, y), at(x + 1, y), tx), mix(at(x, y + 1), at(x + 1, y + 1), tx), ty);
+    if (complexity > 0 && value > -30 && value < 50)
+        for (auto &region : regions) {
+            Vector2i p = cell - region.origin;
+            if (p.x >= 0 && p.y >= 0 && p.x < (region.size.x - 1) * grid_step && p.y < (region.size.y - 1) * grid_step) {
+                Vector2 local(cell - region.center);
+                value += region.detail->get_noise_2dv(local) * 7 * complexity * (1 - smooth(12, 30, std::abs(value)));
+                Vector2i chunk(floor_div(cell.x, 32), floor_div(cell.y, 32));
+                Vector2i c = chunk - region.chunk_origin;
+                if (value > 0 && c.x >= 0 && c.y >= 0 && c.x < region.chunk_size.x && c.y < region.chunk_size.y &&
+                    region.owners[c.y * region.chunk_size.x + c.x] == 0)
+                    value = -.5;
+                break;
+            }
+        }
+    return value;
+}
+} // namespace ew::geography
+
+Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, int64_t seed,
+                                                 int64_t land_seed, double scale, int64_t family,
+                                                 int64_t composition) {
+    using namespace ew::geography;
+    if (reach < 1024 || reach > 6400 || !std::isfinite(scale) || scale < .25 || scale > 1 ||
+        family < -1 || family > 3 || composition < -1 || composition > 3 ||
+        std::abs(int64_t(center.x)) + reach > 1000000000 || std::abs(int64_t(center.y)) + reach > 1000000000)
+        return {};
+    Landform form(land_seed, scale, reach, family, composition);
+    Vector2i origin(floor_div(center.x - reach, grid_step) * grid_step,
+                    floor_div(center.y - reach, grid_step) * grid_step);
+    Vector2i size((reach * 2 + grid_step - 1) / grid_step + 2, (reach * 2 + grid_step - 1) / grid_step + 2);
+    const int count = size.x * size.y;
+    PackedFloat32Array heights;
+    heights.resize(count);
+    auto values = heights.ptrw();
+    std::vector<int> labels(count, -1), queue;
+    for (int y = 0; y < size.y; ++y)
+        for (int x = 0; x < size.x; ++x) {
+            Vector2i p = origin + Vector2i(x, y) * grid_step;
+            values[y * size.x + x] = form.height(Vector2(p - center), OceanField::background(p, seed));
+        }
+    struct Component {
+        int label;
+        std::vector<int> cells, chunks;
+        Rect2i bounds;
+        Vector2i home;
+        double area;
+        bool habitable;
+    };
+    Vector2i chunk_origin(floor_div(origin.x, 32), floor_div(origin.y, 32));
+    Vector2i chunk_size((size.x * grid_step + 31) / 32 + 2, (size.y * grid_step + 31) / 32 + 2);
+    std::vector<int> chunk_labels(chunk_size.x * chunk_size.y, -1);
+    std::vector<Component> components;
+    for (int start = 0; start < count; ++start) {
+        if (values[start] <= 0 || labels[start] >= 0)
+            continue;
+        int label = components.size(), x0 = start % size.x, y0 = start / size.x, x1 = x0, y1 = y0;
+        queue.clear(); queue.push_back(start); labels[start] = label;
+        for (size_t head = 0; head < queue.size(); ++head) {
+            int cell = queue[head], x = cell % size.x, y = cell / size.x;
+            x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
+            for (auto next : {cell - 1, cell + 1, cell - size.x, cell + size.x})
+                if (next >= 0 && next < count && !(next == cell - 1 && x == 0) && !(next == cell + 1 && x == size.x - 1) &&
+                    values[next] > 0 && labels[next] < 0) {
+                    labels[next] = label; queue.push_back(next);
+                }
+        }
+        Vector2i local_center((x0 + x1) * grid_step / 2, (y0 + y1) * grid_step / 2);
+        int radius = (std::max(x1 - x0, y1 - y0) * grid_step + 1) / 2 + 64;
+        Rect2i bounds(origin + local_center - Vector2i(radius, radius), Vector2i(radius * 2 + 1, radius * 2 + 1));
+        int best = start;
+        double clearance = -std::numeric_limits<double>::infinity();
+        for (auto cell : queue) {
+            int x = cell % size.x, y = cell / size.x;
+            double low = values[cell];
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx)
+                    if (x + dx >= 0 && y + dy >= 0 && x + dx < size.x && y + dy < size.y)
+                        low = std::min(low, double(values[(y + dy) * size.x + x + dx]));
+            if (low > clearance || (low == clearance && values[cell] > values[best])) { clearance = low; best = cell; }
+        }
+        double area = queue.size() * grid_step * grid_step;
+        std::unordered_set<int> chunk_set;
+        for (int cell : queue) {
+            Vector2i p = origin + Vector2i(cell % size.x, cell / size.x) * grid_step;
+            // Interpolation and fine coastline noise stay within this apron.
+            // The reservation follows the actual coast, including concave bays.
+            Vector2i first(floor_div(p.x - 16, 32), floor_div(p.y - 16, 32));
+            Vector2i last(floor_div(p.x + 16, 32), floor_div(p.y + 16, 32));
+            for (int y = first.y; y <= last.y; ++y)
+                for (int x = first.x; x <= last.x; ++x) {
+                    Vector2i local = Vector2i(x, y) - chunk_origin;
+                    if (local.x >= 0 && local.y >= 0 && local.x < chunk_size.x && local.y < chunk_size.y)
+                        chunk_set.insert(local.y * chunk_size.x + local.x);
+                }
+        }
+        std::vector<int> chunks(chunk_set.begin(), chunk_set.end());
+        std::sort(chunks.begin(), chunks.end());
+        components.push_back({label, queue, std::move(chunks), bounds,
+                              origin + Vector2i(best % size.x, best / size.x) * grid_step,
+                              area, area >= 6500 && clearance > 8});
+    }
+    // Keep complete connected landforms. Rejecting a competing footprint lowers
+    // that component below sea level in the shared field before publication.
+    std::vector<int> order(components.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return components[a].area > components[b].area; });
+    std::vector<int> accepted;
+    int homes = 0;
+    for (int index : order) {
+        auto &c = components[index];
+        if (c.area < 256 || c.bounds.size.x > 961 || Vector2(c.bounds.get_center() - center).length() + c.bounds.size.x * .71 > reach - 32)
+            continue;
+        bool fits = true;
+        for (int chunk : c.chunks)
+            if (chunk_labels[chunk] >= 0) { fits = false; break; }
+        if (!fits)
+            continue;
+        for (int chunk : c.chunks)
+            chunk_labels[chunk] = c.label;
+        accepted.push_back(index);
+        homes += c.habitable;
+    }
+    // Prefer a useful, moderately sized home near the center for the first
+    // player. Larger landmark islands retain their own identities and domains.
+    std::stable_sort(accepted.begin(), accepted.end(), [&](int a, int b) {
+        auto score = [&](int i) {
+            auto &c = components[i];
+            return (c.habitable ? 0.0 : 1e9) + std::abs(std::log(std::max(1.0, c.area) / 18000)) * 1800 +
+                   Vector2(c.home - center).length();
+        };
+        return score(a) < score(b);
+    });
+    std::vector<bool> keep(components.size(), false);
+    Array islands;
+    std::vector<int> codes(components.size(), 0);
+    for (int index : accepted) {
+        auto &c = components[index]; keep[c.label] = true;
+        codes[c.label] = islands.size() + 1;
+        Dictionary island;
+        island["bounds"] = c.bounds;
+        island["center"] = c.home;
+        island["radius"] = c.bounds.size.x / 2;
+        island["habitable"] = c.habitable;
+        island["code"] = int(islands.size()) + 1;
+        island["land_samples"] = int(c.cells.size());
+        Array chunks;
+        for (int chunk : c.chunks)
+            chunks.append(chunk_origin + Vector2i(chunk % chunk_size.x, chunk / chunk_size.x));
+        island["chunks"] = chunks;
+        islands.append(island);
+    }
+    for (int i = 0; i < count; ++i)
+        if (values[i] > 0 && (labels[i] < 0 || !keep[labels[i]]))
+            values[i] = -std::max(4.0f, values[i]);
+    Dictionary out;
+    out["family"] = form.family;
+    out["composition"] = form.composition;
+    out["field_origin"] = origin;
+    out["field_size"] = size;
+    out["elevation"] = heights;
+    PackedInt32Array chunk_owners;
+    chunk_owners.resize(chunk_labels.size());
+    auto owners = chunk_owners.ptrw();
+    for (size_t i = 0; i < chunk_labels.size(); ++i)
+        owners[i] = chunk_labels[i] >= 0 ? codes[chunk_labels[i]] : 0;
+    out["chunk_origin"] = chunk_origin;
+    out["chunk_size"] = chunk_size;
+    out["chunk_owners"] = chunk_owners;
+    out["islands"] = islands;
+    out["groups"] = form.groups(center);
+    out["waters"] = form.waters(center);
+    out["raw_components"] = int(components.size());
+    out["home_count"] = homes;
+    out["center"] = center;
+    out["reach"] = reach;
+    out["seed"] = land_seed;
+    return out;
+}

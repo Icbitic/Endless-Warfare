@@ -2,6 +2,7 @@
 """Process-level cluster tests; sockets, PostgreSQL, native actors and real terrain."""
 from __future__ import annotations
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -77,7 +78,14 @@ def check(condition, message):
 def exercise(cluster, visual=False):
     admin = Peer(cluster.port, {'type': 'admin', 'secret': cluster.secret}, ca=cluster.tls_ca)
     tokens = [secrets.token_hex(32), secrets.token_hex(32)]
-    a, b = [Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': t}, ca=cluster.tls_ca) for t in tokens]
+    with ThreadPoolExecutor(max_workers=1) as joining:
+        first = joining.submit(Peer, cluster.port, {'type': 'hello', 'protocol': 1, 'credential': tokens[0]}, ca=cluster.tls_ca)
+        time.sleep(.1)
+        started = time.monotonic()
+        admin.admin('metrics')
+        check(time.monotonic() - started < 2, 'gateway responds while player island geography is discovered')
+        a = first.result(timeout=60)
+    b = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': tokens[1]}, ca=cluster.tls_ca)
     homes = [a.welcome['home'], b.welcome['home']]
     for home in homes:
         home['center'] = [int(x) for x in home['center']]

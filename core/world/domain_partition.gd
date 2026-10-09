@@ -25,12 +25,10 @@ static func _plan(arch: Dictionary) -> Dictionary:
 	var owners = PackedInt32Array()
 	owners.resize(bounds.size.x * bounds.size.y)
 	for code in range(1, footprints.size() + 1):
-		var footprint = footprints[code - 1]
-		for y in range(footprint.position.y, footprint.end.y):
-			for x in range(footprint.position.x, footprint.end.x):
-				var index = (y - bounds.position.y) * bounds.size.x + x - bounds.position.x
-				assert(owners[index] == 0, "Two islands cannot reserve the same chunk")
-				owners[index] = code
+		for chunk in arch.islands[code - 1].chunks:
+			var index: int = (chunk.y - bounds.position.y) * bounds.size.x + chunk.x - bounds.position.x
+			assert(owners[index] == 0, "Two islands cannot reserve the same chunk")
+			owners[index] = code
 	return {"bounds": bounds, "owners": owners, "footprints": footprints, "center": arch.center}
 
 static func owner_at(partition: Dictionary, coords: Vector2i) -> int:
@@ -41,9 +39,6 @@ static func owner_at(partition: Dictionary, coords: Vector2i) -> int:
 	return partition.owners[local.y * bounds.size.x + local.x]
 
 static func _assign(plan: Dictionary) -> void:
-	var footprints: Array[Rect2i] = []
-	for footprint in plan.footprints:
-		footprints.append(Rect2i(footprint.position - plan.bounds.position, footprint.size))
-	var owners = TerrainKernel.new().partition_grid(plan.bounds.size, plan.owners, footprints, plan.mask)
+	var owners = TerrainKernel.new().partition_grid(plan.bounds.size, plan.owners, plan.footprints.size(), plan.mask)
 	assert(owners.size() == plan.owners.size(), "Native territory growth failed")
 	plan.owners = owners

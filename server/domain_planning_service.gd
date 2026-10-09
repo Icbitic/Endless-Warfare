@@ -19,8 +19,14 @@ func _init(source: DomainAtlas, workers: int = 1):
 # False means the caller can read ownership immediately.
 # True means the callback owns completion, including bounded-queue rejection.
 func prepare(coords: Vector2i, callback: Callable) -> bool:
-	var candidates = atlas.ownership_candidates(coords)
-	var missing = candidates.filter(func(arch): return atlas.cached_partition(arch.address).is_empty())
+	var candidates = []
+	var missing = []
+	for site in atlas.ownership_sites(coords):
+		var arch = atlas.cached_archipelago(site.address)
+		if not arch.is_empty():
+			candidates.append(arch)
+		if atlas.cached_partition(site.address).is_empty():
+			missing.append(arch if not arch.is_empty() else site)
 	if not DomainAtlas.reserved_domain(coords, candidates).is_empty():
 		# Serve known island footprints immediately and warm their water plan in
 		# the background. First terrain and home commands need no global wait.
@@ -41,10 +47,10 @@ func prepare(coords: Vector2i, callback: Callable) -> bool:
 			request.remaining -= 1
 			if request.remaining == 0:
 				pending -= 1
-				callback.call(request.ok))
+				callback.call(request.ok), coords)
 	return true
 
-func _request(arch: Dictionary, callback: Callable) -> void:
+func _request(arch: Dictionary, callback: Callable, coords: Variant = null) -> void:
 	var address: Vector2i = arch.address
 	if not waiting.has(address):
 		if waiting.size() >= MAX_ARCHIPELAGOS:
@@ -52,7 +58,7 @@ func _request(arch: Dictionary, callback: Callable) -> void:
 			return
 		waiting[address] = []
 		queue.append(arch)
-	waiting[address].append(callback)
+	waiting[address].append({"callback": callback, "coords": coords})
 
 func poll() -> void:
 	for address in jobs.keys():
@@ -62,19 +68,33 @@ func poll() -> void:
 		WorkerThreadPool.wait_for_task_completion(job.task)
 		jobs.erase(address)
 		var result: Dictionary = job.box.result
+		if job.phase == "discovery" and not result.is_empty():
+			atlas.cache_archipelago(address, result)
+			var remaining = []
+			for entry in waiting[address]:
+				if entry.coords != null and not DomainAtlas.reserved_domain(entry.coords, [result]).is_empty():
+					entry.callback.call(true)
+				else:
+					remaining.append(entry)
+			waiting[address] = remaining
+			queue.append(result)
+			continue
 		if not result.is_empty():
-			atlas.cache_partition(address, result)
+			atlas.cache_geography(address, job.box.arch, result)
 		var callbacks: Array = waiting[address]
 		waiting.erase(address)
-		for callback in callbacks:
-			callback.call(not result.is_empty())
+		for entry in callbacks:
+			entry.callback.call(not result.is_empty())
 	while jobs.size() < worker_budget and not queue.is_empty():
 		var arch = queue.pop_front()
 		var profile = atlas.profile.copy()
 		var seed_value = atlas.seed_value
-		var box = {"result": {}}
-		var task = WorkerThreadPool.add_task(func(): box.result = DomainPartition.create(arch, seed_value, profile), false, "Plan island domains %s" % arch.id)
-		jobs[arch.address] = {"task": task, "box": box}
+		var discovery = not arch.has("islands")
+		var box = {"result": {}, "arch": arch}
+		var task = WorkerThreadPool.add_task(func():
+			box.result = OceanAtlas.archipelago(arch.address, seed_value, profile.ocean_density, profile.ocean_island_scale) if discovery else DomainPartition.create(arch, seed_value, profile),
+			false, "Discover geography %s" % arch.id if discovery else "Plan island domains %s" % arch.id)
+		jobs[arch.address] = {"task": task, "box": box, "phase": "discovery" if discovery else "partition"}
 
 func shutdown() -> void:
 	for job in jobs.values():

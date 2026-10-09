@@ -51,5 +51,21 @@ func _run() -> void:
 	check(domain == "island:" + atlas.archipelago(Vector2i.ZERO).islands[owner - 1].id if owner != 0 else domain.begins_with("ocean:"), "published worker plan provides authoritative indexed ownership")
 	check(completed.count == 2, "cache hits do not invoke the deferred callback")
 	service.shutdown()
+	# A fresh host has neither recipes nor ownership. Discovery must run on a
+	# worker and release reserved land before the much larger water plan finishes.
+	OceanAtlas.clear_cache()
+	var cold = DomainAtlas.new(12345)
+	var cold_service = DomainPlanningService.new(cold, 1)
+	var discovered = {"value": false}
+	var queued_at = Time.get_ticks_msec()
+	check(cold_service.prepare(home, func(ok): discovered.value = ok), "a fresh host defers regional discovery")
+	check(Time.get_ticks_msec() - queued_at < 100, "cold recipe lookup does not generate elevation on the server loop")
+	while not discovered.value and Time.get_ticks_msec() - queued_at < 12000:
+		cold_service.poll()
+		await process_frame
+	check(discovered.value and cold_service.pending == 0, "discovery releases reserved chunks promptly")
+	check(cold.cached_partition(Vector2i.ZERO).is_empty(), "land routing is available before the water partition finishes")
+	check(cold.domain_for_chunk(home) == "island:" + island.id, "discovered land preserves the authoritative island identity")
+	cold_service.shutdown()
 	print("DOMAIN_PLANNING_RESULT: ", "PASS" if failures == 0 else "FAIL", "; failures=", failures, "; main_loop_frames=", frames)
 	quit(0 if failures == 0 else 1)

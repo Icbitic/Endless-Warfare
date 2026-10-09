@@ -29,13 +29,11 @@ func _run():
 		var arch = atlas.archipelago(Vector2i.ZERO)
 		var occupied = {}
 		for island in arch.islands:
-			var footprint = OceanAtlas._chunk_footprint(island.bounds)
-			for y in range(footprint.position.y, footprint.end.y):
-				for x in range(footprint.position.x, footprint.end.x):
-					var coords = Vector2i(x, y)
-					check(not occupied.has(coords), "two islands never reserve the same 32-cell chunk")
-					occupied[coords] = island.id
-					check(atlas.domain_for_chunk(coords) == "island:" + island.id, "complete land footprint has one permanent island domain")
+			for coords in island.chunks:
+				check(not occupied.has(coords), "two islands never reserve the same 32-cell chunk")
+				occupied[coords] = island.id
+				check(atlas.domain_for_chunk(coords) == "island:" + island.id, "actual coast footprint has one permanent island domain")
+
 		_check_envelope_domains(atlas, arch)
 		var a = WorldData.chunk_at(arch.center + Vector2i(DomainAtlas.OWNERSHIP_REACH + 64, 0))
 		var b = WorldData.chunk_at(arch.center - Vector2i(DomainAtlas.OWNERSHIP_REACH + 64, 0))
@@ -62,9 +60,9 @@ func _run():
 			break
 	check(not distant_arch.is_empty(), "distant signed planning area contains an archipelago")
 	for island in distant_arch.get("islands", []):
-		var footprint = OceanAtlas._chunk_footprint(island.bounds)
-		for coords in [footprint.position, footprint.end - Vector2i.ONE, WorldData.chunk_at(island.center)]:
-			check(large_atlas.domain_for_chunk(coords) == "island:" + island.id, "large island footprint corners retain their own coastal domain")
+		for coords in [island.chunks[0], island.chunks.back(), WorldData.chunk_at(island.center)]:
+			check(large_atlas.domain_for_chunk(coords) == "island:" + island.id, "large island coast reservations retain their own domain")
+
 	_check_connected(large_atlas.partition(distant_arch.address), distant_arch.islands.size())
 	_check_no_ocean_holes(large_atlas.partition(distant_arch.address))
 	var small = TerrainGenerationProfile.new()
@@ -193,6 +191,12 @@ func _check_envelope_fixtures():
 	_check_no_ocean_holes(compact)
 
 func _fixture_partition(arch: Dictionary, depth: float = 1000.0) -> Dictionary:
+	for island in arch.islands:
+		island.chunks = []
+		var footprint = OceanAtlas._chunk_footprint(island.bounds)
+		for y in range(footprint.position.y, footprint.end.y):
+			for x in range(footprint.position.x, footprint.end.x):
+				island.chunks.append(Vector2i(x, y))
 	var plan = DomainPartition._plan(arch)
 	# Fixed fixture coasts and depths isolate topology from global geography.
 	var coast = BitMap.new()

@@ -1,6 +1,6 @@
 # Endless Warfare
 
-An online island simulation foundation in Godot 4.7.2 and C++17. A vast ocean contains distant archipelagos, many islands, beaches, pools, vegetation, farms and sparse ruins. Clients render a bounded working set with the existing pixel artwork, dynamic foliage and shadows.
+An online island simulation foundation in Godot 4.7.2 and C++17. A vast ocean contains distant archipelagos shaped by shared elevation: drowned highlands, volcanic arcs, skerry labyrinths and lagoon provinces, with inner seas, deep crossings and branching island groups. Beaches, pools, vegetation, farms and sparse ruins decorate their islands. Clients render a bounded working set with the existing pixel artwork, dynamic foliage and shadows.
 
 Dedicated hosts own simulation. Multiple host processes are part of the normal runtime; each can own many fixed island and far-ocean actors. PostgreSQL owns claims, placement epochs, construction, entity ownership and transfer recovery. External mods, embedded SQLite saves, standalone co-op and compatibility layers have been removed.
 

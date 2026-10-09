@@ -38,7 +38,7 @@ static func generate_region(coords: Vector2i, seed_value: int, profile: TerrainG
 			var feature = generate_island(recipe, seed_value, profile, content, arch)
 			if feature.error != OK:
 				return {"error": feature.error}
-			TerrainRegionAssembler.copy_feature(result.chunks, feature.world, recipe.bounds.position, bounds, feature.heights)
+			TerrainRegionAssembler.copy_island(result.chunks, feature, recipe, bounds, arch)
 			var record = recipe.duplicate(true)
 			record.cells = feature.report.land_cells
 			result.geography.islands.append(record)

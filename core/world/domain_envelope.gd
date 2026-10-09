@@ -28,10 +28,15 @@ static func geography(bounds: Rect2i, seed_value: int, arches: Array, profile: T
 			var heights: PackedFloat32Array = geometry.heights
 			for y in range(chunks.position.y, chunks.end.y):
 				for x in range(chunks.position.x, chunks.end.x):
+					var owner = OceanAtlas.reservation_at(arch, Vector2i(x, y))
+					if owner != 0 and owner != recipe.code:
+						continue
 					var point = Vector2i(x, y) * WorldTypes.CHUNK_SIZE + Vector2i.ONE * (WorldTypes.CHUNK_SIZE / 2)
 					if area.has_point(point):
 						var local = point - area.position
-						raw[(y - padded.position.y) * padded.size.x + x - padded.position.x] = heights[local.y * area.size.x + local.x]
+						var index = (y - padded.position.y) * padded.size.x + x - padded.position.x
+						var height: float = heights[local.y * area.size.x + local.x]
+						raw[index] = height if owner == recipe.code else maxf(raw[index], height)
 			# Whole-chunk land occupancy uses the final coast, including very tiny
 			# islets whose protected core may be smaller than the sampling stride.
 			for y in range(area.size.y):

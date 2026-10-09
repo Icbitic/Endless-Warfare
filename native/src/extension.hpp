@@ -24,10 +24,14 @@ class TerrainKernel : public RefCounted {
     static void _bind_methods();
 
   public:
+    Dictionary archipelago_geography(Vector2i center, int64_t reach, int64_t seed, int64_t land_seed,
+                                       double scale, int64_t family, int64_t composition);
+    PackedFloat32Array elevation_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
+                                      int64_t stride);
     PackedFloat32Array seabed_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
                                    int64_t stride);
     PackedFloat32Array distance_grid(Vector2i size, const PackedByteArray &sources, int64_t radius);
-    PackedInt32Array partition_grid(Vector2i size, const PackedInt32Array &reservations, Array footprints,
+    PackedInt32Array partition_grid(Vector2i size, const PackedInt32Array &reservations, int64_t islands,
                                     const PackedByteArray &mask);
     PackedFloat32Array island_grid(Dictionary recipe, int64_t seed, Array arches, double complexity);
     Dictionary land_topology(Vector2i size, const PackedByteArray &land, Vector2i center);

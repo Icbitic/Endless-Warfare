@@ -151,13 +151,11 @@ func _check_final_domain_depth() -> void:
 	var profile = TerrainGenerationProfile.new()
 	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
 	var field = OceanElevation.new(seed_value, [arch], profile)
-	# Find a real outlying island over deep background water. Its submerged
-	# uplift must appear in domain depths, not only in the streamed terrain.
+	# Islands are contours of the shared signed field, not separate uplift
+	# stamps. Finishing pools and coasts must also reach domain bathymetry.
 	var recipe: Dictionary = arch.islands[0]
-	for island in arch.islands:
-		if field.seabed(island.center) < field.seabed(recipe.center):
-			recipe = island
-	check(field.seabed(recipe.center) < -300.0, "fixture covers an island outside the main shallow shelf")
+	check(TerrainKernel.new().elevation_grid(recipe.center, Vector2i.ONE, seed_value, [arch])[0] > 0.0,
+		"the shared regional field already contains the island interior")
 	var source = OceanTerrain.generate_island(recipe, seed_value, profile, ContentCatalog.built_in(), arch)
 	var local_arch = arch.duplicate()
 	local_arch.islands = [recipe]
@@ -171,14 +169,15 @@ func _check_final_domain_depth() -> void:
 				for dx in range(-2, 3):
 					var point = (bounds.position + Vector2i(x + dx, y + dy)) * 32 + Vector2i(16, 16)
 					var height = field.seabed(point)
-					if recipe.bounds.has_point(point):
+					if recipe.bounds.has_point(point) and OceanAtlas.reservation_at(arch, WorldData.chunk_at(point)) in [0, recipe.code]:
 						var local: Vector2i = point - recipe.bounds.position
-						height = source.heights[local.y * recipe.bounds.size.x + local.x]
+						height = source.heights[local.y * recipe.bounds.size.x + local.x] if OceanAtlas.reservation_at(arch, WorldData.chunk_at(point)) == recipe.code else maxf(height, source.heights[local.y * recipe.bounds.size.x + local.x])
 						lifted = lifted or height > field.seabed(point) + 10.0
-						check(field.height(point, recipe) == height, "authoring height samples match the finished streamed island")
+						if OceanAtlas.reservation_at(arch, WorldData.chunk_at(point)) == recipe.code:
+							check(field.height(point, recipe) == height, "authoring height samples match the finished streamed island")
 					expected += maxf(0.0, -height)
 			check(is_equal_approx(depths[y * bounds.size.x + x], expected / 25.0), "domain depth is the smoothed final terrain, including submerged slopes and land clamping")
-	check(lifted, "outlying uplift changes the bathymetry used by domain allocation")
+	check(lifted, "finished land contributes zero water depth to domain allocation")
 	var half = Rect2i(bounds.position + Vector2i(bounds.size.x / 2, 0), Vector2i(bounds.size.x - bounds.size.x / 2, bounds.size.y))
 	var split: PackedFloat32Array = DomainEnvelope.geography(half, seed_value, [local_arch], profile).depths
 	for y in range(half.size.y):

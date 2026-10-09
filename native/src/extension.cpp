@@ -34,11 +34,15 @@ void ClusterKernel::stop() {
     runtime.stop();
 }
 void TerrainKernel::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("archipelago_geography", "center", "reach", "seed", "land_seed", "scale", "family", "composition"),
+                         &TerrainKernel::archipelago_geography, DEFVAL(-1), DEFVAL(-1));
+    ClassDB::bind_method(D_METHOD("elevation_grid", "origin", "size", "seed", "arches", "stride"),
+                         &TerrainKernel::elevation_grid, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("seabed_grid", "origin", "size", "seed", "arches", "stride"),
                          &TerrainKernel::seabed_grid, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("distance_grid", "size", "sources", "radius"),
                          &TerrainKernel::distance_grid);
-    ClassDB::bind_method(D_METHOD("partition_grid", "size", "reservations", "footprints", "mask"),
+    ClassDB::bind_method(D_METHOD("partition_grid", "size", "reservations", "islands", "mask"),
                          &TerrainKernel::partition_grid);
     ClassDB::bind_method(D_METHOD("island_grid", "recipe", "seed", "arches", "complexity"),
                          &TerrainKernel::island_grid);

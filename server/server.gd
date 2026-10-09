@@ -7,6 +7,7 @@ var config: Dictionary
 var manifest: Dictionary
 var atlas: DomainAtlas
 var domain_planning: DomainPlanningService
+var home_planning: HomePlanningService
 var terrain: TerrainService
 var kernel: ClusterKernel
 var listener = TCPServer.new()
@@ -27,7 +28,6 @@ var _versions_at = 0
 var _versions_busy = false
 var _maintenance_at = 0
 var _known_versions: Dictionary = {}
-var _claim_pages: Dictionary = {}
 
 func _ready():
 	Engine.max_fps = 120
@@ -96,6 +96,7 @@ func _world_started(result: Dictionary):
 			else:
 				_became_ready())
 	else:
+		home_planning = HomePlanningService.new(int(manifest.seed), profile, int(config.get("generation_workers", 1)))
 		_became_ready()
 
 func _became_ready():
@@ -136,6 +137,8 @@ func _process(_delta: float):
 		terrain.poll()
 	if domain_planning:
 		domain_planning.poll()
+	if home_planning:
+		home_planning.poll()
 	while listener.is_connection_available():
 		var socket = listener.take_connection()
 		if peers.size() >= MAX_PEERS:
@@ -286,18 +289,20 @@ func _receive(p: Dictionary, message: Dictionary):
 func _claim_peer(p: Dictionary, page: int = 0, attempt: int = 0):
 	if p.wire.closed:
 		return
-	if not _claim_pages.has(page):
-		_claim_pages[page] = atlas.candidate_page(page)
-		if _claim_pages.size() > 4:
-			_claim_pages.erase(_claim_pages.keys()[0])
-	_db({"op": "claim", "player": p.player, "page": page, "candidates": _claim_pages[page]}, func(r):
-		if r.ok and r.value.has("next_page") and attempt < 16:
-			_claim_peer(p, int(r.value.next_page), attempt + 1)
-		elif r.ok and r.value.has("island"):
-			p.kind = "client"
-			p.wire.send({"type": "welcome", "manifest": manifest, "home": r.value, "player": p.player})
-		else:
-			p.wire.send({"type": "rejected", "error": r.get("error", "Home planning is busy; reconnect to retry")}))
+	home_planning.request(page, func(candidates):
+		if p.wire.closed:
+			return
+		if candidates == null:
+			p.wire.send({"type": "rejected", "error": "Home planning is busy; reconnect to retry"})
+			return
+		_db({"op": "claim", "player": p.player, "page": page, "candidates": candidates}, func(r):
+			if r.ok and r.value.has("next_page") and attempt < 16:
+				_claim_peer(p, int(r.value.next_page), attempt + 1)
+			elif r.ok and r.value.has("island"):
+				p.kind = "client"
+				p.wire.send({"type": "welcome", "manifest": manifest, "home": r.value, "player": p.player})
+			else:
+				p.wire.send({"type": "rejected", "error": r.get("error", "Home planning is busy; reconnect to retry")})))
 
 func _route(domain: String, request: Dictionary, callback: Callable, attempt: int = 0):
 	_db({"op": "ensure", "domain": domain}, func(placement):
@@ -533,6 +538,8 @@ func _exit_tree():
 		terrain.shutdown()
 	if domain_planning:
 		domain_planning.shutdown()
+	if home_planning:
+		home_planning.shutdown()
 	if kernel:
 		kernel.stop()
 

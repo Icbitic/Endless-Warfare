@@ -13,6 +13,8 @@ var profile: TerrainGenerationProfile
 var _arches: Dictionary = {}
 var _partitions: Dictionary = {}
 var _order: Array[Vector2i] = []
+var _sites: Dictionary = {}
+var _site_order: Array[Vector2i] = []
 
 func _init(seed_number: int = 12345, settings: TerrainGenerationProfile = null):
 	seed_value = seed_number
@@ -21,16 +23,53 @@ func _init(seed_number: int = 12345, settings: TerrainGenerationProfile = null):
 func archipelago(address: Vector2i) -> Dictionary:
 	if not _arches.has(address):
 		_arches[address] = OceanAtlas.archipelago(address, seed_value, profile.ocean_density, profile.ocean_island_scale)
+	cache_archipelago(address, _arches[address])
+	return _arches[address]
+
+func cache_archipelago(address: Vector2i, value: Dictionary) -> void:
+	_arches[address] = value
 	_order.erase(address)
 	_order.append(address)
 	if _order.size() > CACHE_LIMIT:
 		var oldest = _order.pop_front()
 		_arches.erase(oldest)
 		_partitions.erase(oldest)
-	return _arches[address]
 
 func cached_partition(address: Vector2i) -> Dictionary:
 	return _partitions.get(address, {})
+
+func cached_archipelago(address: Vector2i) -> Dictionary:
+	if _arches.has(address):
+		return _arches[address]
+	var result = OceanAtlas.cached_archipelago(address, seed_value, profile.ocean_island_scale)
+	if not result.is_empty():
+		cache_archipelago(address, result)
+	return result
+
+func cache_geography(address: Vector2i, arch: Dictionary, value: Dictionary) -> void:
+	cache_archipelago(address, arch)
+	_partitions[address] = value
+
+func ownership_sites(coords: Vector2i) -> Array:
+	var center = coords * 32 + Vector2i.ONE * 16
+	var address = OceanAtlas.address_at(center)
+	if not _sites.has(address):
+		var nearby = []
+		for y in range(address.y - 1, address.y + 2):
+			for x in range(address.x - 1, address.x + 2):
+				var candidate = OceanAtlas.site(Vector2i(x, y), seed_value, profile.ocean_density)
+				if not candidate.is_empty():
+					nearby.append(candidate)
+		_sites[address] = nearby
+	_site_order.erase(address)
+	_site_order.append(address)
+	while _site_order.size() > CACHE_LIMIT:
+		_sites.erase(_site_order.pop_front())
+	var result = []
+	for candidate in _sites[address]:
+		if candidate.bounds.grow(WATER_REACH + 32).has_point(center):
+			result.append(candidate)
+	return result
 
 func cache_partition(address: Vector2i, value: Dictionary) -> void:
 	archipelago(address)
@@ -45,23 +84,16 @@ func partition(address: Vector2i) -> Dictionary:
 	return _partitions[address]
 
 func ownership_candidates(coords: Vector2i) -> Array:
-	var center = coords * 32 + Vector2i.ONE * 16
-	var address = OceanAtlas.address_at(center)
 	var result = []
-	for y in range(address.y - 1, address.y + 2):
-		for x in range(address.x - 1, address.x + 2):
-			var candidate = Vector2i(x, y)
-			var arch = archipelago(candidate)
-			if arch.is_empty() or not arch.bounds.grow(WATER_REACH + WorldTypes.CHUNK_SIZE).has_point(center):
-				continue
-			result.append(arch)
+	for candidate in ownership_sites(coords):
+		result.append(archipelago(candidate.address))
 	return result
 
 func domain_for_chunk(coords: Vector2i) -> String:
 	var candidates = ownership_candidates(coords)
 	var cold = []
 	# Warm ownership is an indexed read, independent of island count. Only cold
-	# plans need the reserved-footprint scan before water geography is available.
+	# plans need the reservation lookup before water geography is available.
 	for arch in candidates:
 		var cached = cached_partition(arch.address)
 		if cached.is_empty():
@@ -84,9 +116,9 @@ static func reserved_domain(coords: Vector2i, candidates: Array) -> String:
 	# Reserved land footprints cannot change owner during water allocation.
 	# Their identity is available before expensive shelf planning completes.
 	for arch in candidates:
-		for island in arch.islands:
-			if OceanAtlas._chunk_footprint(island.bounds).has_point(coords):
-				return "island:" + island.id
+		var owner = OceanAtlas.reservation_at(arch, coords)
+		if owner != 0:
+			return "island:" + arch.islands[owner - 1].id
 	return ""
 
 func candidates() -> Array:
