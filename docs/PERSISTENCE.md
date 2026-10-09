@@ -2,7 +2,9 @@
 
 PostgreSQL is the only authoritative store. Terrain baselines are deterministic and disposable. Actors persist construction, generic entities and ticks. Clients keep their private identity credential and do not save the world.
 
-`native/src/schema.hpp` defines the current schema. Each I/O worker owns a libpq connection and uses parameterized SQL with statement, lock and idle-transaction timeouts. Acknowledged writes use `synchronous_commit=on`; development PostgreSQL enables fsync and full-page writes.
+`native/src/schema.hpp` defines the current schema. Domain metadata/ticks are scalar rows. `tile_edits` stores sparse layered cells with chunk and cursor indexes; `entities` stores one bounded component record with its owner. Only changed records are written. `commands` receipts and `outbox` changes share the same commit as those records. Resident simulation state uses typed C++ maps and command variants, rather than a mutable whole-domain JSON document.
+
+Each I/O worker owns a libpq connection and uses parameterized SQL with statement, lock and idle-transaction timeouts. Acknowledged writes use `synchronous_commit=on`; development PostgreSQL enables fsync and full-page writes.
 
 | State | Durable invariant |
 |---|---|
@@ -14,7 +16,7 @@ PostgreSQL is the only authoritative store. Terrain baselines are deterministic 
 | Transfer | Freeze/preparation commit together; removal/activation/ownership/completion commit together. |
 | Tick | Never decreases; checkpoints cannot overwrite terrain/entity changes. |
 
-Reads and writes validate live host registration, lease, boot and epoch. Changes compare versions under a row lock; bounded retries reload state. Migration fences old workers even when their sockets remain open.
+Reads and writes validate live host registration, lease, boot and epoch. Changes compare versions under a row lock; bounded conflict retries reload typed state only when its version changed. A prepared change set never mutates committed memory before SQL succeeds. Control/mutation transactions use read committed isolation and explicit locks. Activation and chunk/inspection pages use repeatable-read snapshots. Heartbeats therefore do not induce serialization failures on otherwise independent command writes. Migration fences old workers even when their sockets remain open.
 
 Prepared transfers survive either host's failure. Gateways make both domains available and retry completion. Opposing transfers lock domains in deterministic order. Reusing a transfer ID with different contents fails. Transfer history stays available for recovery and audit.
 
@@ -22,8 +24,14 @@ Outbox delivery can repeat. Presentation uses domain versions and chunk snapshot
 
 ## Operations
 
-The launcher stores its private database and secrets in an ignored owner-only `.cluster/` directory, binds PostgreSQL to loopback with SCRAM authentication, and never changes a system service. Compatible restarts resume the world. On an explicit world-manifest mismatch, it stops the gateway, atomically discards the saved data in its exclusively owned private database, and starts a fresh world for the current build. Other startup failures do not trigger a reset. This development policy is shared by the command-line and editor launchers; external dedicated deployments remain strict and are not automatically erased.
+The launcher stores its private database and secrets in an ignored owner-only `.cluster/` directory, binds PostgreSQL to loopback with SCRAM authentication, and never changes a system service. Compatible restarts resume the world. On an explicit manifest or storage architecture mismatch, it stops the gateway, atomically discards the saved data in its exclusively owned private database, and starts a fresh world for the current build. Other startup failures do not trigger a reset. This development policy is shared by the command-line and editor launchers; external dedicated deployments remain strict and are not automatically erased.
 
 For deployment configure a PostgreSQL service DSN with verified TLS (`sslmode=verify-full`, `sslrootcert`), backup/WAL retention and tested restores. The local launcher does not provide database high availability, external account recovery or public service deployment.
 
-Schema creation is idempotent for this current build. Manifest compatibility is strict. There are no migrations/readers for old SQLite/JSON saves, mod state or old generation versions.
+Schema creation is idempotent for this current build. `storage_version` rejects a different architecture before gameplay queries. Manifest compatibility is strict. There are no migrations/readers for old SQLite/JSON saves, mod state or old generation versions.
+
+## Bounded reads and verification
+
+Host command replies contain only a receipt and version/tick metadata. Chunk reads select edits through the chunk index. Admin snapshots page through at most 1,024 edits/eight entities and enforce a 512 KiB serialized-byte budget, including escaped inventory strings; cursors are exclusive. Status has independent host/domain/transfer cursors. Reading a page does not load an entire domain into an actor.
+
+`tools/check_native.py` provisions a temporary PostgreSQL and tests 100,000 edits, 2,000 entities, constant-size command replies, lost-acknowledgement replay, injected transactional rollback, cache-version reconciliation and shutdown draining. Address, undefined-behavior and thread sanitizers exercise the same workload. `tools/test_cluster.py` adds real TLS, multi-host failures and production-client reconnection. These validate the exercised persistence guarantees; backup availability and production throughput require deployment-specific testing.

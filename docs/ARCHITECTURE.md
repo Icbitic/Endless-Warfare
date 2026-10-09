@@ -48,11 +48,19 @@ Ticks run at 20 Hz with bounded catch-up. A separate small I/O pool owns indepen
 
 No node exists per simulated entity. Godot scenes/render resources/input stay in the client. Server GDScript handles bootstrap, bounded network ingress, authentication, routing and terrain cache coordination. C++ handles scheduling, command rules, transactions, transfers and regional geography/depth sampling. Decoration passes still run as isolated GDScript worker jobs.
 
+All host generation services share `GenerationBudget`. Admission uses a FIFO service turn queue and a common cap reduced to CPU cores remaining after simulation workers, with a minimum of one for progress. Domain discovery, water planning and terrain cannot each multiply that allowance. Completions publish before admission, allowing newly ready terrain requests to compete before another background partition starts. WorkerThreadPool tasks use low priority; their completion and callbacks belong to the main thread. Native simulation, database I/O and generation retain separate queues because their latency and concurrency requirements differ.
+
+Metrics expose fixed-size log2 microsecond histograms for actor work, queue age, native request latency, database work and tick delay, plus worker counts, resident edit/entity counts, activation counts, shared generation capacity/peak/queue age and cache packed-buffer bytes. Packed-buffer counts exclude dictionary/node/allocator overhead and are not total RSS. Metrics do not allocate a history entry for each event.
+
+Shutdown closes network ingress, resolves pending service callbacks, waits for generation tasks, drains admitted native operations while both executors remain alive, flushes final ticks and then joins threads. SQL failure and ownership fencing leave committed actor state unchanged; periodic tick checkpoints remain recoverable separately from player command acknowledgements.
+
 ## Commands and replication
 
 A private random bearer credential identifies a player; the database stores its hash and a unique permanent home claim. Home planning expands through bounded geographic pages; the exhausted-page cursor is shared durably by gateways. Clients submit intentions with stable command IDs. Clients cannot select their player identity, admin status, domain epoch or authoritative ground tile. The gateway derives the domain; the host supplies terrain to native rules.
 
-Commands load current state and commit with host/boot/lease/epoch fencing plus a version comparison. Retries of `(world, player, command ID)` return the original result. Reconnection resubmits outstanding intentions with the same IDs.
+Commands decode into typed C++ variants and prepare a `ChangeSet` without copying or mutating the committed `DomainState`. Activation loads typed state once. A small metadata/receipt query validates the lease and current version before each command; external transfers or recovery invalidate stale resident versions. A fenced, version-checked transaction writes only changed tile/entity records, the receipt, tick/version and outbox together. The actor applies its prepared changes only after durable commit. No whole-domain JSON is written or returned per command. Retries of `(world, player, command ID)` return the original result. Reconnection resubmits outstanding intentions with the same IDs.
+
+Tile edits have a `(world, domain, chunk_x, chunk_y)` index. Chunk reads query only those records, using one repeatable-read snapshot for metadata and edits. Admin inspection is a cursor page of at most 1,024 edits and eight entities, additionally capped below 512 KiB including JSON escaping. `next_edit_cursor` and `next_entity_cursor` are passed back as `edit_cursor` and `entity_cursor`; absence means that collection is exhausted. Pages are individually consistent; a traversal is not a frozen multi-page snapshot while the island changes. Status uses separate host/domain/transfer cursors and bounded batches. Full activation state is passed by native pointer between I/O and actor workers, never serialized onto host RPC links.
 
 Terrain uses bounded compressed chunk snapshots with size/digest checks and object decoding disabled. The client rejects older epochs/versions, keeps at most 160 chunks and requests at most eight concurrently. It refreshes changed chunks while retaining the previous view. Traveling discards presentation caches.
 
@@ -60,7 +68,7 @@ Committed changes create transactional outbox records. Hosts relay them to a gat
 
 ## Transfers and failures
 
-Entities have globally unique IDs, one domain and an inventory. Preparation freezes the source and records an immutable payload in one transaction. Completion locks source/destination in a fixed order, removes the frozen source, inserts the destination, changes global ownership and marks completion atomically. Repeating a transfer ID cannot create a second owner. Gateways recover prepared transfers once both domains are available.
+Entities have globally unique IDs, one domain and an inventory. Preparation freezes the source and records an immutable payload in one transaction. Completion locks source/destination in a fixed order, updates the entity’s single ownership/data row, advances both domain versions and marks completion atomically. Repeating a transfer ID cannot create a second owner. Gateways recover prepared transfers once both domains are available.
 
 Whole-domain migration changes host/boot and increments epoch in one transaction. Subsequent reads/writes validate ownership against the live host registration and domain lease. The target reconstructs state on demand; the old worker cannot commit after reassignment. There is no split-domain protocol or shared mutable actor state.
 
@@ -69,11 +77,23 @@ Leases use PostgreSQL time: two-second heartbeats and eight-second expiry. A dea
 ## Source boundaries
 
 - `native/`: C++ extension, actor runtime, transactions, native terrain batches.
-- `server/`: gateway/host composition and background terrain cache.
+- `server/server.gd`: bootstrap and explicit service lifetime ownership.
+- `server/transport.gd`: peer authentication, links, rate limits and socket polling.
+- `server/requests.gd`: native callbacks, deadlines and cancellation.
+- `server/gateway.gd`: intentions, claims, subscription routing and administration.
+- `server/host_requests.gd`: ownership/terrain validation and native dispatch.
+- `server/maintenance.gd`: leases, outbox, transfer recovery and version resync.
+- `server/*_service.gd`, `generation_budget.gd`: asynchronous generation admission/publication.
 - `core/network/`: framing, verified TLS, client connection, chunk codec.
 - `core/world/`: immutable built-in catalog, domain plan, terrain data, client interest.
 - `core/generation/`: deterministic recipes and decoration passes.
 - `core/rendering/`, `game_world/rendering/`: disposable meshes, foliage, shadows, clouds.
 - `core/simulation/game_session.gd`: client facade only.
 
-Built-in IDs/native layers are checked and generated together at build time. The manifest pins protocol, architecture, seed, profile, generator and content fingerprint. An incompatible build needs a fresh world ID. There are no mod APIs, old-save readers or local authority fallback.
+`protocol/contracts.json` generates checked-in GDScript/C++ versions, limits, command field validation and error retry policy through `tools/generate_protocol.py`. Native `Failure` uses stable codes, including `fenced`, `conflict`, `busy`, `timeout`, `unavailable`, `forbidden` and `build_mismatch`. Routing never interprets English error strings. Built-in IDs/native layers are checked and generated together at build time. The manifest pins protocol, architecture, seed, profile, generator and content fingerprint. A schema version registry rejects incompatible storage before any gameplay query. The local launcher discards its owned incompatible save and starts fresh; unrelated connection/bind failures do not authorize erasure. Remote operators provision a fresh world/database for a new architecture. There are no mod APIs, old-save readers or local authority fallback.
+
+## Correctness gates and measured scope
+
+`python3 tools/validate.py` runs the protocol drift check, native tests, resource import, preservation/controls, randomized terrain batches/region reservations, editor launcher/supervisor, save replacement and TLS multi-process recovery. `python3 tools/check_native.py --sanitizer address` (also `undefined`, `thread`) builds the standalone core and provisions a temporary private PostgreSQL with synchronous durability. It never resets the development database. `.github/workflows/native.yml` runs the standalone core against PostgreSQL 17 in four sanitizer configurations; full Godot/renderer checks require the project’s matching engine locally.
+
+The native workload includes 16 actors on two workers with eight concurrent producers, a 100,000-edit/2,000-entity island, bounded inspection including worst-case escaped inventory strings, deduplication after a lost acknowledgement, injected SQL rollback, external version changes, epoch fencing and draining accepted requests during shutdown. This is a tested foundation for gameplay systems, not a claim about unimplemented colonist AI or thousands of simultaneous players. Load-test real gameplay before setting production capacity.

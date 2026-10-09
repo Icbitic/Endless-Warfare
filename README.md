@@ -10,7 +10,7 @@ In Godot, click **Local Play** in the top toolbar. The **Local Cluster** bottom 
 
 The panel includes host/worker counts, TLS, service status, bounded logs and **Build Native**. Python/Homebrew are detected for Finder/Steam launches. It is enabled in the project and excluded from game exports. See [editor workflow](docs/EDITOR_WORKFLOW.md) for details.
 
-Local upgrades automatically discard saves whose world manifest differs from the current build. Compatible restarts resume the saved world.
+Local upgrades automatically discard saves whose world manifest or storage architecture differs from the current build. Compatible restarts resume the saved world.
 
 Install Godot 4.7.2, a C++17 compiler, CMake, Ninja, Python 3, PostgreSQL development tools and nlohmann-json. The scripts discover Homebrew PostgreSQL on macOS and bundle its client libraries into a relocatable native framework. Set `GODOT_BIN` and `PG_CONFIG` when needed.
 
@@ -34,9 +34,10 @@ Control-backtick opens the console; `help` lists commands. Useful commands: `joi
 ```sh
 python3 tools/validate.py
 python3 tools/validate.py --visual
+python3 tools/check_native.py --sanitizer thread
 ```
 
-Tests cover native rules, concurrent actor scheduling, deterministic geography, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts and a restarted gateway. Visual checks require a graphical session.
+Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental persistence, SQL rollback, sanitizer workloads, randomized geography, shared generation budgets, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts and a restarted gateway. Visual checks require a graphical session.
 
 Current gameplay is terrain viewing and authoritative construction. Generic entities with inventories exercise transfer infrastructure. Colonists, jobs, needs, production and ship gameplay remain to be built. These tests establish correctness for the exercised cases, not a production player-capacity claim.
 

@@ -1,0 +1,30 @@
+name: Native correctness
+on: [push, pull_request]
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ['', address, undefined, thread]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libpq-dev nlohmann-json3-dev ninja-build
+      - run: python3 tools/generate_protocol.py --check
+      - run: cmake -S native -B builds/ci -G Ninja -DEW_BUILD_EXTENSION=OFF -DEW_SANITIZER=${{ matrix.sanitizer }} -DCMAKE_BUILD_TYPE=Debug
+      - run: cmake --build builds/ci -j 2
+      - run: ctest --test-dir builds/ci --output-on-failure
+        env:
+          EW_TEST_DSN: host=127.0.0.1 user=postgres password=test-only dbname=postgres connect_timeout=3
+          TSAN_OPTIONS: halt_on_error=1
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
