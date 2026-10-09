@@ -37,7 +37,7 @@ python3 tools/validate.py --visual
 python3 tools/check_native.py --sanitizer thread
 ```
 
-Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental persistence, SQL rollback, sanitizer workloads, randomized geography, shared generation budgets, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts and a restarted gateway. Visual checks require a graphical session.
+Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental persistence, SQL rollback, terminated database sessions, repeated mailbox overload, late replies, sanitizer workloads, randomized geography, shared generation budgets, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts, a restarted gateway and database crash/recovery through lease expiry. CI runs both the native sanitizer matrix and the full headless Godot validator. Visual checks require a graphical session.
 
 Current gameplay is terrain viewing and authoritative construction. Generic entities with inventories exercise transfer infrastructure. Colonists, jobs, needs, production and ship gameplay remain to be built. These tests establish correctness for the exercised cases, not a production player-capacity claim.
 

@@ -12,7 +12,7 @@ import ssl
 import struct
 import subprocess
 import time
-from cluster import PROTOCOL, Cluster, ROOT, free_port, godot
+from cluster import PROTOCOL, Cluster, ROOT, free_port, godot, pg_binary
 
 
 class Peer:
@@ -73,6 +73,44 @@ def check(condition, message):
     if not condition:
         raise AssertionError(message)
     print('PASS:', message, flush=True)
+
+
+def database_outage(cluster, a, b, admin, domain, command):
+    version = admin.admin('snapshot', domain=domain)['version']
+    hosts = {name: cluster.processes[name] for name in cluster.configs if name.startswith('host-')}
+    data = str(cluster.directory / 'postgres')
+    # Immediate shutdown exercises crash recovery, broken pooled connections,
+    # and expiry of the actors' actual PostgreSQL leases.
+    subprocess.run([pg_binary('pg_ctl'), '-D', data, '-m', 'immediate', '-w', 'stop'],
+                   check=True, stdout=subprocess.DEVNULL)
+    cluster.pg_started = False
+    stopped = time.monotonic()
+    try:
+        result = a.request({'type': 'command', 'id': 'database-outage', 'command': command})
+        check(not result.get('ok') and result.get('code') == 'unavailable' and result.get('retryable'),
+              'database outage returns a retryable failure rather than acknowledging a write')
+        b.send({'type': 'ping'})
+        b.until(lambda m: m.get('type') == 'pong')
+        check(True, 'gateway remains responsive while PostgreSQL is offline')
+        deadline = stopped + 9
+        while time.monotonic() < deadline:
+            time.sleep(.05)
+        check(all(process.poll() is not None for process in hosts.values()),
+              'simulation hosts stop when they cannot renew their ownership leases')
+    finally:
+        subprocess.run([pg_binary('pg_ctl'), '-D', data, '-l', str(cluster.directory / 'postgres.log'),
+                        '-w', 'start'], check=True, stdout=subprocess.DEVNULL)
+        cluster.pg_started = True
+    for host in hosts:
+        cluster.start_process(host)
+    recovered = admin.admin('snapshot', domain=domain)
+    check(recovered['version'] == version,
+          'database crash recovery preserves committed state and omits the failed command')
+    retried = a.request({'type': 'command', 'id': 'database-outage', 'command': command})
+    duplicate = a.request({'type': 'command', 'id': 'database-outage', 'command': command})
+    check(retried.get('ok') and duplicate.get('ok') and
+          admin.admin('snapshot', domain=domain)['version'] == version + 1,
+          'the failed command retries exactly once after database and host recovery')
 
 
 def exercise(cluster, visual=False):
@@ -167,6 +205,7 @@ def exercise(cluster, visual=False):
     check(replay.get('ok'), 'command replay remains deduplicated after migration and host failure')
     cluster.start_process(owner)
     check(sum(h['live'] for h in admin.admin('status')['hosts']) == 3, 'a restarted simulation process registers a fresh boot identity')
+    database_outage(cluster, a, b, admin, domain_a, command)
     # Gateway restart drops connections; clients reconnect without world rollback.
     for peer in (a, b, admin):
         peer.close()

@@ -2,7 +2,7 @@
 #pragma once
 namespace ew::protocol {
 inline constexpr int VERSION = 2;
-inline constexpr int ARCHITECTURE = 2;
+inline constexpr int ARCHITECTURE = 3;
 inline constexpr int FRAME_BYTES = 1048576;
 inline constexpr int REQUEST_BYTES = 524288;
 inline constexpr int COORDINATE = 1000000000;

@@ -1,5 +1,7 @@
-name: Native correctness
+name: Correctness
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   core:
     runs-on: ubuntu-latest
@@ -28,3 +30,31 @@ jobs:
           TSAN_OPTIONS: halt_on_error=1
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+  game:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GODOT_BIN: ${{ runner.temp }}/godot/Godot_v4.7.2-stable_linux.x86_64
+      PYTHON_BIN: /usr/bin/python3
+      PG_CONFIG: /usr/bin/pg_config
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libpq-dev postgresql nlohmann-json3-dev unzip
+      - name: Install pinned Godot 4.7.2
+        shell: bash
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $RUNNER_TEMP/godot.zip" | sha256sum --check -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$GODOT_BIN"
+          "$GODOT_BIN" --version
+      - name: Build and validate the game and real cluster
+        run: python3 tools/validate.py --build
+      - name: Keep validation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-validation
+          path: builds/validation/*.log
+          if-no-files-found: ignore
+          retention-days: 7

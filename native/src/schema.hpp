@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS hosts (
  expires timestamptz NOT NULL, PRIMARY KEY(world,id));
 CREATE TABLE IF NOT EXISTS domains (
  world text REFERENCES worlds(id), id text, host text NOT NULL, boot text NOT NULL,
- epoch bigint NOT NULL DEFAULT 1, lease_until timestamptz NOT NULL,
+ epoch bigint NOT NULL DEFAULT 1,
  version bigint NOT NULL DEFAULT 0, tick bigint NOT NULL DEFAULT 0,
  PRIMARY KEY(world,id));
 CREATE INDEX IF NOT EXISTS domains_host ON domains(world,host,boot);

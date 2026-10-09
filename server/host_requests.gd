@@ -22,6 +22,9 @@ func host_request(request: Dictionary, callback: Callable):
 		callback.call(GameProtocol.failure("unavailable", "Host unavailable or invalid ownership"))
 		return
 	var action = request.get("action", "")
+	if action == "command" and not GameProtocol.command_shape(request.get("command")):
+		callback.call(GameProtocol.failure("invalid_request", "Invalid command"))
+		return
 	var requested_position: Variant = request.get("command", {}).get("position") if request.get("command") is Dictionary else null
 	var requested_coords: Variant = request.get("coords")
 	var planning_cell: Variant = Vector2i(requested_coords[0], requested_coords[1]) if action == "chunk" and s.gateway.valid_coords(requested_coords) else null

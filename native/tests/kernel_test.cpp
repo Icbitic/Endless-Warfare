@@ -83,9 +83,8 @@ static std::vector<Json> drain(ew::Runtime &runtime, size_t expected) {
     require(result.size() == expected, "native runtime request deadline");
     return result;
 }
-static void sql(const std::string &dsn, const std::string &query,
-                const std::vector<std::string> &parameters = {}) {
-    PGconn *c = PQconnectdb(dsn.c_str());
+static void execute_sql(PGconn *c, const std::string &query,
+                        const std::vector<std::string> &parameters = {}) {
     std::vector<const char *> values;
     for (const auto &p : parameters)
         values.push_back(p.c_str());
@@ -95,8 +94,106 @@ static void sql(const std::string &dsn, const std::string &query,
     std::string error = ok ? "" : PQerrorMessage(c);
     if (r)
         PQclear(r);
-    PQfinish(c);
     require(ok, error.c_str());
+}
+static void sql(const std::string &dsn, const std::string &query,
+                const std::vector<std::string> &parameters = {}) {
+    std::unique_ptr<PGconn, decltype(&PQfinish)> c(PQconnectdb(dsn.c_str()), PQfinish);
+    execute_sql(c.get(), query, parameters);
+}
+static void connection_failure_test(const std::string &dsn, const std::string &world) {
+    const std::string application = "disconnect-" + world;
+    ew::Store disconnected(dsn + " application_name=" + application);
+    disconnected.execute({{"op", "manifest"}, {"world", world}});
+    sql(dsn, "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name=$1",
+        {application});
+    bool unavailable = false;
+    try {
+        disconnected.execute({{"op", "manifest"}, {"world", world}});
+    } catch (const ew::Failure &e) {
+        auto response = ew::failure(e);
+        unavailable = response["code"] == "unavailable" && response["retryable"] == true;
+    }
+    require(unavailable, "terminated PostgreSQL sessions return a retryable unavailable error");
+    ew::Store reconnected(dsn);
+    require(reconnected.execute({{"op", "manifest"}, {"world", world}})["test"] == 1,
+            "reconnecting after storage failure preserves durable data");
+}
+static void overload_tests(const std::string &dsn, const std::string &world, ew::Store &store,
+                           ew::Runtime &runtime) {
+    const std::string domain = "island:overload";
+    store.execute({{"op", "ensure"}, {"world", world}, {"domain", domain}, {"destination_host", "native-a"}});
+    auto request = [&](int x, const std::string &id) {
+        auto r = command(int(ew::Tile::CLEAN_FLOOR), x, 23);
+        r.update({{"op", "actor"},
+                  {"action", "command"},
+                  {"world", world},
+                  {"domain", domain},
+                  {"epoch", 1},
+                  {"admin", true},
+                  {"player", "overload"},
+                  {"command_id", id},
+                  {"request_id", id}});
+        return r;
+    };
+    require(runtime.submit(request(199999, "overload-warm")), "overload actor warms");
+    require(drain(runtime, 1)[0]["ok"] == true, "overload warm command commits");
+    const auto started = std::chrono::steady_clock::now();
+    size_t accepted_total = 0, rejected_total = 0;
+    int waves = 0;
+    do {
+        // A row lock creates actual storage pressure without test hooks in the
+        // runtime. Read-only work on another island must still complete.
+        std::unique_ptr<PGconn, decltype(&PQfinish)> blocker(PQconnectdb(dsn.c_str()), PQfinish);
+        execute_sql(blocker.get(), "BEGIN");
+        execute_sql(blocker.get(), "SELECT id FROM domains WHERE world=$1 AND id=$2 FOR UPDATE",
+                    {world, domain});
+        std::set<std::string> admitted;
+        for (int i = 0; i < 512; ++i) {
+            const std::string id = "overload-" + std::to_string(waves) + ":" + std::to_string(i);
+            if (runtime.submit(request(200000 + waves * 512 + i, id)))
+                admitted.insert(id);
+            else
+                ++rejected_total;
+        }
+        require(admitted.size() >= 256 && admitted.size() <= 258,
+                "hot-island admission remains bounded under sustained pressure");
+        const std::string healthy = "healthy-" + std::to_string(waves);
+        require(runtime.submit({{"op", "actor"},
+                                {"action", "snapshot"},
+                                {"world", world},
+                                {"domain", "island:1"},
+                                {"epoch", 1},
+                                {"request_id", healthy}}),
+                "another island can admit work while the hot island is full");
+        const std::string heartbeat = "overload-heartbeat-" + std::to_string(waves);
+        require(runtime.submit({{"op", "heartbeat"},
+                                {"world", world},
+                                {"host", "native-a"},
+                                {"boot", "native-a"},
+                                {"request_id", heartbeat}}),
+                "lease renewal is admitted while an island is locked");
+        std::set<std::string> responsive{healthy, heartbeat};
+        for (const auto &reply : drain(runtime, 2))
+            require(reply["ok"] == true && responsive.erase(reply["request_id"].get<std::string>()) == 1,
+                    "another island and host renewal complete before the hot island lock releases");
+        execute_sql(blocker.get(), "COMMIT");
+        auto completed = drain(runtime, admitted.size());
+        for (const auto &r : completed)
+            require(r["ok"] == true && admitted.erase(r["request_id"].get<std::string>()) == 1,
+                    "every accepted overload command commits and completes exactly once");
+        require(admitted.empty(), "no accepted overload commands are lost");
+        accepted_total += completed.size();
+        ++waves;
+    } while (waves < 6 || std::chrono::steady_clock::now() - started < std::chrono::seconds(2));
+    auto state = store.load(
+        {{"world", world}, {"domain", domain}, {"host", "native-a"}, {"boot", "native-a"}, {"epoch", 1}});
+    require(rejected_total > 0 && state->version == int64_t(accepted_total + 1) &&
+                state->edits.size() == accepted_total + 1,
+            "repeated overload preserves exactly the accepted durable commands");
+    std::cout << "NATIVE_OVERLOAD_RESULT: PASS "
+              << Json({{"waves", waves}, {"committed", accepted_total}, {"rejected", rejected_total}}).dump()
+              << "\n";
 }
 static void scale_tests(const std::string &dsn, const std::string &world, ew::Store &store,
                         ew::Runtime &runtime) {
@@ -223,6 +320,7 @@ static void database_tests(const std::string &dsn) {
         return store.execute(r);
     };
     db({{"op", "world"}, {"manifest", {{"test", 1}}}});
+    connection_failure_test(dsn, world);
     std::atomic<int> registrations{0};
     std::vector<std::thread> contenders;
     for (const std::string boot : {"boot-a", "boot-b"})
@@ -360,6 +458,7 @@ static void database_tests(const std::string &dsn) {
     require(snapshot(2, "delayed")["ok"] == false, "delayed older epoch is rejected");
     require(snapshot(3, "still-current")["ok"] == true, "delayed request cannot fence a newer actor epoch");
     scale_tests(dsn, world, store, runtime);
+    overload_tests(dsn, world, store, runtime);
     size_t accepted = 0;
     for (size_t i = 0; i < 4200; ++i)
         if (runtime.submit({{"op", "metrics"}, {"request_id", std::to_string(i)}}))

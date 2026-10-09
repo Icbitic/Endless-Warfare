@@ -6,6 +6,12 @@
 #include <stdexcept>
 
 namespace ew {
+// One renewable lease per host. A domain's immutable ID and monotonic epoch
+// fence its writer; renewing a host never locks its islands' mutable rows.
+static const std::string LIVE_OWNER =
+    "EXISTS(SELECT 1 FROM hosts h WHERE h.world=d.world AND h.id=d.host AND h.boot=d.boot "
+    "AND h.expires>clock_timestamp())";
+
 static int64_t number(const Json &v) {
     if (!v.is_number_integer())
         throw Failure("invalid_request", "Integer required");
@@ -42,7 +48,9 @@ Json Store::rows(const std::string &sql, const std::vector<std::string> &p) {
             r && PQresultErrorField(r, PG_DIAG_SQLSTATE) ? PQresultErrorField(r, PG_DIAG_SQLSTATE) : "08000";
         if (r)
             PQclear(r);
-        const std::string code = state.substr(0, 2) == "08"                                 ? "unavailable"
+        const std::string code = PQstatus(connection) != CONNECTION_OK || state.substr(0, 2) == "08" ||
+                                         state == "57P01" || state == "57P02" || state == "57P03"
+                                     ? "unavailable"
                                  : state == "57014" || state == "55P03"                     ? "timeout"
                                  : state == "40001" || state == "40P01" || state == "23505" ? "conflict"
                                                                                             : "internal";
@@ -95,9 +103,7 @@ void Store::initialize() {
     }
 }
 Json Store::domain(const std::string &world, const std::string &id, bool lock) {
-    auto r = rows("SELECT d.*,d.lease_until>clock_timestamp() AND EXISTS(SELECT 1 FROM hosts h WHERE "
-                  "h.world=d.world AND h.id=d.host AND h.boot=d.boot AND h.expires>clock_timestamp()) AS "
-                  "live FROM domains d WHERE d.world=$1 AND d.id=$2" +
+    auto r = rows("SELECT d.*," + LIVE_OWNER + " AS live FROM domains d WHERE d.world=$1 AND d.id=$2" +
                       std::string(lock ? " FOR UPDATE OF d" : ""),
                   {world, id});
     if (r.empty())
@@ -177,9 +183,6 @@ Json Store::execute(const Json &r) {
                                 {world, text(r["host"]), text(r["boot"])});
             if (updated.empty())
                 throw Failure("fenced", "Host registration was fenced");
-            rows("UPDATE domains SET lease_until=clock_timestamp()+interval '8 seconds' WHERE world=$1 AND "
-                 "host=$2 AND boot=$3",
-                 {world, text(r["host"]), text(r["boot"])});
         } else if (op == "claim") {
             // A per-world lock orders home allocation and avoids unique-index races.
             const auto planning = rows("SELECT claim_page FROM worlds WHERE id=$1 FOR UPDATE", {world});
@@ -215,11 +218,9 @@ Json Store::execute(const Json &r) {
             const auto id = text(r["domain"]);
             // Serialize first creation as well as reassignment of this domain.
             rows("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", {world + "|" + id});
-            auto found =
-                rows("SELECT d.*,d.lease_until>clock_timestamp() AND EXISTS(SELECT 1 FROM hosts h WHERE "
-                     "h.world=d.world AND h.id=d.host AND h.boot=d.boot AND h.expires>clock_timestamp()) AS "
-                     "live FROM domains d WHERE d.world=$1 AND d.id=$2 FOR UPDATE OF d",
-                     {world, id});
+            auto found = rows("SELECT d.*," + LIVE_OWNER +
+                                  " AS live FROM domains d WHERE d.world=$1 AND d.id=$2 FOR UPDATE OF d",
+                              {world, id});
             if (op == "migrate" && !r.value("admin", false))
                 throw Failure("forbidden", "Administrator required");
             if (found.empty() || found[0]["live"] != true || op == "migrate") {
@@ -242,13 +243,10 @@ Json Store::execute(const Json &r) {
                         throw Failure("unavailable", "Destination host is unavailable");
                 }
                 if (found.empty())
-                    rows("INSERT INTO domains(world,id,host,boot,lease_until) "
-                         "VALUES($1,$2,$3,$4,clock_timestamp()+interval '8 seconds')",
+                    rows("INSERT INTO domains(world,id,host,boot) VALUES($1,$2,$3,$4)",
                          {world, id, text(selected["id"]), text(selected["boot"])});
                 else
-                    rows("UPDATE domains SET "
-                         "host=$3,boot=$4,epoch=epoch+1,lease_until=clock_timestamp()+interval '8 seconds' "
-                         "WHERE world=$1 AND id=$2",
+                    rows("UPDATE domains SET host=$3,boot=$4,epoch=epoch+1 WHERE world=$1 AND id=$2",
                          {world, id, text(selected["id"]), text(selected["boot"])});
             }
             value = domain(world, id);
@@ -441,10 +439,11 @@ Json Store::execute(const Json &r) {
                 "SELECT id,source,destination FROM transfers WHERE world=$1 AND status='prepared' LIMIT 64",
                 {world});
         } else if (op == "outbox") {
-            value = rows("SELECT o.id,o.domain,o.version,o.payload,d.epoch FROM outbox o JOIN domains d ON "
-                         "d.world=o.world AND d.id=o.domain WHERE o.world=$1 AND d.host=$2 AND d.boot=$3 AND "
-                         "d.lease_until>clock_timestamp() AND NOT o.delivered ORDER BY o.id LIMIT 64",
-                         {world, text(r["host"]), text(r["boot"])});
+            value =
+                rows("SELECT o.id,o.domain,o.version,o.payload,d.epoch FROM outbox o JOIN domains d ON "
+                     "d.world=o.world AND d.id=o.domain WHERE o.world=$1 AND d.host=$2 AND d.boot=$3 AND " +
+                         LIVE_OWNER + " AND NOT o.delivered ORDER BY o.id LIMIT 64",
+                     {world, text(r["host"]), text(r["boot"])});
         } else if (op == "ack") {
             rows("UPDATE outbox SET delivered=true WHERE world=$1 AND id=$2",
                  {world, std::to_string(number(r["id"]))});
@@ -462,9 +461,10 @@ Json Store::execute(const Json &r) {
             value = {{"hosts", rows("SELECT id,boot,endpoint,expires>clock_timestamp() AS live FROM hosts "
                                     "WHERE world=$1 AND id>$2 ORDER BY id LIMIT 65",
                                     {world, r.value("host_cursor", std::string())})},
-                     {"domains", rows("SELECT id,host,boot,epoch,version,lease_until>clock_timestamp() AS "
-                                      "live FROM domains WHERE world=$1 AND id>$2 ORDER BY id LIMIT 129",
-                                      {world, r.value("domain_cursor", std::string())})},
+                     {"domains",
+                      rows("SELECT d.id,d.host,d.boot,d.epoch,d.version," + LIVE_OWNER +
+                               " AS live FROM domains d WHERE d.world=$1 AND d.id>$2 ORDER BY d.id LIMIT 129",
+                           {world, r.value("domain_cursor", std::string())})},
                      {"transfers", rows("SELECT id,source,destination,entity,status FROM transfers WHERE "
                                         "world=$1 AND id>$2 ORDER BY id LIMIT 65",
                                         {world, r.value("transfer_cursor", std::string())})}};

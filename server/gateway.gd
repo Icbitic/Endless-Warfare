@@ -38,6 +38,14 @@ func result(p: Dictionary, id: Variant, result: Dictionary):
 	p.wire.send(response)
 
 func client_request(p: Dictionary, message: Dictionary):
+	if message.type == "command":
+		var command: Variant = message.get("command")
+		if not message.get("id") is String or message.id.is_empty() or message.id.length() > 128 or not GameProtocol.command_shape(command) or command.get("type") != "place_tile" or not DataChecks.pair(command.get("position"), -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true) or not DataChecks.integer(command.get("tile"), 0, ContentCatalog.built_in().count() - 1):
+			result(p, message.get("id", ""), GameProtocol.failure("invalid_request", "Invalid construction command"))
+			return
+	if message.type in ["command", "chunk"] and p.inflight >= 24:
+		result(p, message.get("id", ""), GameProtocol.failure("busy", "Request budget exceeded; retry"))
+		return
 	var requested_position: Variant = message.get("command", {}).get("position") if message.get("command") is Dictionary else null
 	var requested_coords: Variant = message.get("coords") if message.type == "chunk" else null
 	if valid_coords(requested_coords):
@@ -55,7 +63,7 @@ func client_request(p: Dictionary, message: Dictionary):
 	elif message.type == "chunk" and valid_coords(message.get("coords")):
 		var coords = Vector2i(message.coords[0], message.coords[1])
 		var key = "%d:%d" % [coords.x, coords.y]
-		if p.inflight >= 24 or p.subscriptions.size() >= s.MAX_SUBSCRIPTIONS and not p.subscriptions.has(key):
+		if p.subscriptions.size() >= s.MAX_SUBSCRIPTIONS and not p.subscriptions.has(key):
 			result(p, message.get("id", key), GameProtocol.failure("invalid_request", "Subscription budget exceeded"))
 			return
 		var domain = s.atlas.domain_for_chunk(coords)
@@ -69,11 +77,8 @@ func client_request(p: Dictionary, message: Dictionary):
 				p.wire.send({"type": "chunk", "coords": [coords.x, coords.y], "domain": domain, "epoch": r.value.epoch, "version": r.value.version, "chunk": r.value.chunk})
 			else:
 				result(p, message.get("id", key), r))
-	elif message.type == "command" and message.get("id") is String and message.id.length() >= 1 and message.id.length() <= 128 and message.get("command") is Dictionary:
+	elif message.type == "command":
 		var command: Dictionary = message.command
-		if p.inflight >= 24 or not GameProtocol.command_shape(command) or command.get("type") != "place_tile" or not DataChecks.pair(command.get("position"), -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true) or not DataChecks.integer(command.get("tile"), 0, ContentCatalog.built_in().count() - 1):
-			result(p, message.id, GameProtocol.failure("invalid_request", "Invalid construction command or server busy"))
-			return
 		command = {"type": "place_tile", "position": [int(command.position[0]), int(command.position[1])], "tile": int(command.tile)}
 		var cell = Vector2i(command.position[0], command.position[1])
 		var domain = s.atlas.domain_for_chunk(WorldData.chunk_at(cell))
