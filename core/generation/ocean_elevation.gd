@@ -5,15 +5,15 @@ extends RefCounted
 const GRID = 16
 var _seed: int
 var _arches: Array
-var _complexity: float
+var _profile: TerrainGenerationProfile
 var _kernel = TerrainKernel.new()
 var _seabed: Dictionary = {}
 var _islands: Dictionary = {}
 
-func _init(seed_value: int, arches: Array, coast_complexity: float = TerrainGenerationProfile.DEFAULTS.ocean_coast_complexity):
+func _init(seed_value: int, arches: Array, settings: TerrainGenerationProfile = null):
 	_seed = seed_value
 	_arches = arches
-	_complexity = coast_complexity
+	_profile = settings.copy() if settings else TerrainGenerationProfile.new()
 
 func seabed(cell: Vector2i) -> float:
 	var coords = WorldData.chunk_at(cell)
@@ -30,6 +30,10 @@ func height(cell: Vector2i, recipe: Dictionary) -> float:
 	if not _islands.has(recipe.id):
 		if _islands.size() >= 16:
 			_islands.erase(_islands.keys()[0])
-		_islands[recipe.id] = _kernel.island_grid(recipe, _seed, _arches, _complexity)
+		for arch in _arches:
+			if arch.id == recipe.archipelago:
+				_islands[recipe.id] = IslandGeometry.generate(recipe, _seed, _profile, arch).heights
+				break
+		assert(_islands.has(recipe.id), "Island height sampling requires its archipelago")
 	var local: Vector2i = cell - recipe.bounds.position
 	return _islands[recipe.id][local.y * recipe.bounds.size.x + local.x]

@@ -1,8 +1,12 @@
 #include "extension.hpp"
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <godot_cpp/classes/fast_noise_lite.hpp>
 #include <godot_cpp/classes/random_number_generator.hpp>
+#include <limits>
+#include <queue>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 using namespace godot;
@@ -210,16 +214,121 @@ struct Island {
     }
 };
 } // namespace
-PackedFloat32Array TerrainKernel::seabed_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches) {
+PackedFloat32Array TerrainKernel::seabed_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
+                                             int64_t stride) {
     PackedFloat32Array result;
-    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 1048576)
+    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 1048576 || stride < 1 || stride > 1024 ||
+        int64_t(origin.x) + (size.x - 1) * stride > std::numeric_limits<int32_t>::max() ||
+        int64_t(origin.y) + (size.y - 1) * stride > std::numeric_limits<int32_t>::max())
         return result;
     Seabed field(seed, arches);
     result.resize(size.x * size.y);
     auto out = result.ptrw();
     for (int y = 0; y < size.y; ++y)
         for (int x = 0; x < size.x; ++x)
-            out[y * size.x + x] = field.sample(origin + Vector2i(x, y));
+            out[y * size.x + x] = field.sample(origin + Vector2i(x * stride, y * stride));
+    return result;
+}
+
+PackedFloat32Array TerrainKernel::distance_grid(Vector2i size, const PackedByteArray &sources,
+                                                int64_t radius) {
+    PackedFloat32Array result;
+    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 1048576 ||
+        sources.size() != int64_t(size.x) * size.y || radius < 1 || radius > 64)
+        return result;
+    result.resize(sources.size());
+    auto out = result.ptrw();
+    auto land = sources.ptr();
+    const int squared_limit = radius * radius;
+    for (int i = 0; i < sources.size(); ++i)
+        out[i] = land[i] ? 0.0f : float(squared_limit + 1);
+    struct Offset { int x, y, squared; };
+    std::vector<Offset> stencil;
+    for (int y = -radius; y <= radius; ++y)
+        for (int x = -radius; x <= radius; ++x)
+            if (x * x + y * y <= squared_limit)
+                stencil.push_back({x, y, x * x + y * y});
+    // Only boundary sources can be nearest to water. A bounded circular
+    // stencil gives exact Euclidean distances without a tile-sized world grid.
+    for (int y = 0; y < size.y; ++y)
+        for (int x = 0; x < size.x; ++x) {
+            int index = y * size.x + x;
+            if (!land[index] || (x > 0 && y > 0 && x + 1 < size.x && y + 1 < size.y &&
+                land[index - 1] && land[index + 1] && land[index - size.x] && land[index + size.x]))
+                continue;
+            for (const auto &offset : stencil) {
+                int nx = x + offset.x, ny = y + offset.y;
+                if (nx >= 0 && ny >= 0 && nx < size.x && ny < size.y) {
+                    auto &value = out[ny * size.x + nx];
+                    value = std::min(value, float(offset.squared));
+                }
+            }
+        }
+    for (int i = 0; i < sources.size(); ++i)
+        out[i] = std::sqrt(out[i]);
+    return result;
+}
+
+PackedInt32Array TerrainKernel::partition_grid(Vector2i size, const PackedInt32Array &reservations,
+                                               Array footprints, const PackedByteArray &mask) {
+    PackedInt32Array result;
+    const int64_t count = int64_t(size.x) * size.y;
+    if (size.x < 1 || size.y < 1 || count > 1048576 || reservations.size() != count || mask.size() != count)
+        return result;
+    std::vector<Rect2i> bounds;
+    for (int i = 0; i < footprints.size(); ++i) {
+        if (footprints[i].get_type() != Variant::RECT2I)
+            return result;
+        Rect2i rect = footprints[i];
+        if (rect.size.x < 1 || rect.size.y < 1 || rect.position.x < 0 || rect.position.y < 0 ||
+            int64_t(rect.position.x) + rect.size.x > size.x || int64_t(rect.position.y) + rect.size.y > size.y)
+            return result;
+        bounds.push_back(rect);
+    }
+    for (int64_t i = 0; i < count; ++i)
+        if (reservations[i] < 0 || reservations[i] > int(bounds.size()) || (reservations[i] && !mask[i]))
+            return result;
+    result = reservations;
+    auto owners = result.ptrw();
+    auto allowed = mask.ptr();
+    using Candidate = std::tuple<int64_t, int32_t, int64_t>;
+    std::priority_queue<Candidate, std::vector<Candidate>, std::greater<Candidate>> pending;
+    std::vector<int64_t> best_distance(count, std::numeric_limits<int64_t>::max());
+    std::vector<int32_t> best_owner(count, 0);
+    auto offer = [&](int64_t index, int32_t code) {
+        int x = index % size.x;
+        for (auto next : {index - size.x, index - 1, index + 1, index + size.x}) {
+            if (next < 0 || next >= count || (next == index - 1 && x == 0) ||
+                (next == index + 1 && x == size.x - 1) || !allowed[next] || owners[next])
+                continue;
+            const auto &rect = bounds[code - 1];
+            int64_t nx = next % size.x, ny = next / size.x;
+            int64_t dx = std::max({int64_t(rect.position.x) - nx, int64_t(0), nx - rect.get_end().x + 1});
+            int64_t dy = std::max({int64_t(rect.position.y) - ny, int64_t(0), ny - rect.get_end().y + 1});
+            int64_t distance = dx * dx + dy * dy;
+            if (distance < best_distance[next] || (distance == best_distance[next] && code < best_owner[next])) {
+                best_distance[next] = distance;
+                best_owner[next] = code;
+                pending.emplace(distance, code, next);
+            }
+        }
+    };
+    for (int64_t i = 0; i < count; ++i)
+        if (owners[i])
+            offer(i, owners[i]);
+    while (!pending.empty()) {
+        auto [distance, code, index] = pending.top();
+        pending.pop();
+        if (owners[index] || distance != best_distance[index] || code != best_owner[index])
+            continue;
+        // The offering chunk already has this owner and never changes. Every
+        // assignment therefore preserves cardinal connectivity to its island.
+        owners[index] = code;
+        offer(index, code);
+    }
+    for (int64_t i = 0; i < count; ++i)
+        if (allowed[i] && !owners[i])
+            return PackedInt32Array();
     return result;
 }
 PackedFloat32Array TerrainKernel::island_grid(Dictionary recipe, int64_t seed, Array arches,

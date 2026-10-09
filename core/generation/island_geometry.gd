@@ -1,0 +1,26 @@
+class_name IslandGeometry
+extends RefCounted
+
+# The shared geographic baseline for terrain, domain allocation and charts.
+# No terrain cells, decoration or scene objects are materialized here.
+static func generate(recipe: Dictionary, seed_value: int, settings: TerrainGenerationProfile, arch: Dictionary) -> Dictionary:
+	var profile = settings.copy()
+	profile.river_probability = 0.0
+	var context = TerrainGenerationContext.new(recipe.bounds.size.x, recipe.seed, profile)
+	if not recipe.habitable:
+		context.clearing_radius = 0
+	var heights = TerrainKernel.new().island_grid(recipe, seed_value, [arch], profile.ocean_coast_complexity)
+	assert(heights.size() == context.land.size(), "Native island geometry sampling failed")
+	for cell in range(heights.size()):
+		context.land[cell] = int(heights[cell] > 0.0)
+	context.island_sites.append({"center": context.center, "bounds": Rect2i(0, 0, context.size, context.size), "cells": context.land.count(1)})
+	LandscapePass.new().complete(context)
+	# One named island is one connected landmass, including its protected core.
+	var main = context.island_at(context.center)
+	for cell in range(context.land.size()):
+		if context.land[cell] != 0 and context.island_ids[cell] != main:
+			context.land[cell] = 0
+		heights[cell] = minf(heights[cell], -0.5) if context.land[cell] == 0 else maxf(heights[cell], 0.5)
+	context.find_islands()
+	IslandCoastDepth.apply(heights, context, recipe.radius)
+	return {"context": context, "heights": heights}

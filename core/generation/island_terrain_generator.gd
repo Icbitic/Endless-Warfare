@@ -15,25 +15,8 @@ static func generate(recipe: Dictionary, seed_value: int, settings: TerrainGener
 	if recipe.radius < 70 or rng.randf() < 0.45:
 		profile.ruin_density = 0.0
 		profile.farm_density = 0.0
-	var context = TerrainGenerationContext.new(source, profile)
-	if not recipe.habitable:
-		context.clearing_radius = 0
-	var heights = TerrainKernel.new().island_grid(recipe, seed_value, [arch], settings.ocean_coast_complexity)
-	for cell in range(heights.size()):
-		context.land[cell] = int(heights[cell] > 0.0)
-	context.island_sites.append({"center": context.center, "bounds": Rect2i(0, 0, context.size, context.size), "cells": context.land.count(1)})
-	LandscapePass.new().complete(context)
-	# Every named uplift identifies one connected landmass. Suppress accidental
-	# one-pixel fragments before assigning a stable island identity.
-	var main = context.island_at(context.center)
-	for cell in range(context.land.size()):
-		if context.land[cell] != 0 and context.island_ids[cell] != main:
-			context.land[cell] = 0
-		if context.land[cell] == 0:
-			heights[cell] = minf(heights[cell], -0.5)
-		else:
-			heights[cell] = maxf(heights[cell], 0.5)
-	context.find_islands()
-	IslandCoastDepth.apply(heights, context, recipe.radius)
+	var geometry = IslandGeometry.generate(recipe, seed_value, profile, arch)
+	var context: TerrainGenerationContext = geometry.context
+	var heights: PackedFloat32Array = geometry.heights
 	var report = TerrainDecorationPipeline.new().generate(source, context)
 	return {"error": OK, "world": source, "heights": heights, "report": report}

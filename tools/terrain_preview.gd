@@ -220,7 +220,7 @@ func _layout_fixture(seed_value: int) -> Dictionary:
 			var chunk = WorldChunkData.new()
 			chunk.terrain.fill(WorldTypes.Tile.LAND)
 			world.chunks[Vector2i(x, y)] = chunk
-	var context = TerrainGenerationContext.new(world, TerrainGenerationProfile.new())
+	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, TerrainGenerationProfile.new())
 	context.land.fill(1)
 	context.find_islands()
 	return {"world": world, "context": context}

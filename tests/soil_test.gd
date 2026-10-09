@@ -23,7 +23,7 @@ func _fixture(seed_value: int, density: float = 1.0) -> Dictionary:
 	profile.mud_density = density
 	var world = WorldData.new(192, seed_value)
 	world.notifications_enabled = false
-	var context = TerrainGenerationContext.new(world, profile)
+	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, profile)
 	var pool = Rect2i(72, 56, 24, 24)
 	var bay = Rect2i(16, 120, 48, 16)
 	for y in range(16, 176):

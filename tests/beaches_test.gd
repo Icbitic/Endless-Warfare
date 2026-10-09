@@ -28,7 +28,7 @@ func _check_generation(seed_value: int) -> void:
 	profile.beach_density = 0.0
 	var original = WorldData.new(256, seed_value)
 	check(generator.generate(original, profile) == OK and generator.report.beaches.sand_cells == 0 and generator.report.beaches.wet_sand_cells == 0, "beaches can be disabled")
-	var context = TerrainGenerationContext.new(world, profile)
+	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, profile)
 	for y in range(world.map_size):
 		for x in range(world.map_size):
 			context.land[y * context.size + x] = int(world.get_cell(x, y, 0) != WorldTypes.Tile.WATER)

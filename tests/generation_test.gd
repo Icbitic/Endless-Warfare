@@ -229,7 +229,7 @@ func _road_fixture(exits: Array, water: Array[Rect2i] = []) -> Dictionary:
 			var chunk = WorldChunkData.new()
 			chunk.terrain.fill(WorldTypes.Tile.LAND)
 			world.chunks[Vector2i(x, y)] = chunk
-	var context = TerrainGenerationContext.new(world, TerrainGenerationProfile.new())
+	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, TerrainGenerationProfile.new())
 	context.land.fill(1)
 	for area in water:
 		for y in range(area.position.y, area.end.y):

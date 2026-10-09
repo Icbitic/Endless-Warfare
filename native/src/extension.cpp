@@ -34,8 +34,12 @@ void ClusterKernel::stop() {
     runtime.stop();
 }
 void TerrainKernel::_bind_methods() {
-    ClassDB::bind_method(D_METHOD("seabed_grid", "origin", "size", "seed", "arches"),
-                         &TerrainKernel::seabed_grid);
+    ClassDB::bind_method(D_METHOD("seabed_grid", "origin", "size", "seed", "arches", "stride"),
+                         &TerrainKernel::seabed_grid, DEFVAL(1));
+    ClassDB::bind_method(D_METHOD("distance_grid", "size", "sources", "radius"),
+                         &TerrainKernel::distance_grid);
+    ClassDB::bind_method(D_METHOD("partition_grid", "size", "reservations", "footprints", "mask"),
+                         &TerrainKernel::partition_grid);
     ClassDB::bind_method(D_METHOD("island_grid", "recipe", "seed", "arches", "complexity"),
                          &TerrainKernel::island_grid);
 }

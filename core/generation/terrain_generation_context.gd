@@ -29,9 +29,9 @@ var pond_count: int = 0
 var _habitat: TerrainHabitat
 var _ocean_water = PackedByteArray()
 
-func _init(world: WorldData, settings: TerrainGenerationProfile):
-	size = world.map_size
-	seed_value = world.world_seed
+func _init(size_value: int, seed_number: int, settings: TerrainGenerationProfile):
+	size = size_value
+	seed_value = seed_number
 	profile = settings
 	center = Vector2i(size / 2, size / 2)
 	clearing_radius = settings.clearing_radius(size)

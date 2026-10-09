@@ -24,7 +24,11 @@ class TerrainKernel : public RefCounted {
     static void _bind_methods();
 
   public:
-    PackedFloat32Array seabed_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches);
+    PackedFloat32Array seabed_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
+                                  int64_t stride);
+    PackedFloat32Array distance_grid(Vector2i size, const PackedByteArray &sources, int64_t radius);
+    PackedInt32Array partition_grid(Vector2i size, const PackedInt32Array &reservations,
+                                   Array footprints, const PackedByteArray &mask);
     PackedFloat32Array island_grid(Dictionary recipe, int64_t seed, Array arches, double complexity);
 };
 } // namespace godot

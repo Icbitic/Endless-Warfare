@@ -62,7 +62,7 @@ func _run() -> void:
 
 func _chart(area: Rect2i, resolution: int) -> Image:
 	var arches = OceanAtlas.query(area, seed_value)
-	var elevation = OceanElevation.new(seed_value, arches, TerrainGenerationProfile.DEFAULTS.ocean_coast_complexity)
+	var elevation = OceanElevation.new(seed_value, arches)
 	var image = Image.create(resolution, resolution, false, Image.FORMAT_RGB8)
 	for y in range(resolution):
 		for x in range(resolution):
@@ -238,7 +238,7 @@ func _land_chart(area: Rect2i, pixels: Vector2i, arches: Array, number: int) -> 
 	var image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGB8)
 	var atlas: Texture2D = load("res://asset/Tiles.png")
 	image.fill(atlas.get_image().get_pixel(64, 24))
-	var elevation = OceanElevation.new(number, arches, TerrainGenerationProfile.DEFAULTS.ocean_coast_complexity)
+	var elevation = OceanElevation.new(number, arches)
 	var scale = Vector2(pixels) / Vector2(area.size)
 	for arch in arches:
 		for recipe in arch.islands:

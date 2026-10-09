@@ -4,8 +4,9 @@ extends RefCounted
 # Geography fixes domain IDs permanently. Placement and epoch are stored in SQL.
 const OCEAN_BLOCK_CHUNKS = 32
 const COASTAL_REACH = DomainEnvelope.COASTAL_REACH_TILES
+const WATER_REACH = DomainEnvelope.SHELF_REACH_TILES
 # Axis-aligned chart/search bounds, never a circular ownership envelope.
-const OWNERSHIP_REACH = OceanAtlas.REACH + COASTAL_REACH + WorldTypes.CHUNK_SIZE
+const OWNERSHIP_REACH = OceanAtlas.REACH + WATER_REACH + WorldTypes.CHUNK_SIZE
 const CACHE_LIMIT = 32
 var seed_value: int
 var profile: TerrainGenerationProfile
@@ -20,35 +21,62 @@ func _init(seed_number: int = 12345, settings: TerrainGenerationProfile = null):
 func archipelago(address: Vector2i) -> Dictionary:
 	if not _arches.has(address):
 		_arches[address] = OceanAtlas.archipelago(address, seed_value, profile.ocean_density, profile.ocean_island_scale)
-		_order.append(address)
-		if _order.size() > CACHE_LIMIT:
-			var oldest = _order.pop_front()
-			_arches.erase(oldest)
-			_partitions.erase(oldest)
+	_order.erase(address)
+	_order.append(address)
+	if _order.size() > CACHE_LIMIT:
+		var oldest = _order.pop_front()
+		_arches.erase(oldest)
+		_partitions.erase(oldest)
 	return _arches[address]
+
+func cached_partition(address: Vector2i) -> Dictionary:
+	return _partitions.get(address, {})
+
+func cache_partition(address: Vector2i, value: Dictionary) -> void:
+	archipelago(address)
+	_partitions[address] = value
 
 func partition(address: Vector2i) -> Dictionary:
 	var arch = archipelago(address)
 	if arch.is_empty():
 		return {}
 	if not _partitions.has(address):
-		_partitions[address] = DomainPartition.create(arch, seed_value, profile.ocean_coast_complexity)
+		_partitions[address] = DomainPartition.create(arch, seed_value, profile)
 	return _partitions[address]
 
-func domain_for_chunk(coords: Vector2i) -> String:
+func ownership_candidates(coords: Vector2i) -> Array:
 	var center = coords * 32 + Vector2i.ONE * 16
 	var address = OceanAtlas.address_at(center)
+	var result = []
 	for y in range(address.y - 1, address.y + 2):
 		for x in range(address.x - 1, address.x + 2):
 			var candidate = Vector2i(x, y)
 			var arch = archipelago(candidate)
-			if arch.is_empty() or not arch.bounds.grow(COASTAL_REACH + WorldTypes.CHUNK_SIZE).has_point(center):
+			if arch.is_empty() or not arch.bounds.grow(WATER_REACH + WorldTypes.CHUNK_SIZE).has_point(center):
 				continue
-			var owner = DomainPartition.owner_at(partition(candidate), coords)
-			if owner != 0:
-				return "island:" + arch.islands[owner - 1].id
+			result.append(arch)
+	return result
+
+func domain_for_chunk(coords: Vector2i) -> String:
+	var candidates = ownership_candidates(coords)
+	var reserved = reserved_domain(coords, candidates)
+	if not reserved.is_empty():
+		return reserved
+	for arch in candidates:
+		var owner = DomainPartition.owner_at(partition(arch.address), coords)
+		if owner != 0:
+			return "island:" + arch.islands[owner - 1].id
 	var block = Vector2i(WorldTypes.floor_div(coords.x, OCEAN_BLOCK_CHUNKS), WorldTypes.floor_div(coords.y, OCEAN_BLOCK_CHUNKS))
 	return "ocean:%d:%d" % [block.x, block.y]
+
+static func reserved_domain(coords: Vector2i, candidates: Array) -> String:
+	# Reserved land footprints cannot change owner during water allocation.
+	# Their identity is available before expensive shelf planning completes.
+	for arch in candidates:
+		for island in arch.islands:
+			if OceanAtlas._chunk_footprint(island.bounds).has_point(coords):
+				return "island:" + island.id
+	return ""
 
 func candidates() -> Array:
 	var result = []

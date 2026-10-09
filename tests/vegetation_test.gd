@@ -25,7 +25,7 @@ func _fixture(seed_value: int, ground: int) -> Dictionary:
 	profile.forest_scale = 24
 	var world = WorldData.new(192, seed_value)
 	world.notifications_enabled = false
-	var context = TerrainGenerationContext.new(world, profile)
+	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, profile)
 	context.clearing_radius = 0
 	for y in range(8, 184):
 		for x in range(8, 184):
@@ -56,7 +56,7 @@ func _check_habitat():
 	check(context.habitat() != habitat and context.habitat().coast_distance[64 * 192 + 63] == 0,
 		"revised land masks invalidate cached habitat and ocean connectivity")
 	var tiny = WorldData.new(16, 1)
-	var tiny_context = TerrainGenerationContext.new(tiny, TerrainGenerationProfile.new())
+	var tiny_context = TerrainGenerationContext.new(tiny.map_size, tiny.world_seed, TerrainGenerationProfile.new())
 	tiny_context.land[8 * 16 + 8] = 1
 	check(tiny_context.habitat().water_distance[8 * 16 + 8] == 0, "small isolated land features stay within habitat bounds")
 

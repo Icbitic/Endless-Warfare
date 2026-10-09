@@ -6,6 +6,7 @@ const MAX_SUBSCRIPTIONS = 192
 var config: Dictionary
 var manifest: Dictionary
 var atlas: DomainAtlas
+var domain_planning: DomainPlanningService
 var terrain: TerrainService
 var kernel: ClusterKernel
 var listener = TCPServer.new()
@@ -86,6 +87,7 @@ func _world_started(result: Dictionary):
 		_fail("Server build differs from the world manifest")
 		return
 	atlas = DomainAtlas.new(int(manifest.seed), profile)
+	domain_planning = DomainPlanningService.new(atlas, int(config.get("generation_workers", 1)))
 	if config.role == "host":
 		terrain = TerrainService.new(int(manifest.seed), profile, int(config.get("generation_workers", 1)))
 		_db({"op": "register", "host": config.id, "boot": boot, "endpoint": {"address": config.get("advertise", "127.0.0.1"), "port": config.port, "tls": tls_options != null, "tls_name": config.get("tls_name", config.get("advertise", "127.0.0.1"))}}, func(r):
@@ -132,6 +134,8 @@ func _process(_delta: float):
 			_complete(result.get("request_id", ""), result)
 	if terrain:
 		terrain.poll()
+	if domain_planning:
+		domain_planning.poll()
 	while listener.is_connection_available():
 		var socket = listener.take_connection()
 		if peers.size() >= MAX_PEERS:
@@ -323,6 +327,14 @@ func _result(p: Dictionary, id: Variant, result: Dictionary):
 	p.wire.send(response)
 
 func _client_request(p: Dictionary, message: Dictionary):
+	var requested_position: Variant = message.get("command", {}).get("position") if message.get("command") is Dictionary else null
+	var requested_coords: Variant = message.get("coords") if message.type == "chunk" else null
+	if _valid_coords(requested_coords):
+		if _prepare_geography(p, Vector2i(requested_coords[0], requested_coords[1]), func(): _client_request(p, message), func(r): _result(p, message.get("id", ""), r)):
+			return
+	elif message.type == "command" and DataChecks.pair(requested_position, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true):
+		if _prepare_geography(p, WorldData.chunk_at(Vector2i(requested_position[0], requested_position[1])), func(): _client_request(p, message), func(r): _result(p, message.get("id", ""), r)):
+			return
 	if message.type == "ping":
 		p.wire.send({"type": "pong"})
 	elif message.type == "unsubscribe" and message.get("chunks") is Array and message.chunks.size() <= MAX_SUBSCRIPTIONS:
@@ -371,6 +383,17 @@ func _host_request(request: Dictionary, callback: Callable):
 		callback.call({"ok": false, "error": "Host unavailable or invalid ownership"})
 		return
 	var action = request.get("action", "")
+	var requested_position: Variant = request.get("command", {}).get("position") if request.get("command") is Dictionary else null
+	var requested_coords: Variant = request.get("coords")
+	var planning_cell: Variant = Vector2i(requested_coords[0], requested_coords[1]) if action == "chunk" and _valid_coords(requested_coords) else null
+	if action == "command" and DataChecks.pair(requested_position, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true):
+		planning_cell = WorldData.chunk_at(Vector2i(requested_position[0], requested_position[1]))
+	if planning_cell != null and domain_planning.prepare(planning_cell, func(ok):
+		if ok:
+			_host_request(request, callback)
+		else:
+			callback.call({"ok": false, "retryable": true, "error": "Domain planning is busy; retry"})):
+		return
 	if action == "chunk":
 		if not _valid_coords(request.get("coords")):
 			callback.call({"ok": false, "error": "Invalid chunk"})
@@ -416,6 +439,10 @@ func _host_request(request: Dictionary, callback: Callable):
 func _admin_request(p: Dictionary, message: Dictionary):
 	var op = message.get("op", "")
 	var id = message.get("id", "")
+	var position: Variant = message.get("position")
+	if op in ["spawn_entity", "transfer_entity"] and DataChecks.pair(position, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true):
+		if _prepare_geography(p, WorldData.chunk_at(Vector2i(position[0], position[1])), func(): _admin_request(p, message), func(r): _result(p, id, r)):
+			return
 	match op:
 		"metrics":
 			_db({"op": "status"}, func(r):
@@ -504,8 +531,27 @@ func _exit_tree():
 		p.wire.close()
 	if terrain:
 		terrain.shutdown()
+	if domain_planning:
+		domain_planning.shutdown()
 	if kernel:
 		kernel.stop()
+
+func _prepare_geography(p: Dictionary, coords: Vector2i, ready: Callable, failed: Callable) -> bool:
+	if p.get("planning", 0) >= 24:
+		failed.call({"ok": false, "retryable": true, "error": "Domain planning budget exceeded"})
+		return true
+	p.planning = p.get("planning", 0) + 1
+	var deferred = domain_planning.prepare(coords, func(ok):
+		p.planning -= 1
+		if p.wire.closed:
+			return
+		if ok:
+			ready.call()
+		else:
+			failed.call({"ok": false, "retryable": true, "error": "Domain planning is busy; retry"}))
+	if not deferred:
+		p.planning -= 1
+	return deferred
 
 func _inventory(value: Variant) -> Dictionary:
 	if not value is Dictionary or value.size() > 256:

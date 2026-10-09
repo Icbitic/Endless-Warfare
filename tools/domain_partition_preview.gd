@@ -1,7 +1,7 @@
 extends SceneTree
 
 # Read-only chart export. Ownership is sampled directly from DomainAtlas;
-# coastlines use the native elevation kernel, without creating world saves.
+# coastlines and depth use the finished terrain geometry, without world saves.
 const LAND_RESOLUTION = 2048
 
 func _initialize() -> void:
@@ -15,12 +15,12 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(directory)
 	var profile = TerrainGenerationProfile.new()
 	var atlas = DomainAtlas.new(seed_value, profile)
-	var arches = OceanAtlas.query(area.grow(DomainAtlas.COASTAL_REACH + 32), seed_value, profile.ocean_density, profile.ocean_island_scale)
+	var arches = OceanAtlas.query(area.grow(DomainAtlas.WATER_REACH + 32), seed_value, profile.ocean_density, profile.ocean_island_scale)
 	var result = {"seed": seed_value, "area": _rect(area), "chunk_size": 32,
 		"ocean_domain_chunks": DomainAtlas.OCEAN_BLOCK_CHUNKS,
 		"generator_version": TerrainGenerationProfile.VERSION, "coastal_reach_tiles": DomainAtlas.COASTAL_REACH,
-		"archipelagos": [], "source": "DomainAtlas.domain_for_chunk + TerrainKernel.island_grid"}
-	var kernel = TerrainKernel.new()
+		"shelf_reach_tiles": DomainAtlas.WATER_REACH, "shelf_depth": DomainEnvelope.SHELF_DEPTH,
+		"archipelagos": [], "source": "DomainAtlas.domain_for_chunk + IslandGeometry"}
 	var total_islands = 0
 	var started = Time.get_ticks_msec()
 	for arch in arches:
@@ -36,8 +36,16 @@ func _run() -> void:
 		var entry = {"id": arch.id, "center": [arch.center.x, arch.center.y],
 			"chunks": _rect(chunks), "cells": _rect(cells), "islands": [],
 			"owners": "owners-%d.png" % result.archipelagos.size(),
-			"land": "land-%d.png" % result.archipelagos.size()}
-		entry.partition = atlas.partition(arch.address).statistics
+			"land": "land-%d.png" % result.archipelagos.size(),
+			"depths": "depths-%d.bin" % result.archipelagos.size()}
+		var partition = atlas.partition(arch.address)
+		entry.partition = partition.statistics
+		var depth_file = FileAccess.open(directory.path_join(entry.depths), FileAccess.WRITE)
+		if depth_file == null:
+			quit(1)
+			return
+		depth_file.store_buffer(DomainEnvelope.geography(chunks, seed_value, [arch], profile).depths.to_byte_array())
+		depth_file.close()
 		for recipe in arch.islands:
 			var code = entry.islands.size() + 1
 			ids["island:" + recipe.id] = code
@@ -65,9 +73,9 @@ func _run() -> void:
 		var scale = Vector2.ONE * LAND_RESOLUTION / Vector2(cells.size)
 		var land_cells = 0
 		for recipe in arch.islands:
-			var heights = kernel.island_grid(recipe, seed_value, [arch], profile.ocean_coast_complexity)
+			var heights: PackedFloat32Array = IslandGeometry.generate(recipe, seed_value, profile, arch).heights
 			if heights.size() != recipe.bounds.size.x * recipe.bounds.size.y:
-				push_error("Native elevation export failed: " + recipe.id)
+				push_error("Finished elevation export failed: " + recipe.id)
 				quit(1)
 				return
 			var begin = Vector2i((Vector2(recipe.bounds.position - cells.position) * scale).floor()).max(Vector2i.ZERO)

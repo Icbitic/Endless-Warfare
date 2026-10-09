@@ -33,7 +33,7 @@ func generate(world: WorldData, settings: TerrainGenerationProfile = null) -> Er
 	var profile = settings.copy() if settings else TerrainGenerationProfile.new()
 	if profile == null:
 		return ERR_INVALID_PARAMETER
-	var context = TerrainGenerationContext.new(world, profile)
+	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, profile)
 	var timings = {}
 	var started = Time.get_ticks_usec()
 	LandscapePass.new().generate(context)

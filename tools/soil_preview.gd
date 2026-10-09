@@ -22,7 +22,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var world: WorldData = source.world
-	var context = TerrainGenerationContext.new(world, profile)
+	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, profile)
 	for y in range(context.size):
 		for x in range(context.size):
 			context.land[y * context.size + x] = int(world.get_cell(x, y, 0) != WorldTypes.Tile.WATER)

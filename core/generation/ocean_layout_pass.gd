@@ -29,7 +29,7 @@ func generate(context: TerrainGenerationContext) -> void:
 
 static func group_context(recipe: Dictionary, profile: TerrainGenerationProfile) -> TerrainGenerationContext:
 	var source = WorldData.new(recipe.bounds.size.x, recipe.seed)
-	var context = TerrainGenerationContext.new(source, profile)
+	var context = TerrainGenerationContext.new(source.map_size, source.world_seed, profile)
 	var radius: int = recipe.radius
 	var rng = context.random(401)
 	var rx = radius * rng.randf_range(0.72, 0.92)

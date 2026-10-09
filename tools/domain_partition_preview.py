@@ -11,6 +11,7 @@ import colorsys
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 
 import matplotlib
@@ -164,6 +165,80 @@ def legend(fig, y):
                frameon=False, fontsize=11, handlelength=1.6, columnspacing=2)
 
 
+def render_depth(directory, data, arch, area):
+    """Show the actual smoothed field beside the resulting ownership."""
+    fig, axes = plt.subplots(1, 2, figsize=(16, 9), facecolor=PAPER)
+    fig.subplots_adjust(left=.04, right=.98, bottom=.14, top=.88, wspace=.12)
+    fig.suptitle('Ocean depth shapes the island waters', fontsize=25, weight='bold', y=.97)
+    ax, other = axes
+    x, y, w, h = arch['chunks']
+    chunk = data['chunk_size']
+    depths = np.fromfile(directory / arch['depths'], dtype='<f4').reshape(h, w)
+    extent = (x * chunk, (x + w) * chunk, (y + h) * chunk, y * chunk)
+    cmap = matplotlib.colors.LinearSegmentedColormap.from_list(
+        'seabed', ['#b2d6ba', '#79aaa9', '#4b8195', '#244855', '#14303d'])
+    raster = ax.imshow(depths, extent=extent, interpolation='bilinear', cmap=cmap,
+                       norm=matplotlib.colors.PowerNorm(.65, vmin=0, vmax=1400))
+    owners = read_owners(directory, arch)
+    _, edges = boundaries((owners > 0).astype(int), extent, chunk, 1)
+    ax.add_collection(LineCollection(edges, colors=PAPER, alpha=.9, linewidths=.7))
+    cx, cy, cw, ch = arch['cells']
+    ax.imshow(Image.open(directory / arch['land']), extent=(cx, cx + cw, cy + ch, cy),
+              interpolation='nearest')
+    ax.set(xlim=(area[0], area[0] + area[2]), ylim=(area[1] + area[3], area[1]))
+    ax.set_title('Smoothed seabed · white line marks local waters', fontsize=12, pad=15)
+    base_map(other, directory, data, area, detail=True)
+    other.set_title('Connected island domains', fontsize=12, pad=15)
+    for panel in axes:
+        panel.set(xlabel='', ylabel='', xticks=[], yticks=[])
+    colorbar = fig.colorbar(raster, ax=ax, orientation='horizontal', fraction=.04, pad=.035)
+    colorbar.set_label('Native depth units · shallow to deep', fontsize=10)
+    fig.text(.04, .045, 'Finished seabed includes island slopes. Outlying coasts can remain separate across deep water.', fontsize=11)
+    fig.savefig(directory / 'bathymetry-domains.png', dpi=180)
+    plt.close(fig)
+
+
+def render_comparison(directory, data, previous):
+    previous_data = json.loads((previous / 'atlas.json').read_text())
+    if previous_data['seed'] != data['seed']:
+        raise ValueError('Comparison charts must use the same seed')
+    current = next(a for a in data['archipelagos'] if a['id'] == '0:0')
+    old = next(a for a in previous_data['archipelagos'] if a['id'] == '0:0')
+    if [(i['id'], i['center'], i['bounds']) for i in current['islands']] != [
+            (i['id'], i['center'], i['bounds']) for i in old['islands']]:
+        raise ValueError('Comparison charts must use the same island layout')
+    cx, cy = current['center']
+    area = [cx - 4096, cy - 4096, 8192, 8192]
+    sources = [(previous, previous_data, 'Before'), (directory, data, 'After · ocean depth and proximity')]
+    fig, axes = plt.subplots(1, 2, figsize=(17, 9.4), facecolor=PAPER)
+    fig.subplots_adjust(left=.035, right=.98, bottom=.10, top=.88, wspace=.09)
+    fig.suptitle('Island domains follow geography', fontsize=26, weight='bold', y=.96)
+    for ax, (source, metadata, title) in zip(axes, sources):
+        base_map(ax, source, metadata, area, detail=True)
+        ax.set_title(title, fontsize=16, pad=15)
+        ax.set(xlabel='', ylabel='', xticks=[], yticks=[])
+        scale_bar(ax, area, 1000)
+    fig.text(.04, .035, 'Same seed and island layout. Boundaries sampled from production ownership; colors identify the same islands.', fontsize=11)
+    fig.savefig(directory / 'boundary-comparison.png', dpi=180)
+    plt.close(fig)
+    examples = [
+        ('Southern rectangular territory', [-650, -1550, 2400, 1700]),
+        ('Western outer territories', [-3350, -4700, 2000, 2600]),
+        ('Northern stretched territories', [-600, -4900, 2100, 2200]),
+    ]
+    fig, axes = plt.subplots(3, 2, figsize=(13.8, 16), facecolor=PAPER)
+    fig.subplots_adjust(left=.055, right=.98, bottom=.035, top=.93, hspace=.20, wspace=.08)
+    fig.suptitle('The three reported regions', fontsize=24, weight='bold', y=.98)
+    for row, (name, area) in enumerate(examples):
+        for col, (source, metadata, title) in enumerate(sources):
+            ax = axes[row, col]
+            base_map(ax, source, metadata, area, detail=True)
+            ax.set_title(f'{name} · {title}', fontsize=11, pad=12)
+            ax.set(xlabel='', ylabel='', xticks=[], yticks=[])
+    fig.savefig(directory / 'boundary-details.png', dpi=180)
+    plt.close(fig)
+
+
 def render(directory, data):
     chart_style()
     area = data['area']
@@ -220,11 +295,11 @@ def render(directory, data):
         (1.0, f"{len(selected['islands'])} island domains", 19, 'bold'),
         (.94, 'Each island has one permanent\ndomain, including assigned water.\nSmall unclaimed islands also\nhave domains.', 12, 'normal'),
         (.77, 'Waters between islands', 15, 'bold'),
-        (.72, 'Interior assignments are preserved.\nEnclosed water stays island-owned,\nwithout internal ocean gaps.', 12, 'normal'),
+        (.72, 'Each island grows connected water\nterritory by straight-line proximity.\nEnclosed water stays island-owned.', 12, 'normal'),
         (.57, 'Far ocean', 15, 'bold'),
-        (.52, 'A concave outer edge follows the\nexposed islands. Narrow ocean\nincursions are closed.', 12, 'normal'),
+        (.52, 'Finished depths include island slopes.\nEach coastal group is smoothed alone;\ndeep gaps can separate outlying islands.', 12, 'normal'),
         (.35, 'Coastal outer territories', 15, 'bold'),
-        (.30, f"Exposed coasts have a roughly\n{data['coastal_reach_tiles']}-tile water belt. Sheltered\nwaters and connected territories\nare retained where needed.", 12, 'normal'),
+        (.30, f"A {data['coastal_reach_tiles']}-tile coastal belt is assured.\nShallow shelves extend local waters\nup to {data['shelf_reach_tiles']} tiles. Enclosed bays\nremain assigned even when deep.", 12, 'normal'),
         (.13, 'No host assignment shown', 14, 'bold'),
         (.08, 'Domains can move between hosts\nwithout changing these borders.', 12, 'normal'),
     ]
@@ -232,15 +307,16 @@ def render(directory, data):
         side.text(0, ypos, text, transform=side.transAxes, va='top', fontsize=size,
                   weight=weight, linespacing=1.6)
     legend(fig, .105)
-    fig.text(.07, .075, 'Land: native elevation before terrain finishing. Boundaries: actual DomainAtlas ownership sampled at every chunk.', fontsize=10)
+    fig.text(.07, .075, 'Land: finished coast and pools. Boundaries: actual DomainAtlas ownership sampled at every chunk.', fontsize=10)
     fig.text(.07, .05, 'The ring marks one example domain ID; it does not indicate an existing player claim.', fontsize=10, color='#526770')
     fig.savefig(directory / 'archipelago-domains.png', dpi=180)
     plt.close(fig)
+    render_depth(directory, data, selected, local)
     report = {'seed': data['seed'], 'overview': broad_stats, 'detail': detail_stats,
               'detail_archipelago': selected['id'], 'detail_islands': len(selected['islands']),
               'detail_partition': selected['partition'],
-              'total_trimmed_chunks': sum(arch['partition']['trimmed_chunks'] for arch in data['archipelagos']),
-              'images': ['ocean-domains.png', 'archipelago-domains.png']}
+              'total_shelf_chunks': sum(arch['partition']['shelf_chunks'] for arch in data['archipelagos']),
+              'images': ['ocean-domains.png', 'archipelago-domains.png', 'bathymetry-domains.png']}
     (directory / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 
@@ -250,16 +326,26 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'builds/domain-map')
     parser.add_argument('--seed', type=int, default=12345)
     parser.add_argument('--reuse', action='store_true', help='Render the existing matching export again')
+    parser.add_argument('--compare', type=Path, help='Compare against an earlier export with the same island layout')
     args = parser.parse_args()
     directory = args.output.resolve()
     directory.mkdir(parents=True, exist_ok=True)
     if not args.reuse:
-        subprocess.run([godot(), '--headless', '--path', str(ROOT), '--script',
-                        'tools/domain_partition_preview.gd', '--', str(directory), str(args.seed)], check=True)
+        result = subprocess.run([godot(), '--headless', '--path', str(ROOT), '--script',
+                                 'tools/domain_partition_preview.gd', '--', str(directory), str(args.seed)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        print(result.stdout, end='')
+        if result.returncode or re.search(r'SCRIPT ERROR:|^ERROR:', result.stdout, re.M):
+            raise RuntimeError('Godot domain export failed; charts were not rendered')
     data = json.loads((directory / 'atlas.json').read_text())
     if data['seed'] != args.seed:
         raise ValueError('Existing chart seed differs; omit --reuse to export the requested seed')
     render(directory, data)
+    if args.compare:
+        render_comparison(directory, data, args.compare.resolve())
+        report = json.loads((directory / 'report.json').read_text())
+        report['images'].extend(['boundary-comparison.png', 'boundary-details.png'])
+        (directory / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
 
 
 if __name__ == '__main__':

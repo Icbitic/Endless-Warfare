@@ -62,11 +62,13 @@ func _run() -> void:
 	check(low < -1200.0 and high - low > 300.0, "open ocean has substantial, varied deep basins")
 	check(max_step < 32.0, "deep-ocean gradients remain smooth between samples")
 	_check_cache()
+	_check_native_grids()
+	_check_final_domain_depth()
 	print("BATHYMETRY_RESULT: ", "PASS" if failures == 0 else "FAIL", "; basin_range=", low, "..", high, "; max_step_per_16_cells=", max_step)
 	quit(0 if failures == 0 else 1)
 
 func _context(source: Dictionary, profile: TerrainGenerationProfile) -> TerrainGenerationContext:
-	var context = TerrainGenerationContext.new(source.world, profile)
+	var context = TerrainGenerationContext.new(source.world.map_size, source.world.world_seed, profile)
 	for index in range(context.land.size()):
 		context.land[index] = int(source.heights[index] > 0.0)
 	return context
@@ -81,3 +83,60 @@ func _check_cache() -> void:
 	check(stats.cells <= stats.capacity and stats.features < 10, "feature memory stays bounded under eviction pressure")
 	check(OceanFeatureCache.find("fixture-0").is_empty() and not OceanFeatureCache.find("fixture-9").is_empty(), "feature eviction retains recently generated baselines")
 	OceanTerrain.clear_cache()
+
+func _check_native_grids() -> void:
+	var kernel = TerrainKernel.new()
+	for origin in [Vector2i(-513, -513), Vector2i(-750000000, 314159264)]:
+		var coarse = kernel.seabed_grid(origin, Vector2i(8, 4), 12345, [], 32)
+		for y in range(4):
+			for x in range(8):
+				var exact = kernel.seabed_grid(origin + Vector2i(x, y) * 32, Vector2i.ONE, 12345, [])
+				check(coarse[y * 8 + x] == exact[0], "coarse native bathymetry samples the same global depth field")
+	check(kernel.seabed_grid(Vector2i.ZERO, Vector2i.ONE, 12345, [], 0).is_empty(), "native depth batches reject invalid sampling strides")
+	var sources = PackedByteArray()
+	sources.resize(81)
+	sources[4 * 9 + 4] = 1
+	var distances = kernel.distance_grid(Vector2i(9, 9), sources, 4)
+	check(distances[4 * 9 + 4] == 0.0 and distances[4 * 9 + 8] == 4.0, "native distance field retains sources and exact axial distances")
+	check(is_equal_approx(distances[6 * 9 + 7], sqrt(13.0)), "native shore distances are Euclidean rather than grid-walking distances")
+	check(distances[0] > 4.0, "native distances beyond the requested range remain outside the belt")
+	check(kernel.distance_grid(Vector2i(8, 8), sources, 4).is_empty(), "native distance batches reject a mismatched source mask")
+
+func _check_final_domain_depth() -> void:
+	var seed_value = 12345
+	var profile = TerrainGenerationProfile.new()
+	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
+	var field = OceanElevation.new(seed_value, [arch], profile)
+	# Find a real outlying island over deep background water. Its submerged
+	# uplift must appear in domain depths, not only in the streamed terrain.
+	var recipe: Dictionary = arch.islands[0]
+	for island in arch.islands:
+		if field.seabed(island.center) < field.seabed(recipe.center):
+			recipe = island
+	check(field.seabed(recipe.center) < -300.0, "fixture covers an island outside the main shallow shelf")
+	var source = OceanTerrain.generate_island(recipe, seed_value, profile, ContentCatalog.built_in(), arch)
+	var local_arch = arch.duplicate()
+	local_arch.islands = [recipe]
+	var bounds = OceanAtlas._chunk_footprint(recipe.bounds).grow(3)
+	var depths: PackedFloat32Array = DomainEnvelope.geography(bounds, seed_value, [local_arch], profile).depths
+	var lifted = false
+	for y in range(bounds.size.y):
+		for x in range(bounds.size.x):
+			var expected = 0.0
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					var point = (bounds.position + Vector2i(x + dx, y + dy)) * 32 + Vector2i(16, 16)
+					var height = field.seabed(point)
+					if recipe.bounds.has_point(point):
+						var local: Vector2i = point - recipe.bounds.position
+						height = source.heights[local.y * recipe.bounds.size.x + local.x]
+						lifted = lifted or height > field.seabed(point) + 10.0
+						check(field.height(point, recipe) == height, "authoring height samples match the finished streamed island")
+					expected += maxf(0.0, -height)
+			check(is_equal_approx(depths[y * bounds.size.x + x], expected / 25.0), "domain depth is the smoothed final terrain, including submerged slopes and land clamping")
+	check(lifted, "outlying uplift changes the bathymetry used by domain allocation")
+	var half = Rect2i(bounds.position + Vector2i(bounds.size.x / 2, 0), Vector2i(bounds.size.x - bounds.size.x / 2, bounds.size.y))
+	var split: PackedFloat32Array = DomainEnvelope.geography(half, seed_value, [local_arch], profile).depths
+	for y in range(half.size.y):
+		for x in range(half.size.x):
+			check(split[y * half.size.x + x] == depths[y * bounds.size.x + x + half.position.x - bounds.position.x], "finished-island depth smoothing has no request-boundary seams")

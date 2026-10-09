@@ -90,6 +90,9 @@ def exercise(cluster, visual=False):
     coords = [pos[0] // 32, pos[1] // 32]
     started = time.monotonic()
     a.send({'type': 'chunk', 'coords': coords})
+    b.send({'type': 'ping'})
+    b.until(lambda m: m.get('type') == 'pong')
+    check(time.monotonic() - started < 2.0, 'gateway responds while cold domain geography is planned')
     chunk = a.until(lambda m: m.get('type') == 'chunk')
     check(chunk['domain'] == domain_a and chunk['chunk']['size'] > 4096, f'authoritative native terrain streamed in {time.monotonic()-started:.2f}s')
     metrics = admin.admin('metrics')

@@ -45,6 +45,8 @@ func _run():
 		for i in range(probes.size() - 1, -1, -1):
 			check(atlas.domain_for_chunk(probes[i]) == reverse.domain_for_chunk(probes[i]), "domain plan is independent of exploration order")
 	_check_envelope_fixtures()
+	_check_coastal_distance()
+	_check_depth_envelopes()
 	# Large island footprints and distant signed coordinates retain the same rules.
 	var large = TerrainGenerationProfile.new()
 	large.ocean_island_scale = 1.0
@@ -62,7 +64,7 @@ func _run():
 	for island in distant_arch.get("islands", []):
 		var footprint = OceanAtlas._chunk_footprint(island.bounds)
 		for coords in [footprint.position, footprint.end - Vector2i.ONE, WorldData.chunk_at(island.center)]:
-			check(large_atlas.domain_for_chunk(coords) == "island:" + island.id, "large island footprint corners retain their own domain inside the hull")
+			check(large_atlas.domain_for_chunk(coords) == "island:" + island.id, "large island footprint corners retain their own coastal domain")
 	_check_connected(large_atlas.partition(distant_arch.address), distant_arch.islands.size())
 	_check_no_ocean_holes(large_atlas.partition(distant_arch.address))
 	var small = TerrainGenerationProfile.new()
@@ -83,17 +85,17 @@ func _run():
 
 func _check_envelope_domains(atlas: DomainAtlas, arch: Dictionary):
 	var plan = atlas.partition(arch.address)
-	var original = DomainPartition._flood(arch)
-	check(plan.bounds == original.bounds, "coastal refinement preserves the planning grid")
 	var inside = 0
 	var outside = 0
-	for index in original.order:
-		var code: int = original.owners[index]
-		check(plan.owners[index] == 0 or plan.owners[index] == code, "coastal trimming never transfers a retained chunk to another island")
-		if original.boundary[code] == 0:
-			check(plan.owners[index] == code, "every interior domain retains all its original chunks")
-	check(plan.statistics.trimmed_chunks > 0, "open-ocean wedges are removed from peripheral domains")
-	check(plan.statistics.retained_chunks + plan.statistics.trimmed_chunks == original.order.size(), "partition statistics account for all planned chunks")
+	for code in plan.owners:
+		check(code >= 0 and code <= arch.islands.size(), "every chunk has one valid geographic owner")
+	check(plan.statistics.retained_chunks == plan.owners.size() - plan.owners.count(0), "partition statistics match the actual envelope")
+	check(plan.statistics.shelf_chunks > 0, "real shallow shelves extend island waters beyond the shore belt")
+	if atlas.seed_value == 12345 and arch.address == Vector2i.ZERO and atlas.profile.ocean_island_scale == TerrainGenerationProfile.DEFAULTS.ocean_island_scale:
+		# Actual regression locations from the southern rectangle, northern
+		# stretched lane and western block in the reported seed-12345 charts.
+		for coords in [Vector2i(25, -20), Vector2i(10, -126), Vector2i(-80, -100)]:
+			check(DomainPartition.owner_at(plan, coords) == 0, "reported rectangular and stretched exterior waters are far ocean")
 	for y in range(plan.bounds.position.y, plan.bounds.end.y, 3):
 		for x in range(plan.bounds.position.x, plan.bounds.end.x, 3):
 			var coords = Vector2i(x, y)
@@ -101,10 +103,10 @@ func _check_envelope_domains(atlas: DomainAtlas, arch: Dictionary):
 			var domain = atlas.domain_for_chunk(coords)
 			if owner != 0:
 				inside += 1
-				check(domain == "island:" + arch.islands[owner - 1].id, "routing uses the refined island territory")
+				check(domain == "island:" + arch.islands[owner - 1].id, "routing uses the depth-guided island territory")
 			else:
 				outside += 1
-				check(domain.begins_with("ocean:"), "ocean routing follows the refined concave edge")
+				check(domain.begins_with("ocean:"), "ocean routing follows the refined shelf edge")
 	check(inside > 500 and outside > 100, "envelope preserves broad local waters and an exterior ocean")
 	_check_connected(plan, arch.islands.size())
 	_check_no_ocean_holes(plan)
@@ -185,25 +187,90 @@ func _check_envelope_fixtures():
 			"bounds": Rect2i(island.bounds.position + offset, island.bounds.size)})
 	var far = _fixture_partition(shifted)
 	check(plan.owners == far.owners, "a translated coastal plan retains precision at distant signed coordinates")
-	# A sparse outlier must lose its large seaward wedge, while the middle island
-	# and every surviving ownership label remain unchanged.
+	# An isolated deep-water outlier gets a compact coastal territory.
 	var sparse = {"center": Vector2i.ZERO, "islands": []}
 	for point in [Vector2i(-128, -128), Vector2i(128, -128), Vector2i(128, 128), Vector2i(-128, 128), Vector2i.ZERO, Vector2i(1280, 0)]:
 		sparse.islands.append({"center": point, "radius": 32, "bounds": Rect2i(point - Vector2i.ONE * 32, Vector2i.ONE * 65)})
-	var original = DomainPartition._flood(sparse)
 	var compact = _fixture_partition(sparse)
-	check(compact.owners.count(6) < original.owners.count(6) * 0.7, "isolated outer island loses its oversized open-ocean wedge")
-	check(DomainPartition.owner_at(original, Vector2i(47, 0)) == 6 and DomainPartition.owner_at(compact, Vector2i(47, 0)) == 0, "outer island loses exposed water beyond its coastal belt")
+	check(compact.owners.count(6) < 150, "isolated deep-water island keeps a compact coastal domain")
+	check(DomainPartition.owner_at(compact, Vector2i(40, 0)) == 6 and DomainPartition.owner_at(compact, Vector2i(47, 0)) == 0, "outer island retains its core without a distant ocean wedge")
 	_check_connected(compact, sparse.islands.size())
 	_check_no_ocean_holes(compact)
 
-func _fixture_partition(arch: Dictionary) -> Dictionary:
-	var plan = DomainPartition._flood(arch)
-	# Fixture shores are single chunks; translating them does not alter the
-	# deliberately fixed coastline, unlike sampling a different ocean depth field.
+func _fixture_partition(arch: Dictionary, depth: float = 1000.0) -> Dictionary:
+	var plan = DomainPartition._plan(arch)
+	# Fixed fixture coasts and depths isolate topology from global geography.
 	var coast = BitMap.new()
 	coast.create(plan.bounds.size)
 	for island in arch.islands:
 		coast.set_bitv(WorldData.chunk_at(island.center) - plan.bounds.position, true)
-	DomainEnvelope.trim(plan, coast)
+	var depths = PackedFloat32Array()
+	depths.resize(plan.owners.size())
+	depths.fill(depth)
+	DomainEnvelope.build(plan, coast, depths)
+	DomainPartition._assign(plan)
 	return plan
+
+func _check_coastal_distance():
+	var arch = {"center": Vector2i.ZERO, "islands": []}
+	for point in [Vector2i.ZERO, Vector2i(256, 128)]:
+		arch.islands.append({"center": point, "bounds": Rect2i(point, Vector2i.ONE)})
+	var plan = _fixture_partition(arch)
+	# Manhattan distances tie here (6 and 6), but squared straight-line distances
+	# are 26 and 18. The second island wins despite its later seed order.
+	check(DomainPartition.owner_at(plan, Vector2i(5, 1)) == 2, "ownership follows straight-line proximity instead of Manhattan ties")
+	for code in range(1, 3):
+		check(DomainPartition.owner_at(plan, WorldData.chunk_at(arch.islands[code - 1].center)) == code, "water competition preserves every reserved island chunk")
+	_check_connected(plan, 2)
+	_check_no_ocean_holes(plan)
+
+func _check_depth_envelopes():
+	var single = {"center": Vector2i.ZERO, "islands": [{"center": Vector2i.ZERO, "bounds": Rect2i(Vector2i.ZERO, Vector2i.ONE)}]}
+	var deep = _fixture_partition(single, 1000.0)
+	var shelf = _fixture_partition(single, 60.0)
+	check(DomainPartition.owner_at(deep, Vector2i(6, 0)) == 1, "deep ocean cannot remove the guaranteed coastal belt")
+	check(DomainPartition.owner_at(deep, Vector2i(7, 0)) == 0, "deep ocean does not receive a shelf extension")
+	check(DomainPartition.owner_at(shelf, Vector2i(22, 0)) == 1, "shallow shelves extend waters beyond the coastal belt")
+	check(DomainPartition.owner_at(shelf, Vector2i(30, 0)) == 0, "an arbitrarily long shallow ridge cannot extend ownership indefinitely")
+	var detached = DomainPartition._plan(single)
+	var shore = BitMap.new()
+	shore.create(detached.bounds.size)
+	shore.set_bitv(-detached.bounds.position, true)
+	var depths = PackedFloat32Array()
+	depths.resize(detached.owners.size())
+	depths.fill(1000.0)
+	var shoal = Vector2i(23, 0) - detached.bounds.position
+	depths[shoal.y * detached.bounds.size.x + shoal.x] = 0.0
+	DomainEnvelope.build(detached, shore, depths)
+	DomainPartition._assign(detached)
+	check(DomainPartition.owner_at(detached, Vector2i(23, 0)) == 0, "a detached shallow patch remains far ocean instead of an island-free territory")
+	var pair = {"center": Vector2i.ZERO, "islands": []}
+	for point in [Vector2i(-640, 0), Vector2i(640, 0)]:
+		pair.islands.append({"center": point, "bounds": Rect2i(point, Vector2i.ONE)})
+	var separated = _fixture_partition(pair, 1000.0)
+	var joined = _fixture_partition(pair, 60.0)
+	check(DomainPartition.owner_at(separated, Vector2i.ZERO) == 0, "broad deep-water channels remain far ocean")
+	check(DomainPartition.owner_at(joined, Vector2i.ZERO) != 0, "shared shallow shelves connect local island waters")
+	for plan in [separated, joined]:
+		_check_connected(plan, 2)
+		_check_no_ocean_holes(plan)
+	# These gaps are smaller than the old global smoothing diameter. Their
+	# island belts are separate, so smoothing must not bridge the deep water.
+	var outliers = {"center": Vector2i.ZERO, "islands": []}
+	for point in [Vector2i.ZERO, Vector2i(768, 0), Vector2i(1536, 0)]:
+		outliers.islands.append({"center": point, "bounds": Rect2i(point, Vector2i.ONE)})
+	var detached_coasts = _fixture_partition(outliers, 1000.0)
+	check(detached_coasts.statistics.coastal_groups == 3, "outlying island domains need not touch the main shelf or one another")
+	for point in [Vector2i(12, 0), Vector2i(36, 0)]:
+		check(DomainPartition.owner_at(detached_coasts, point) == 0, "component smoothing never manufactures a corridor across a deep-water gap")
+	_check_connected(detached_coasts, 3)
+	_check_no_ocean_holes(detached_coasts)
+	var shared_shelf = _fixture_partition(outliers, 60.0)
+	check(shared_shelf.statistics.coastal_groups == 1, "islands can still share continuous local waters when a real shallow shelf connects them")
+	# Smoothing is globally aligned and must not change with request size.
+	for base in [Vector2i(-19, -103), Vector2i(-23000000, 9800000)]:
+		var full: PackedFloat32Array = DomainEnvelope.geography(Rect2i(base, Vector2i(16, 8)), 12345, [], TerrainGenerationProfile.new()).depths
+		var half: PackedFloat32Array = DomainEnvelope.geography(Rect2i(base + Vector2i(8, 0), Vector2i(8, 8)), 12345, [], TerrainGenerationProfile.new()).depths
+		for y in range(8):
+			for x in range(8):
+				check(full[y * 16 + x + 8] == half[y * 8 + x], "smoothed shelf depths agree across chunk query boundaries")
