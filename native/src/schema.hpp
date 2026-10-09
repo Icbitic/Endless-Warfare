@@ -1,6 +1,7 @@
 #pragma once
 namespace ew {
 inline constexpr const char *SCHEMA = R"SQL(
+CREATE TABLE IF NOT EXISTS storage_version(version integer PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS worlds (id text PRIMARY KEY, manifest jsonb NOT NULL, claim_page bigint NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS hosts (
  world text REFERENCES worlds(id), id text, boot text NOT NULL, endpoint jsonb NOT NULL,
@@ -8,7 +9,7 @@ CREATE TABLE IF NOT EXISTS hosts (
 CREATE TABLE IF NOT EXISTS domains (
  world text REFERENCES worlds(id), id text, host text NOT NULL, boot text NOT NULL,
  epoch bigint NOT NULL DEFAULT 1, lease_until timestamptz NOT NULL,
- version bigint NOT NULL DEFAULT 0, state jsonb NOT NULL,
+ version bigint NOT NULL DEFAULT 0, tick bigint NOT NULL DEFAULT 0,
  PRIMARY KEY(world,id));
 CREATE INDEX IF NOT EXISTS domains_host ON domains(world,host,boot);
 CREATE TABLE IF NOT EXISTS players (
@@ -18,8 +19,14 @@ CREATE TABLE IF NOT EXISTS commands (
  world text REFERENCES worlds(id), player text, id text, domain text NOT NULL,
  result jsonb NOT NULL, PRIMARY KEY(world,player,id));
 CREATE TABLE IF NOT EXISTS entities (
- world text REFERENCES worlds(id), id text, domain text NOT NULL,
- PRIMARY KEY(world,id));
+ world text REFERENCES worlds(id), id text, domain text NOT NULL, data jsonb NOT NULL,
+ PRIMARY KEY(world,id), FOREIGN KEY(world,domain) REFERENCES domains(world,id));
+CREATE INDEX IF NOT EXISTS entities_domain ON entities(world,domain,id);
+CREATE TABLE IF NOT EXISTS tile_edits (
+ world text, domain text, key text, x integer NOT NULL, y integer NOT NULL, layer smallint NOT NULL,
+ chunk_x integer NOT NULL, chunk_y integer NOT NULL, tile integer NOT NULL,
+ PRIMARY KEY(world,domain,key), FOREIGN KEY(world,domain) REFERENCES domains(world,id));
+CREATE INDEX IF NOT EXISTS edits_chunk ON tile_edits(world,domain,chunk_x,chunk_y);
 CREATE TABLE IF NOT EXISTS transfers (
  world text REFERENCES worlds(id), id text, source text NOT NULL, destination text NOT NULL,
  entity text NOT NULL, status text NOT NULL CHECK(status IN ('prepared','committed')),

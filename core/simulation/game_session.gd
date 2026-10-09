@@ -51,7 +51,7 @@ func _process(_delta: float):
 func _receive(message: Dictionary):
 	if message.get("type") == "welcome":
 		var manifest: Variant = message.get("manifest")
-		if not manifest is Dictionary or manifest.get("protocol") != 1 or manifest.get("generator") != TerrainGenerationProfile.VERSION or manifest.get("content") != content.fingerprint() or TerrainGenerationProfile.from_dictionary(manifest.get("profile")) == null or not message.get("home") is Dictionary or not DataChecks.pair(message.home.get("center"), -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true):
+		if not manifest is Dictionary or manifest.get("protocol") != GameProtocol.VERSION or manifest.get("architecture") != GameProtocol.ARCHITECTURE or manifest.get("generator") != TerrainGenerationProfile.VERSION or manifest.get("content") != content.fingerprint() or TerrainGenerationProfile.from_dictionary(manifest.get("profile")) == null or not message.get("home") is Dictionary or not DataChecks.pair(message.home.get("center"), -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true):
 			network.disconnect_game()
 			status_changed.emit("Server build differs from this client.")
 			return

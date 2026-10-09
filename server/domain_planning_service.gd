@@ -6,19 +6,25 @@ extends RefCounted
 const MAX_PENDING = 256
 const MAX_ARCHIPELAGOS = 64
 var atlas: DomainAtlas
+var budget: GenerationBudget
 var worker_budget: int
 var jobs: Dictionary = {}
 var waiting: Dictionary = {}
 var queue: Array[Dictionary] = []
 var pending = 0
+var _closed = false
 
-func _init(source: DomainAtlas, workers: int = 1):
+func _init(source: DomainAtlas, workers: int = 1, shared_budget: GenerationBudget = null):
 	atlas = source
 	worker_budget = clampi(workers, 1, 8)
+	budget = shared_budget if shared_budget else GenerationBudget.new(worker_budget)
 
 # False means the caller can read ownership immediately.
 # True means the callback owns completion, including bounded-queue rejection.
 func prepare(coords: Vector2i, callback: Callable) -> bool:
+	if _closed:
+		callback.call(false)
+		return true
 	var candidates = []
 	var missing = []
 	for site in atlas.ownership_sites(coords):
@@ -57,15 +63,19 @@ func _request(entry: Dictionary, callback: Callable, coords: Variant = null) -> 
 			callback.call(false)
 			return
 		waiting[address] = []
+		budget.enqueued("domains", address)
 		queue.append(entry)
 	waiting[address].append({"callback": callback, "coords": coords})
 
-func poll() -> void:
+func poll(launch: bool = true) -> void:
+	if _closed:
+		return
 	for address in jobs.keys():
 		var job: Dictionary = jobs[address]
 		if not WorkerThreadPool.is_task_completed(job.task):
 			continue
 		WorkerThreadPool.wait_for_task_completion(job.task)
+		budget.release(job.started_us)
 		jobs.erase(address)
 		var result: Dictionary = job.box.result
 		if job.phase == "discovery" and not result.is_empty():
@@ -77,6 +87,7 @@ func poll() -> void:
 				else:
 					remaining.append(entry)
 			waiting[address] = remaining
+			budget.enqueued("domains", address)
 			queue.append({"site": job.site, "arch": result})
 			continue
 		if not result.is_empty():
@@ -85,8 +96,17 @@ func poll() -> void:
 		waiting.erase(address)
 		for entry in callbacks:
 			entry.callback.call(not result.is_empty())
+	if launch:
+		dispatch()
+
+func dispatch() -> void:
+	if _closed:
+		return
 	while jobs.size() < worker_budget and not queue.is_empty():
+		if not budget.acquire("domains"):
+			break
 		var entry = queue.pop_front()
+		budget.started("domains", entry.site.address)
 		var site: WorldRegionPlan = entry.site
 		var arch: Dictionary = entry.arch
 		var profile = atlas.profile.copy()
@@ -96,12 +116,19 @@ func poll() -> void:
 		var task = WorkerThreadPool.add_task(func():
 			box.result = WorldRegions.materialize(site, seed_value, profile) if discovery else DomainPartition.create(arch, seed_value, profile),
 			false, "Discover geography %s" % site.id if discovery else "Plan island domains %s" % site.id)
-		jobs[site.address] = {"task": task, "box": box, "site": site, "phase": "discovery" if discovery else "partition"}
+		jobs[site.address] = {"task": task, "box": box, "started_us": Time.get_ticks_usec(), "site": site, "phase": "discovery" if discovery else "partition"}
 
 func shutdown() -> void:
+	_closed = true
+	var callbacks = waiting.values()
 	for job in jobs.values():
 		WorkerThreadPool.wait_for_task_completion(job.task)
+		budget.release(job.started_us)
 	jobs.clear()
+	budget.cancel("domains")
 	waiting.clear()
 	queue.clear()
+	for entries in callbacks:
+		for entry in entries:
+			entry.callback.call(false)
 	pending = 0

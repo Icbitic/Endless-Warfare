@@ -21,19 +21,7 @@ func _ocean_margin(context: TerrainGenerationContext) -> void:
 				context.land[y * size + size - 1 - x] = 0
 
 func _smooth(context: TerrainGenerationContext) -> void:
-	# Reading a separate buffer avoids scan-order-dependent coast repairs.
-	var source = context.land.duplicate()
-	var size = context.size
-	for y in range(1, size - 1):
-		for x in range(1, size - 1):
-			var cell = y * size + x
-			var neighbors = int(source[cell - size - 1]) + int(source[cell - size]) + int(source[cell - size + 1])
-			neighbors += int(source[cell - 1]) + int(source[cell + 1])
-			neighbors += int(source[cell + size - 1]) + int(source[cell + size]) + int(source[cell + size + 1])
-			if neighbors <= 2:
-				context.land[cell] = 0
-			elif neighbors >= 6:
-				context.land[cell] = 1
+	context.land = TerrainKernel.new().smooth_land(Vector2i.ONE * context.size, context.land)
 
 func _pools(context: TerrainGenerationContext) -> void:
 	if context.size < 64 or context.profile.pond_density == 0.0:

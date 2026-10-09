@@ -13,7 +13,7 @@ class ClusterKernel : public RefCounted {
     static void _bind_methods();
 
   public:
-    int start(const String &configuration);
+    Dictionary start(const String &configuration);
     bool submit(const String &request);
     Array poll();
     void stop();
@@ -25,7 +25,7 @@ class TerrainKernel : public RefCounted {
 
   public:
     Dictionary archipelago_geography(Vector2i center, int64_t reach, int64_t seed, int64_t land_seed,
-                                       double scale, int64_t family, int64_t composition);
+                                     double scale, int64_t family, int64_t composition);
     PackedFloat32Array elevation_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
                                       int64_t stride);
     PackedInt32Array feature_grid(Vector2i origin, Vector2i size, Array arches, int64_t stride);
@@ -39,6 +39,10 @@ class TerrainKernel : public RefCounted {
                                            const PackedInt32Array &features, Rect2i bounds, int64_t code,
                                            const PackedFloat32Array &heights, int64_t stride);
     Array land_chunks(Vector2i origin, Vector2i size, const PackedFloat32Array &heights);
+    PackedByteArray land_mask(const PackedFloat32Array &heights);
+    PackedByteArray smooth_land(Vector2i size, const PackedByteArray &land);
+    Dictionary finish_land(const PackedFloat32Array &heights, const PackedByteArray &land,
+                           const PackedInt32Array &ids, int64_t main);
     Dictionary land_topology(Vector2i size, const PackedByteArray &land, Vector2i center);
     PackedByteArray ocean_grid(Vector2i size, const PackedByteArray &land);
     PackedFloat32Array coast_depth_grid(Vector2i size, const PackedFloat32Array &heights,

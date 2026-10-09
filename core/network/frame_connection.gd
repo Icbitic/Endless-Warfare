@@ -2,7 +2,7 @@ class_name FrameConnection
 extends RefCounted
 
 # The same bounded byte protocol is used between machines and on loopback.
-const MAX_FRAME = 1024 * 1024
+const MAX_FRAME = GameProtocol.FRAME_BYTES
 const MAX_QUEUED = 8 * MAX_FRAME
 var peer: StreamPeerTCP
 var transport: StreamPeer

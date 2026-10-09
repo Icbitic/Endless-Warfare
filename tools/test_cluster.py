@@ -12,7 +12,7 @@ import ssl
 import struct
 import subprocess
 import time
-from cluster import Cluster, ROOT, free_port, godot
+from cluster import PROTOCOL, Cluster, ROOT, free_port, godot
 
 
 class Peer:
@@ -79,13 +79,13 @@ def exercise(cluster, visual=False):
     admin = Peer(cluster.port, {'type': 'admin', 'secret': cluster.secret}, ca=cluster.tls_ca)
     tokens = [secrets.token_hex(32), secrets.token_hex(32)]
     with ThreadPoolExecutor(max_workers=1) as joining:
-        first = joining.submit(Peer, cluster.port, {'type': 'hello', 'protocol': 1, 'credential': tokens[0]}, ca=cluster.tls_ca)
+        first = joining.submit(Peer, cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': tokens[0]}, ca=cluster.tls_ca)
         time.sleep(.1)
         started = time.monotonic()
         admin.admin('metrics')
         check(time.monotonic() - started < 2, 'gateway responds while player island geography is discovered')
         a = first.result(timeout=60)
-    b = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': tokens[1]}, ca=cluster.tls_ca)
+    b = Peer(cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': tokens[1]}, ca=cluster.tls_ca)
     homes = [a.welcome['home'], b.welcome['home']]
     for home in homes:
         home['center'] = [int(x) for x in home['center']]
@@ -104,10 +104,11 @@ def exercise(cluster, visual=False):
     chunk = a.until(lambda m: m.get('type') == 'chunk')
     check(chunk['domain'] == domain_a and chunk['chunk']['size'] > 4096, f'authoritative native terrain streamed in {time.monotonic()-started:.2f}s')
     metrics = admin.admin('metrics')
+    check(all(h['generation']['peak'] <= h['generation']['capacity'] and 'database_queue_age' in h and all('packed_bytes' in c for c in h['caches'].values()) for h in metrics.values()), 'shared generation admission, latency and cache memory are observable')
     check(len(metrics) == 3 and all(v['simulation_workers'] == 2 for v in metrics.values()), 'worker budgets and actor residency are observable per host')
     cluster.configs['gateway-2'] = dict(cluster.configs['control'], port=free_port())
     cluster.start_process('gateway-2')
-    observer = Peer(cluster.configs['gateway-2']['port'], {'type': 'hello', 'protocol': 1, 'credential': tokens[1]}, ca=cluster.tls_ca)
+    observer = Peer(cluster.configs['gateway-2']['port'], {'type': 'hello', 'protocol': PROTOCOL, 'credential': tokens[1]}, ca=cluster.tls_ca)
     observer.send({'type': 'chunk', 'coords': coords})
     observed = observer.until(lambda m: m.get('type') == 'chunk')
     command = {'type': 'place_tile', 'position': pos, 'tile': 5}
@@ -141,7 +142,7 @@ def exercise(cluster, visual=False):
     stale = Peer(int(old['endpoint']['port']), {'type': 'internal', 'secret': cluster.secret}, ca=cluster.tls_ca)
     stale.send({'type': 'rpc', 'id': 'stale', 'request': {'domain': domain_a, 'epoch': old['epoch'], 'action': 'snapshot'}})
     rejected = stale.until(lambda m: m.get('id') == 'stale')
-    check(not rejected.get('ok') and 'fenced' in rejected.get('error', ''), 'stale actor ownership is fenced after migration')
+    check(not rejected.get('ok') and rejected.get('code') == 'fenced', 'stale actor ownership is fenced after migration')
     stale.close()
     # Kill the actual owner without shutdown; recover after its DB lease expires.
     owner = admin.admin('ensure', domain=domain_a)['host']
@@ -160,7 +161,7 @@ def exercise(cluster, visual=False):
         time.sleep(.25)
     check(state['entities'].get('recover-cargo', {}).get('inventory') == {'food': 9}, 'prepared transfer completes through recovery without losing cargo')
     a.close()
-    a = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': tokens[0]}, ca=cluster.tls_ca)
+    a = Peer(cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': tokens[0]}, ca=cluster.tls_ca)
     check(a.welcome['home'] == homes[0], 'reconnection preserves the player claim')
     replay = a.request({'type': 'command', 'id': 'persistent-command', 'command': command})
     check(replay.get('ok'), 'command replay remains deduplicated after migration and host failure')
@@ -172,7 +173,7 @@ def exercise(cluster, visual=False):
     cluster.processes['control'].terminate()
     cluster.processes['control'].wait(timeout=15)
     cluster.start_process('control')
-    a = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': tokens[0]}, ca=cluster.tls_ca)
+    a = Peer(cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': tokens[0]}, ca=cluster.tls_ca)
     admin = Peer(cluster.port, {'type': 'admin', 'secret': cluster.secret}, ca=cluster.tls_ca)
     check(a.welcome['home'] == homes[0] and admin.admin('snapshot', domain=domain_a)['state']['edits'][f'{pos[0]}:{pos[1]}:2'] == 5, 'gateway restart retains claims and committed construction')
     a.close()

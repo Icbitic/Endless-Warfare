@@ -28,13 +28,14 @@ def main():
             raise RuntimeError(name+' failed:\n'+result.stdout[-16000:])
         print('PASS', name, flush=True)
 
+    run("protocol-contract", [sys.executable, "tools/generate_protocol.py", "--check"])
     if args.build:
         run('native-build', [sys.executable, 'tools/build_native.py'], timeout=600)
     run('native-unit', ['ctest', '--test-dir', 'builds/native/cmake', '--output-on-failure'])
     run('import', [godot(), '--headless', '--editor', '--path', str(ROOT), '--import', '--quit'])
     run('asset-preservation', [godot(), '--headless', '--path', str(ROOT), '--script', 'tools/remove_baked_shadows.gd', '--', '--check'])
     run('editor-launch-arguments', [godot(), '--headless', '--path', str(ROOT), '--script', 'tests/editor_launcher_test.gd', '--', '--unit-only'])
-    for name in args.tests or ['check_resources', 'core_test', 'generation_cache_test', 'world_regions_test', 'terrain_service_test', 'generation_test', 'geography_test', 'islet_test', 'infinite_ocean_test', 'bathymetry_test', 'soil_test', 'vegetation_test', 'beaches_test', 'camera_test', 'desktop_controls_test', 'renderer_test', 'domain_test', 'domain_planning_test', 'home_planning_test']:
+    for name in args.tests or ['check_resources', 'core_test', 'generation_cache_test', 'generation_budget_test', 'protocol_test', 'generation_property_test', 'world_region_sweep_test', 'world_regions_test', 'terrain_service_test', 'generation_test', 'geography_test', 'islet_test', 'infinite_ocean_test', 'bathymetry_test', 'soil_test', 'vegetation_test', 'beaches_test', 'camera_test', 'desktop_controls_test', 'renderer_test', 'domain_test', 'domain_planning_test', 'home_planning_test']:
         run(name, [godot(), '--headless', '--path', str(ROOT), '--script', 'tests/'+name+'.gd'])
     if not args.skip_cluster:
         run('editor-launcher', [godot(), '--headless', '--path', str(ROOT), '--script', 'tests/editor_launcher_test.gd'])

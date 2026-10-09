@@ -42,15 +42,13 @@ static func _build(recipe: Dictionary, seed_value: int, settings: TerrainGenerat
 	var kernel = TerrainKernel.new()
 	var heights = kernel.island_grid(recipe, seed_value, [arch], profile.ocean_coast_complexity)
 	assert(heights.size() == context.land.size(), "Native island geometry sampling failed")
-	for cell in range(heights.size()):
-		context.land[cell] = int(heights[cell] > 0.0)
+	context.land = kernel.land_mask(heights)
 	context.land_cells = context.land.count(1)
 	LandscapePass.new().complete(context)
 	var main = context.island_at(context.center)
-	for cell in range(context.land.size()):
-		if context.land[cell] != 0 and context.island_ids[cell] != main:
-			context.land[cell] = 0
-		heights[cell] = minf(heights[cell], -0.5) if context.land[cell] == 0 else maxf(heights[cell], 0.5)
+	var finished = kernel.finish_land(heights, context.land, context.island_ids, main)
+	context.land = finished.land
+	heights = finished.heights
 	context.find_islands()
 	heights = kernel.coast_depth_grid(Vector2i.ONE * context.size, heights, context.land, context.ocean_water(), recipe.radius)
 	assert(heights.size() == context.land.size(), "Native coastal depth failed")

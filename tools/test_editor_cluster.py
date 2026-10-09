@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from cluster import ROOT, free_port, godot
+from cluster import PROTOCOL, ROOT, free_port, godot
 from test_cluster import Peer, check
 
 
@@ -85,7 +85,7 @@ def main():
             while time.monotonic() < deadline and not token_path.exists():
                 time.sleep(.1)
             token = token_path.read_text().strip()
-            peer = Peer(port, {'type': 'hello', 'protocol': 1, 'credential': token}, ca=directory / 'server.crt')
+            peer = Peer(port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': token}, ca=directory / 'server.crt')
             homes.append(peer.welcome['home'])
             peer.close()
         check(homes[0]['island'] != homes[1]['island'], 'real test players receive different permanent islands')
@@ -101,7 +101,7 @@ def main():
     restarted = Bridge(directory, port, label='restart')
     try:
         restarted.wait(lambda s: s.get('phase') == 'ready')
-        peer = Peer(port, {'type': 'hello', 'protocol': 1, 'credential': token}, ca=directory / 'server.crt')
+        peer = Peer(port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': token}, ca=directory / 'server.crt')
         check(peer.welcome['home'] == homes[1], 'immediate restart respects leases and preserves test-player claims')
         peer.close()
         os.kill(next(s['pid'] for s in restarted.status()['services'] if s['name'] == 'Host 1'), 9)

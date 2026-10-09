@@ -79,7 +79,7 @@ func _process(_delta: float):
 		return
 	if not _hello_sent and wire.peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
 		_hello_sent = true
-		wire.send({"type": "hello", "protocol": 1, "credential": credential})
+		wire.send({"type": "hello", "protocol": GameProtocol.VERSION, "credential": credential})
 	if ready_for_commands and now >= _ping_at:
 		_ping_at = now + 10000
 		wire.send({"type": "ping"})

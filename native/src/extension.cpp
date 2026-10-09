@@ -8,13 +8,19 @@ void ClusterKernel::_bind_methods() {
     ClassDB::bind_method(D_METHOD("poll"), &ClusterKernel::poll);
     ClassDB::bind_method(D_METHOD("stop"), &ClusterKernel::stop);
 }
-int ClusterKernel::start(const String &value) {
+Dictionary ClusterKernel::start(const String &value) {
     try {
         runtime.start(ew::Json::parse(value.utf8().get_data()));
-        return 0;
+        Dictionary result;
+        result["ok"] = true;
+        return result;
     } catch (const std::exception &e) {
-        ERR_PRINT(String(e.what()));
-        return 1;
+        auto error = ew::failure(e);
+        Dictionary result;
+        result["ok"] = false;
+        result["code"] = String(error["code"].get<std::string>().c_str());
+        result["error"] = String(e.what());
+        return result;
     }
 }
 bool ClusterKernel::submit(const String &value) {
@@ -34,7 +40,8 @@ void ClusterKernel::stop() {
     runtime.stop();
 }
 void TerrainKernel::_bind_methods() {
-    ClassDB::bind_method(D_METHOD("archipelago_geography", "center", "reach", "seed", "land_seed", "scale", "family", "composition"),
+    ClassDB::bind_method(D_METHOD("archipelago_geography", "center", "reach", "seed", "land_seed", "scale",
+                                  "family", "composition"),
                          &TerrainKernel::archipelago_geography, DEFVAL(-1), DEFVAL(-1));
     ClassDB::bind_method(D_METHOD("elevation_grid", "origin", "size", "seed", "arches", "stride"),
                          &TerrainKernel::elevation_grid, DEFVAL(1));
@@ -48,9 +55,14 @@ void TerrainKernel::_bind_methods() {
                          &TerrainKernel::partition_grid);
     ClassDB::bind_method(D_METHOD("island_grid", "recipe", "seed", "arches", "complexity"),
                          &TerrainKernel::island_grid);
-    ClassDB::bind_method(D_METHOD("compose_height_grid", "origin", "size", "base", "features", "bounds", "code", "heights", "stride"),
+    ClassDB::bind_method(D_METHOD("compose_height_grid", "origin", "size", "base", "features", "bounds",
+                                  "code", "heights", "stride"),
                          &TerrainKernel::compose_height_grid, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("land_chunks", "origin", "size", "heights"), &TerrainKernel::land_chunks);
+    ClassDB::bind_method(D_METHOD("land_mask", "heights"), &TerrainKernel::land_mask);
+    ClassDB::bind_method(D_METHOD("smooth_land", "size", "land"), &TerrainKernel::smooth_land);
+    ClassDB::bind_method(D_METHOD("finish_land", "heights", "land", "ids", "main"),
+                         &TerrainKernel::finish_land);
     ClassDB::bind_method(D_METHOD("land_topology", "size", "land", "center"), &TerrainKernel::land_topology);
     ClassDB::bind_method(D_METHOD("ocean_grid", "size", "land"), &TerrainKernel::ocean_grid);
     ClassDB::bind_method(D_METHOD("coast_depth_grid", "size", "heights", "land", "ocean", "radius"),

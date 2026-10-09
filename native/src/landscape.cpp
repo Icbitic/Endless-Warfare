@@ -6,8 +6,8 @@ using namespace godot;
 namespace {
 constexpr int cardinal_x[] = {-1, 1, 0, 0};
 constexpr int cardinal_y[] = {0, 0, -1, 1};
-// Finite authoring maps support 4096 x 4096 cells. Island height batches have
-// a smaller budget; connectivity and exterior-water scans also serve fixtures.
+// Connectivity and exterior-water batches also serve handcrafted fixtures.
+// Production island batches have a smaller budget.
 constexpr int64_t max_land_cells = 4096LL * 4096;
 double smooth(double a, double b, double v) {
     auto t = std::clamp((v - a) / (b - a), 0.0, 1.0);
@@ -17,8 +17,8 @@ double smooth(double a, double b, double v) {
 
 Dictionary TerrainKernel::land_topology(Vector2i size, const PackedByteArray &land, Vector2i center) {
     const int64_t count = int64_t(size.x) * size.y;
-    if (size.x < 1 || size.y < 1 || count > max_land_cells || land.size() != count || center.x < 0 || center.y < 0 ||
-        center.x >= size.x || center.y >= size.y)
+    if (size.x < 1 || size.y < 1 || count > max_land_cells || land.size() != count || center.x < 0 ||
+        center.y < 0 || center.x >= size.x || center.y >= size.y)
         return {};
     PackedInt32Array ids, shores;
     PackedByteArray mainland;
@@ -189,5 +189,56 @@ PackedFloat32Array TerrainKernel::coast_depth_grid(Vector2i size, const PackedFl
                 out[i] = -(shoal + (depth - shoal) * edge);
             }
         }
+    return result;
+}
+
+PackedByteArray TerrainKernel::land_mask(const PackedFloat32Array &heights) {
+    if (heights.size() > max_land_cells)
+        return {};
+    PackedByteArray result;
+    result.resize(heights.size());
+    auto out = result.ptrw();
+    auto source = heights.ptr();
+    for (int64_t i = 0; i < heights.size(); ++i)
+        out[i] = source[i] > 0.0f;
+    return result;
+}
+PackedByteArray TerrainKernel::smooth_land(Vector2i size, const PackedByteArray &land) {
+    int64_t count = int64_t(size.x) * size.y;
+    if (size.x < 1 || size.y < 1 || count > max_land_cells || land.size() != count)
+        return {};
+    auto result = land;
+    auto out = result.ptrw();
+    auto source = land.ptr();
+    for (int y = 1; y < size.y - 1; ++y)
+        for (int x = 1; x < size.x - 1; ++x) {
+            auto i = y * size.x + x;
+            int neighbors = source[i - size.x - 1] + source[i - size.x] + source[i - size.x + 1] +
+                            source[i - 1] + source[i + 1] + source[i + size.x - 1] + source[i + size.x] +
+                            source[i + size.x + 1];
+            if (neighbors <= 2)
+                out[i] = 0;
+            else if (neighbors >= 6)
+                out[i] = 1;
+        }
+    return result;
+}
+Dictionary TerrainKernel::finish_land(const PackedFloat32Array &heights, const PackedByteArray &land,
+                                      const PackedInt32Array &ids, int64_t main) {
+    if (heights.size() > max_land_cells || heights.size() != land.size() || land.size() != ids.size())
+        return {};
+    auto ground = land;
+    auto elevation = heights;
+    auto g = ground.ptrw();
+    auto h = elevation.ptrw();
+    auto components = ids.ptr();
+    for (int64_t i = 0; i < ground.size(); ++i) {
+        if (g[i] && components[i] != main)
+            g[i] = 0;
+        h[i] = !g[i] ? std::min(h[i], -0.5f) : std::max(h[i], 0.5f);
+    }
+    Dictionary result;
+    result["land"] = ground;
+    result["heights"] = elevation;
     return result;
 }

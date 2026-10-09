@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "architecture": 2,
+  "limits": {
+    "frame_bytes": 1048576,
+    "request_bytes": 524288,
+    "coordinate": 1000000000,
+    "edit_records": 262144,
+    "entities": 100000,
+    "edit_page": 1024,
+    "entity_page": 8
+  },
+  "errors": {
+    "invalid_request": false,
+    "forbidden": false,
+    "not_found": false,
+    "fenced": true,
+    "conflict": true,
+    "busy": true,
+    "timeout": true,
+    "unavailable": true,
+    "build_mismatch": false,
+    "internal": false
+  },
+  "commands": {
+    "place_tile": {
+      "required": [
+        "type",
+        "position",
+        "tile"
+      ],
+      "optional": []
+    },
+    "spawn_entity": {
+      "required": [
+        "type",
+        "position",
+        "id"
+      ],
+      "optional": [
+        "inventory"
+      ]
+    }
+  }
+}

@@ -6,7 +6,7 @@ import secrets
 import socket
 import subprocess
 
-from cluster import Cluster, ROOT, free_port, pg_binary
+from cluster import PROTOCOL, Cluster, ROOT, free_port, pg_binary
 from test_cluster import Peer, check
 
 
@@ -23,7 +23,7 @@ def main():
     credential = secrets.token_hex(32)
     progress = []
     with Cluster(directory, hosts=1, port=free_port(), on_progress=progress.append) as cluster:
-        peer = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': credential})
+        peer = Peer(cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': credential})
         home = peer.welcome['home']
         current_version = peer.welcome['manifest']['generator']
         peer.close()
@@ -33,7 +33,7 @@ def main():
         check(sql(cluster, "SELECT count(*) FROM players WHERE world='ocean'") == '1', 'fixture has a durable player claim')
     with Cluster(directory, hosts=1, port=free_port(), on_progress=progress.append) as cluster:
         check(sql(cluster, "SELECT count(*) FROM players WHERE world='ocean'") == '1', 'compatible startup preserves the existing save')
-        peer = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': credential})
+        peer = Peer(cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': credential})
         check(peer.welcome['home'] == home, 'compatible restart resumes the same player claim')
         peer.close()
         # Simulate the prior generator version in this isolated test database.
@@ -43,7 +43,7 @@ def main():
         check(any('Discarding incompatible' in message for message in progress), 'changed world format explicitly triggers the local save reset')
         check(sql(cluster, 'SELECT count(*) FROM worlds') == '1' and sql(cluster, 'SELECT count(*) FROM players') == '0', 'upgrade removes old claims and keeps only the fresh current world')
         check(sql(cluster, 'SELECT count(*) FROM entities') == '0' and sql(cluster, 'SELECT count(*) FROM domains') == '0', 'upgrade also discards the previous simulation state')
-        peer = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': credential})
+        peer = Peer(cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': credential})
         check(peer.welcome['manifest']['generator'] == current_version, 'fresh world uses the current manifest')
         peer.close()
     # Ordinary startup failures must not be interpreted as permission to erase.
@@ -59,6 +59,11 @@ def main():
     with Cluster(directory, hosts=1, port=free_port(), on_progress=progress.append) as cluster:
         check(sql(cluster, 'SELECT count(*) FROM players') == '1', 'ordinary failure leaves the compatible save intact')
         check(not any('Discarding incompatible' in message for message in progress), 'compatible restarts never discard saved data')
+        sql(cluster, 'UPDATE storage_version SET version=version-1')
+    progress.clear()
+    with Cluster(directory, hosts=1, port=free_port(), on_progress=progress.append) as cluster:
+        check(any('Discarding incompatible' in message for message in progress), 'storage architecture mismatch also resets the private world')
+        check(sql(cluster, 'SELECT count(*) FROM players') == '0', 'schema upgrade retains no stale claims')
     print('CLUSTER_UPGRADE_RESULT: PASS', flush=True)
 
 

@@ -1,14 +1,14 @@
 #pragma once
+#include "model.hpp"
 #include <libpq-fe.h>
-#include <nlohmann/json.hpp>
+#include <memory>
 #include <string>
 #include <vector>
 namespace ew {
-using Json = nlohmann::json;
 class Store {
     PGconn *connection = nullptr;
     Json rows(const std::string &sql, const std::vector<std::string> &parameters = {});
-    Json domain(const std::string &id, bool lock = false);
+    Json domain(const std::string &world, const std::string &id, bool lock = false);
 
   public:
     explicit Store(const std::string &dsn);
@@ -17,7 +17,6 @@ class Store {
     Store &operator=(const Store &) = delete;
     void initialize();
     Json execute(const Json &request);
+    std::shared_ptr<DomainState> load(const Json &request);
 };
-Json empty_state();
-Json apply_command(Json &state, const Json &request);
 } // namespace ew

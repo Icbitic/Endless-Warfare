@@ -14,6 +14,7 @@ import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+PROTOCOL = json.loads((ROOT / "protocol/contracts.json").read_text())["version"]
 GODOT_DEFAULT = Path.home() / 'Library/Application Support/Steam/steamapps/common/Godot Engine/Godot.app/Contents/MacOS/Godot'
 
 
