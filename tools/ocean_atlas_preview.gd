@@ -10,13 +10,17 @@ func _run() -> void:
 	var args = OS.get_cmdline_user_args()
 	var directory = args[0] if not args.is_empty() else "res://builds/ocean/elevation"
 	seed_value = int(args[1]) if args.size() > 1 else 12345
-	if DisplayServer.get_name() == "headless" and (args.has("--birds-eye") or args.has("--silhouettes-only")):
+	if DisplayServer.get_name() == "headless" and (args.has("--birds-eye") or args.has("--silhouettes-only") or args.has("--gallery-only")):
 		push_error("Bird's-eye previews require a native renderer for labels and authored artwork")
 		quit(1)
 		return
 	DirAccess.make_dir_recursive_absolute(directory)
+	if args.has("--gallery-only"):
+		await _cluster_gallery(directory)
+		quit(0)
+		return
 	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
-	var extent = Rect2i(arch.center - Vector2i.ONE * 3500, Vector2i.ONE * 7000)
+	var extent = arch.bounds
 	if not args.has("--closeups") and not args.has("--birds-eye") and not args.has("--silhouettes-only"):
 		_chart(extent, 1024).save_png(directory.path_join("archipelago.png"))
 		_chart(Rect2i(-40000, -40000, 80000, 80000), 768).save_png(directory.path_join("ocean.png"))
@@ -206,16 +210,24 @@ func _cluster_gallery(directory: String) -> void:
 	var canvas = SilhouetteCanvas.new()
 	canvas.water = (load("res://asset/Tiles.png") as Texture2D).get_image().get_pixel(64, 24)
 	canvas.title = "Natural groupings of islands"
-	canvas.description = "Six seeds   |   Dominant islands, smaller clusters and scattered outliers"
-	canvas.footnote = "Actual generated coordinates. Each grouping is fitted separately; the ocean charts show distances between them."
-	for number in [1, 42, 12345, 7777, 934095, 8675309]:
+	canvas.description = "Six seeds   |   Larger islands, richer local groups and varied branching shapes"
+	canvas.footnote = "Finished coastlines and pools. Each grouping is fitted separately; dimensions show its actual world scale."
+	var samples = []
+	for number in [1, 42, 12345, 991, 19281, 30847]:
 		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
 		var area: Rect2i = arch.islands[0].bounds
 		for recipe in arch.islands:
 			area = area.merge(recipe.bounds)
 		area = _fit_chart(area.grow(96), Vector2i(472, 352))
+		var statistics = {"seed": number, "islands": arch.islands.size(), "groups": arch.groups.size()}
 		canvas.samples.append({"seed": number, "islands": arch.islands.size(), "groups": arch.groups.size(), "size": area.size,
-			"texture": ImageTexture.create_from_image(_land_chart(area, Vector2i(472, 352), [arch], number))})
+			"texture": ImageTexture.create_from_image(_land_chart(area, Vector2i(472, 352), [arch], number, statistics))})
+		samples.append(statistics)
+		print("CLUSTER_GALLERY_SAMPLE: ", JSON.stringify(statistics))
+		await process_frame
+	var file = FileAccess.open(directory.path_join("gallery.json"), FileAccess.WRITE)
+	file.store_string(JSON.stringify({"generator_version": TerrainGenerationProfile.VERSION, "samples": samples}, "\t"))
+	file.close()
 	await _capture_canvas(canvas, directory.path_join("archipelago-gallery.png"))
 	print("INFINITE_CLUSTER_GALLERY: 6 complete island groupings")
 
@@ -232,28 +244,44 @@ func _capture_canvas(canvas: Node2D, path: String) -> void:
 	viewport.queue_free()
 	await process_frame
 
-func _land_chart(area: Rect2i, pixels: Vector2i, arches: Array, number: int) -> Image:
+func _land_chart(area: Rect2i, pixels: Vector2i, arches: Array, number: int, statistics: Dictionary = {}) -> Image:
 	# Sample production elevation only at island pixels. Empty ocean needs no
 	# terrain allocation, so a wide chart stays cheap and tiny islets are visible.
 	var image = Image.create(pixels.x, pixels.y, false, Image.FORMAT_RGB8)
 	var atlas: Texture2D = load("res://asset/Tiles.png")
 	image.fill(atlas.get_image().get_pixel(64, 24))
-	var elevation = OceanElevation.new(number, arches)
+	var profile = TerrainGenerationProfile.new()
+	var land_cells = 0
+	var radius_sum = 0.0
+	var count = 0
 	var scale = Vector2(pixels) / Vector2(area.size)
 	for arch in arches:
 		for recipe in arch.islands:
 			var first = Vector2i((Vector2(recipe.bounds.position - area.position) * scale).floor()).max(Vector2i.ZERO)
 			var last = Vector2i((Vector2(recipe.bounds.end - area.position) * scale).ceil()).min(pixels)
+			if first.x >= last.x or first.y >= last.y:
+				continue
+			var geometry = IslandGeometry.generate(recipe, number, profile, arch)
+			var heights: PackedFloat32Array = geometry.heights
+			land_cells += geometry.context.land_cells
+			radius_sum += recipe.radius
+			count += 1
 			var painted = false
 			for y in range(first.y, last.y):
 				for x in range(first.x, last.x):
 					var cell = area.position + Vector2i(((Vector2(x, y) + Vector2.ONE * 0.5) / scale).floor())
-					var height = elevation.height(cell, recipe)
+					if not recipe.bounds.has_point(cell):
+						continue
+					var local: Vector2i = cell - recipe.bounds.position
+					var height = heights[local.y * recipe.bounds.size.x + local.x]
 					if height > 0.0:
 						image.set_pixel(x, y, _color(height))
 						painted = true
 			if not painted and recipe.radius * scale.x < 1.0 and area.has_point(recipe.center):
 				image.set_pixelv(Vector2i(Vector2(recipe.center - area.position) * scale), Color("7b9848"))
+	statistics.land_cells = land_cells
+	statistics.mean_land_cells = float(land_cells) / maxi(1, count)
+	statistics.mean_radius = radius_sum / maxi(1, count)
 	return image
 
 class ChartCanvas:

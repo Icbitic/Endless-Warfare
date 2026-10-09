@@ -21,8 +21,8 @@ func _run() -> void:
 		var field = OceanElevation.new(seed_value, [arch])
 		var center: Vector2i = arch.islands[0].center
 		check(field.seabed(center) > -180.0, "an island cluster rises from a shallow shelf")
-		var previous = field.seabed(arch.center + Vector2i(0, 3800))
-		for y in range(3801, 16000, 16):
+		var previous = field.seabed(arch.center + Vector2i(0, OceanAtlas.REACH))
+		for y in range(OceanAtlas.REACH + 1, OceanAtlas.CELL_SPAN, 16):
 			var value = field.seabed(arch.center + Vector2i(0, y))
 			low = minf(low, value)
 			high = maxf(high, value)
@@ -31,7 +31,7 @@ func _run() -> void:
 		var source = OceanTerrain.generate_island(arch.islands[0], seed_value, profile, content, arch)
 		var world: WorldData = source.world
 		var shore_samples = 0
-		var ocean = BeachesPass.ocean_mask(_context(source, profile))
+		var ocean = _context(source, profile).ocean_water()
 		for y in range(world.map_size):
 			for x in range(world.map_size):
 				var index = y * world.map_size + x
@@ -63,6 +63,7 @@ func _run() -> void:
 	check(max_step < 32.0, "deep-ocean gradients remain smooth between samples")
 	_check_cache()
 	_check_native_grids()
+	_check_native_geometry()
 	_check_final_domain_depth()
 	print("BATHYMETRY_RESULT: ", "PASS" if failures == 0 else "FAIL", "; basin_range=", low, "..", high, "; max_step_per_16_cells=", max_step)
 	quit(0 if failures == 0 else 1)
@@ -72,6 +73,49 @@ func _context(source: Dictionary, profile: TerrainGenerationProfile) -> TerrainG
 	for index in range(context.land.size()):
 		context.land[index] = int(source.heights[index] > 0.0)
 	return context
+
+func _check_native_geometry() -> void:
+	var kernel = TerrainKernel.new()
+	var size = Vector2i(9, 9)
+	var land = PackedByteArray()
+	land.resize(81)
+	land[0] = 1
+	for y in range(2, 7):
+		for x in range(2, 7):
+			land[y * 9 + x] = 1
+	land[4 * 9 + 4] = 0
+	var topology = kernel.land_topology(size, land, Vector2i(4, 3))
+	check(topology.islands.size() == 2 and topology.land_cells == 25 and topology.mainland_cells == 24,
+		"native topology separates an outlying islet and a ring island")
+	check(topology.islands[1].bounds == Rect2i(2, 2, 5, 5) and topology.shores.size() == 21,
+		"native bounds and shores include the enclosed pool bank")
+	check(topology.island_ids[4 * 9 + 4] == -1 and topology.mainland[3 * 9 + 4] == 1,
+		"pool water remains outside the connected mainland")
+	var ocean = kernel.ocean_grid(size, land)
+	check(ocean.count(1) == 55 and ocean[0] == 0 and ocean[4 * 9 + 4] == 0,
+		"all exterior border water is ocean while border land and pools remain excluded")
+	var heights = PackedFloat32Array()
+	heights.resize(81)
+	for cell in range(81):
+		heights[cell] = 20.0 if land[cell] else -800.0
+	var depths = kernel.coast_depth_grid(size, heights, land, ocean, 4)
+	check(depths[4 * 9 + 7] > -1.6 and depths[4 * 9 + 7] < -1.4 and depths[4 * 9 + 4] > -12.0,
+		"native coast depth creates shallow shores and bounded pool bottoms")
+	check(depths[8 * 9 + 8] == -800.0 and depths[3 * 9 + 4] == 20.0 and heights[4 * 9 + 7] == -800.0,
+		"native finishing preserves deep feature edges, land heights and its input buffer")
+	var column = kernel.land_topology(Vector2i(1, 3), PackedByteArray([1, 1, 1]), Vector2i(0, 1))
+	check(column.islands.size() == 1 and column.mainland_cells == 3, "single-column grids retain vertical connectivity")
+	var authored = PackedByteArray()
+	authored.resize(2048 * 1024)
+	authored.fill(1)
+	var large = kernel.land_topology(Vector2i(2048, 1024), authored, Vector2i(1024, 512))
+	check(large.islands.size() == 1 and large.mainland_cells == authored.size(), "finite authoring connectivity supports grids larger than island height batches")
+	authored.fill(0)
+	check(kernel.ocean_grid(Vector2i(2048, 1024), authored).count(1) == authored.size(), "finite authoring exterior-ocean scans retain the full supported grid")
+	check(kernel.land_topology(size, PackedByteArray([1]), Vector2i.ZERO).is_empty()
+		and kernel.ocean_grid(Vector2i.ZERO, land).is_empty()
+		and kernel.coast_depth_grid(size, heights, land, ocean, 0).is_empty(),
+		"native geometry rejects malformed and unbounded requests")
 
 func _check_cache() -> void:
 	OceanTerrain.clear_cache()

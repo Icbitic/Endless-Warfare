@@ -42,6 +42,10 @@ void TerrainKernel::_bind_methods() {
                          &TerrainKernel::partition_grid);
     ClassDB::bind_method(D_METHOD("island_grid", "recipe", "seed", "arches", "complexity"),
                          &TerrainKernel::island_grid);
+    ClassDB::bind_method(D_METHOD("land_topology", "size", "land", "center"), &TerrainKernel::land_topology);
+    ClassDB::bind_method(D_METHOD("ocean_grid", "size", "land"), &TerrainKernel::ocean_grid);
+    ClassDB::bind_method(D_METHOD("coast_depth_grid", "size", "heights", "land", "ocean", "radius"),
+                         &TerrainKernel::coast_depth_grid);
 }
 static void initialize(ModuleInitializationLevel level) {
     if (level != MODULE_INITIALIZATION_LEVEL_SCENE)

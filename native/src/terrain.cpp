@@ -38,7 +38,7 @@ Ref<FastNoiseLite> noise(int seed, double frequency, int octaves = 3) {
 }
 struct Shelf {
     Vector2i center;
-    double width;
+    double width, reach;
     Ref<FastNoiseLite> field;
     std::vector<std::vector<Vector2>> ridges;
 };
@@ -52,6 +52,7 @@ struct Seabed {
             Shelf shelf;
             shelf.center = a["center"];
             shelf.width = a["shelf_width"];
+            shelf.reach = a["reach"];
             shelf.field = noise(int64_t(a["seed"]) ^ 0x5348454c, 1.0 / 480.0);
             Array lines = a["ridges"];
             for (int j = 0; j < lines.size(); ++j) {
@@ -81,7 +82,7 @@ struct Seabed {
         double out = -basin + ridge - trench + (n(cell, 256, 521) - .5) * 28;
         for (auto &s : shelves) {
             Vector2 local = Vector2(cell - s.center);
-            auto falloff = 1 - smooth(3100, 3800, local.length());
+            auto falloff = 1 - smooth(s.reach * .82, s.reach, local.length());
             if (falloff <= 0)
                 continue;
             Vector2 point = local + Vector2(s.field->get_noise_2dv(local),

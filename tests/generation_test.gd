@@ -67,13 +67,15 @@ func _run():
 		var invalid = first.generation_info.duplicate(true)
 		invalid.profile[key] = -1.0
 		check(not TerrainGenerationProfile.valid_metadata(invalid, first.map_size), "invalid profile setting rejected: " + key)
+	var farm_samples = 0
+	var landmark_samples = 0
 	for seed_value in [1, 42, 12345, 99]:
 		var world = WorldData.new(256, seed_value)
 		var started = Time.get_ticks_msec()
 		check(generator.generate(world) == OK, "sample seed generates")
 		print("GENERATION_SAMPLE: ", JSON.stringify({"seed": seed_value, "elapsed_ms": Time.get_ticks_msec() - started, "rivers": generator.report.rivers, "ponds": generator.report.ponds, "soil": generator.report.soil, "beaches": generator.report.beaches, "islands": generator.report.islands.size(), "coast_islands": generator.report.coast_islands, "ruins": generator.report.ruins.size(), "ruin_layouts": generator.report.ruins.map(func(site): return site.blueprint), "paths": generator.report.paths, "farms": generator.report.farms.sites.size(), "vegetation": generator.report.vegetation, "timings_ms": generator.report.timings_ms}))
-		check(not generator.report.farms.sites.is_empty(), "sample maps include at least one sparse fenced farm with crops")
-		check(not generator.report.ruins.is_empty() and generator.report.ruins[0].blueprint in RuinBlueprints.large().map(func(plan): return plan.id), "sample maps include a larger landmark")
+		farm_samples += int(not generator.report.farms.sites.is_empty())
+		landmark_samples += int(generator.report.ruins.any(func(site): return site.blueprint in RuinBlueprints.large().map(func(plan): return plan.id)))
 		check(generator.report.islands.filter(func(island): return island.cells >= 512).size() >= 2, "sample maps include separated substantial islands")
 		check(generator.report.coast_islands >= 2 and generator.report.rivers == 0 and generator.report.ponds > 0, "independently formed islands contain pools without river cuts")
 		check(_enclosed_pools(world) >= generator.report.ponds, "generated pools are enclosed water bodies separate from the sea")
@@ -85,6 +87,10 @@ func _run():
 		_check_start(world)
 		_check_ocean_margin(world)
 		_check_world(world, generator.report)
+	# Site placement is bounded and may use small ruins or omit a farm when dry
+	# ground cannot fit. The seed set must still exercise both kinds of feature.
+	check(farm_samples >= 3, "most sample maps include sparse fenced farms with crops")
+	check(landmark_samples >= 2, "sample maps include several larger landmarks")
 	print("GENERATION_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
 

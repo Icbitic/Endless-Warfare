@@ -11,11 +11,15 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(directory)
 	var seed_value = 12345
 	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
-	var area = Rect2i(arch.center - Vector2i(8500, 6200), Vector2i(17000, 12400))
+	var extent = Vector2i(OceanAtlas.REACH * 2, roundi(OceanAtlas.REACH * 2 * 0.73))
+	var area = Rect2i(arch.center - extent, extent * 2)
+	var detail = Rect2i(arch.center - extent / 2, extent)
 	var current = OceanElevation.new(seed_value, [arch])
 	var canvas = Chart.new()
+	canvas.overview_size = area.size
+	canvas.detail_size = detail.size
 	canvas.overview = ImageTexture.create_from_image(_map(area, arch, current))
-	canvas.detail = ImageTexture.create_from_image(_map(Rect2i(arch.center - Vector2i(3800, 2770), Vector2i(7600, 5540)), arch, current))
+	canvas.detail = ImageTexture.create_from_image(_map(detail, arch, current))
 	for index in range(701):
 		var point = Vector2i(area.position.x + index * area.size.x / 700, arch.islands[0].center.y)
 		canvas.section.append(current.seabed(point))
@@ -71,6 +75,8 @@ func _color(height: float) -> Color:
 
 class Chart:
 	extends Node2D
+	var overview_size: Vector2i
+	var detail_size: Vector2i
 	var overview: Texture2D
 	var detail: Texture2D
 	var section = PackedFloat32Array()
@@ -85,7 +91,8 @@ class Chart:
 		text_at(Vector2(40, 86), "Seed 12345 / Shared depth scale and 100-unit contours", 18)
 		for index in range(2):
 			var origin = Vector2(40 + index * 735, 142)
-			text_at(origin, "Regional ocean / 17,000 x 12,400 cells" if index == 0 else "Home archipelago / 7,600 x 5,540 cells", 20)
+			var dimensions = overview_size if index == 0 else detail_size
+			text_at(origin, ("Regional ocean" if index == 0 else "Home archipelago") + " / %d x %d cells" % [dimensions.x, dimensions.y], 20)
 			var rect = Rect2(origin + Vector2(0, 18), Vector2(685, 500))
 			draw_texture_rect(overview if index == 0 else detail, rect, false)
 			draw_rect(rect, Color("84978a"), false, 1.0)

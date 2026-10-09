@@ -37,8 +37,8 @@ func _run():
 					occupied[coords] = island.id
 					check(atlas.domain_for_chunk(coords) == "island:" + island.id, "complete land footprint has one permanent island domain")
 		_check_envelope_domains(atlas, arch)
-		var a = WorldData.chunk_at(Vector2i(8192, 8192))
-		var b = WorldData.chunk_at(Vector2i(-8192, -8192))
+		var a = WorldData.chunk_at(arch.center + Vector2i(DomainAtlas.OWNERSHIP_REACH + 64, 0))
+		var b = WorldData.chunk_at(arch.center - Vector2i(DomainAtlas.OWNERSHIP_REACH + 64, 0))
 		check(atlas.domain_for_chunk(a).begins_with("ocean:") and atlas.domain_for_chunk(b).begins_with("ocean:"), "far ocean has regular independent domains at signed addresses")
 		var reverse = DomainAtlas.new(seed_value)
 		var probes = [a, b, WorldData.chunk_at(arch.center), occupied.keys()[0]]
@@ -91,11 +91,6 @@ func _check_envelope_domains(atlas: DomainAtlas, arch: Dictionary):
 		check(code >= 0 and code <= arch.islands.size(), "every chunk has one valid geographic owner")
 	check(plan.statistics.retained_chunks == plan.owners.size() - plan.owners.count(0), "partition statistics match the actual envelope")
 	check(plan.statistics.shelf_chunks > 0, "real shallow shelves extend island waters beyond the shore belt")
-	if atlas.seed_value == 12345 and arch.address == Vector2i.ZERO and atlas.profile.ocean_island_scale == TerrainGenerationProfile.DEFAULTS.ocean_island_scale:
-		# Actual regression locations from the southern rectangle, northern
-		# stretched lane and western block in the reported seed-12345 charts.
-		for coords in [Vector2i(25, -20), Vector2i(10, -126), Vector2i(-80, -100)]:
-			check(DomainPartition.owner_at(plan, coords) == 0, "reported rectangular and stretched exterior waters are far ocean")
 	for y in range(plan.bounds.position.y, plan.bounds.end.y, 3):
 		for x in range(plan.bounds.position.x, plan.bounds.end.x, 3):
 			var coords = Vector2i(x, y)

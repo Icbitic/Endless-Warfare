@@ -3,11 +3,11 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 27
+const VERSION = 28
 const DEFAULTS = {
 	"coast_roughness": 0.55, "river_probability": 0.0, "pond_density": 1.0,
 	"mud_density": 1.0, "island_density": 1.0, "farm_density": 1.0,
-	"beach_density": 1.0, "ocean_density": 1.0, "ocean_island_scale": 0.35,
+	"beach_density": 1.0, "ocean_density": 1.0, "ocean_island_scale": 0.5,
 	"ocean_coast_complexity": 1.0,
 	"tree_density": 0.28, "bush_density": 0.035, "dead_tree_ratio": 0.07,
 	"forest_scale": 56, "ruin_density": 1.0, "ruin_spacing": 44,

@@ -207,8 +207,7 @@ def render_comparison(directory, data, previous):
     if [(i['id'], i['center'], i['bounds']) for i in current['islands']] != [
             (i['id'], i['center'], i['bounds']) for i in old['islands']]:
         raise ValueError('Comparison charts must use the same island layout')
-    cx, cy = current['center']
-    area = [cx - 4096, cy - 4096, 8192, 8192]
+    area = current['cells']
     sources = [(previous, previous_data, 'Before'), (directory, data, 'After · ocean depth and proximity')]
     fig, axes = plt.subplots(1, 2, figsize=(17, 9.4), facecolor=PAPER)
     fig.subplots_adjust(left=.035, right=.98, bottom=.10, top=.88, wspace=.09)
@@ -239,12 +238,52 @@ def render_comparison(directory, data, previous):
     plt.close(fig)
 
 
+def render_shapes(directory, data):
+    arches = sorted(data['archipelagos'], key=lambda a: (a['id'] != '0:0', a['id']))[:6]
+    rows = (len(arches) + 2) // 3
+    fig = plt.figure(figsize=(16.5, 5.1 * rows + 1.3), facecolor=PAPER)
+    fig.subplots_adjust(left=.035, right=.98, bottom=.09, top=.87, hspace=.22, wspace=.10)
+    grid = fig.add_gridspec(rows, 6)
+    axes = []
+    for index in range(len(arches)):
+        row = index // 3
+        offset = 3 - min(3, len(arches) - row * 3)
+        column = (index % 3) * 2 + offset
+        axes.append(fig.add_subplot(grid[row, column:column + 2]))
+    fig.suptitle('A richer ocean of islands', fontsize=27, weight='bold', y=.97)
+    fig.text(.035, .91, f"Seed {data['seed']} · Finished coastlines and inland pools · Each panel has its own scale", fontsize=12)
+    for ax, arch in zip(axes, arches):
+        ax.set_facecolor(OCEAN_COLORS[0])
+        cx, cy, cw, ch = arch['cells']
+        alpha = Image.open(directory / arch['land']).getchannel('A')
+        land = Image.new('RGBA', alpha.size, LAND)
+        land.putalpha(alpha)
+        ax.imshow(land, extent=(cx, cx + cw, cy + ch, cy), interpolation='nearest')
+        boxes = np.array([island['bounds'] for island in arch['islands']])
+        low = boxes[:, :2].min(axis=0) - 350
+        high = (boxes[:, :2] + boxes[:, 2:]).max(axis=0) + 350
+        # Equal tile scale within a panel; padding fits the actual geometry
+        # instead of cropping a new atlas extent to an old fixed rectangle.
+        center = (low + high) / 2
+        span = float(max(high - low))
+        area = [center[0] - span / 2, center[1] - span / 2, span, span]
+        ax.set(xlim=(area[0], area[0] + span), ylim=(area[1] + span, area[1]),
+               xticks=[], yticks=[])
+        ax.set_title(f"Archipelago {arch['id']} · {len(arch['islands'])} islands", fontsize=13, pad=12)
+        scale_bar(ax, area, 2000)
+        for spine in ax.spines.values():
+            spine.set_color('#819299')
+    fig.text(.035, .035, 'Geographic chart colors. In-game water and terrain artwork remain unchanged.', fontsize=11)
+    fig.savefig(directory / 'archipelago-shapes.png', dpi=200)
+    plt.close(fig)
+
+
 def render(directory, data):
     chart_style()
     area = data['area']
     selected = next(arch for arch in data['archipelagos'] if arch['id'] == '0:0')
     sx, sy = selected['center']
-    local = [sx - 4096, sy - 4096, 8192, 8192]
+    local = selected['cells']
     fig = plt.figure(figsize=(16, 12.3), facecolor=PAPER)
     fig.text(.065, .948, 'Simulation domains across the ocean', fontsize=27, weight='bold')
     fig.text(.065, .914, f"Seed {data['seed']}  /  {area[2]:,} × {area[3]:,} tiles  /  Production geography", fontsize=12)
@@ -256,13 +295,13 @@ def render(directory, data):
         cx, cy = arch['center']
         if not (area[0] + 2500 < cx < area[0] + area[2] - 2500 and area[1] + 4500 < cy < area[1] + area[3] - 2000):
             continue
-        ax.text(cx, cy - 4200, f"{arch['id']}  ·  {len(arch['islands'])} islands",
+        ax.text(cx, arch['cells'][1] - 200, f"{arch['id']}  ·  {len(arch['islands'])} islands",
                 color=PAPER, fontsize=8.5, ha='center', va='bottom',
                 bbox={'facecolor': '#1d3946', 'edgecolor': 'none', 'alpha': .90, 'pad': 3})
     ax.add_patch(Rectangle(local[:2], local[2], local[3], fill=False, edgecolor=LAND,
                            linewidth=1.4, linestyle=(0, (4, 3))))
-    ax.annotate('Starting archipelago\nSee detail map', (sx + 4096, sy - 1000),
-                (sx + 6500, sy - 5000), color=LAND, fontsize=10,
+    ax.annotate('Starting archipelago\nSee detail map', (local[0] + local[2], sy - 1000),
+                (local[0] + local[2] + 2500, sy - local[3] * .5), color=LAND, fontsize=10,
                 arrowprops={'arrowstyle': '-', 'color': LAND, 'linewidth': 1},
                 bbox={'facecolor': '#1d3946', 'edgecolor': 'none', 'alpha': .92, 'pad': 4})
     scale_bar(ax, area, 10000)
@@ -312,11 +351,12 @@ def render(directory, data):
     fig.savefig(directory / 'archipelago-domains.png', dpi=180)
     plt.close(fig)
     render_depth(directory, data, selected, local)
+    render_shapes(directory, data)
     report = {'seed': data['seed'], 'overview': broad_stats, 'detail': detail_stats,
               'detail_archipelago': selected['id'], 'detail_islands': len(selected['islands']),
               'detail_partition': selected['partition'],
               'total_shelf_chunks': sum(arch['partition']['shelf_chunks'] for arch in data['archipelagos']),
-              'images': ['ocean-domains.png', 'archipelago-domains.png', 'bathymetry-domains.png']}
+              'images': ['ocean-domains.png', 'archipelago-domains.png', 'bathymetry-domains.png', 'archipelago-shapes.png']}
     (directory / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 

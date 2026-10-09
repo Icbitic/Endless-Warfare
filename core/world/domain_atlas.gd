@@ -59,10 +59,21 @@ func ownership_candidates(coords: Vector2i) -> Array:
 
 func domain_for_chunk(coords: Vector2i) -> String:
 	var candidates = ownership_candidates(coords)
-	var reserved = reserved_domain(coords, candidates)
+	var cold = []
+	# Warm ownership is an indexed read, independent of island count. Only cold
+	# plans need the reserved-footprint scan before water geography is available.
+	for arch in candidates:
+		var cached = cached_partition(arch.address)
+		if cached.is_empty():
+			cold.append(arch)
+			continue
+		var owner = DomainPartition.owner_at(cached, coords)
+		if owner != 0:
+			return "island:" + arch.islands[owner - 1].id
+	var reserved = reserved_domain(coords, cold)
 	if not reserved.is_empty():
 		return reserved
-	for arch in candidates:
+	for arch in cold:
 		var owner = DomainPartition.owner_at(partition(arch.address), coords)
 		if owner != 0:
 			return "island:" + arch.islands[owner - 1].id

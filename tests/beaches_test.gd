@@ -32,7 +32,7 @@ func _check_generation(seed_value: int) -> void:
 	for y in range(world.map_size):
 		for x in range(world.map_size):
 			context.land[y * context.size + x] = int(world.get_cell(x, y, 0) != WorldTypes.Tile.WATER)
-	var ocean = BeachesPass.ocean_mask(context)
+	var ocean = context.ocean_water()
 	var dry = 0
 	var wet = 0
 	var pools = 0

@@ -60,7 +60,7 @@ func habitat() -> TerrainHabitat:
 
 func ocean_water() -> PackedByteArray:
 	if _ocean_water.is_empty():
-		_ocean_water = BeachesPass.ocean_mask(self)
+		_ocean_water = TerrainKernel.new().ocean_grid(Vector2i.ONE * size, land)
 	return _ocean_water
 
 func is_land(x: int, y: int) -> bool:
@@ -98,46 +98,14 @@ func find_islands() -> void:
 	# Ground-condition caches belong to the final mask, never an earlier pass.
 	_habitat = null
 	_ocean_water = PackedByteArray()
-	mainland.resize(land.size())
-	mainland.fill(0)
-	mainland_cells = 0
-	land_cells = 0
-	islands.clear()
-	shores.clear()
-	island_ids.resize(land.size())
-	island_ids.fill(-1)
-	for first in range(land.size()):
-		if land[first] == 0 or island_ids[first] >= 0:
-			continue
-		var id = islands.size()
-		var queue = PackedInt32Array([first])
-		island_ids[first] = id
-		var bounds = Rect2i(Vector2i(first % size, first / size), Vector2i.ONE)
-		var head = 0
-		while head < queue.size():
-			var cell = queue[head]
-			head += 1
-			var pos = Vector2i(cell % size, cell / size)
-			bounds = bounds.expand(pos)
-			var shore = false
-			for step in NEIGHBORS:
-				var neighbor = pos + step
-				if not is_land(neighbor.x, neighbor.y):
-					shore = true
-					continue
-				var next = neighbor.y * size + neighbor.x
-				if island_ids[next] < 0:
-					island_ids[next] = id
-					queue.append(next)
-			if shore:
-				shores.append(cell)
-		islands.append({"id": id, "bounds": bounds, "cells": queue.size()})
-		land_cells += queue.size()
-	var start_island = island_at(center)
-	if start_island >= 0:
-		mainland_cells = islands[start_island].cells
-		for cell in range(island_ids.size()):
-			mainland[cell] = int(island_ids[cell] == start_island)
+	var topology = TerrainKernel.new().land_topology(Vector2i.ONE * size, land, center)
+	assert(not topology.is_empty(), "Native land topology failed")
+	mainland = topology.mainland
+	mainland_cells = topology.mainland_cells
+	land_cells = topology.land_cells
+	island_ids = topology.island_ids
+	shores = topology.shores
+	islands.assign(topology.islands)
 	island_groups_by_id.clear()
 	for island in islands:
 		for island_group in island_group_sites:

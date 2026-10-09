@@ -22,5 +22,6 @@ static func generate(recipe: Dictionary, seed_value: int, settings: TerrainGener
 			context.land[cell] = 0
 		heights[cell] = minf(heights[cell], -0.5) if context.land[cell] == 0 else maxf(heights[cell], 0.5)
 	context.find_islands()
-	IslandCoastDepth.apply(heights, context, recipe.radius)
+	heights = TerrainKernel.new().coast_depth_grid(Vector2i.ONE * context.size, heights, context.land, context.ocean_water(), recipe.radius)
+	assert(heights.size() == context.land.size(), "Native coastal depth failed")
 	return {"context": context, "heights": heights}

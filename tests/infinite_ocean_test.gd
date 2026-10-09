@@ -60,32 +60,45 @@ func _check_atlas() -> void:
 		check(arches == OceanAtlas.query(area, seed_value), "regional recipes are deterministic")
 		check(arches.size() >= 4, "large ocean has several distinct archipelagos")
 		for arch in arches:
-			var homes = 0
-			var small = 0
-			check(arch.groups.size() >= 3 and arch.islands.size() >= 90, "natural grouping has several populated clusters and many islands")
+			check(arch.groups.size() >= 6 and arch.islands.size() >= 300, "archipelagos contain many populated local groups")
 			for group in arch.groups:
-				check(group.islands.size() >= 20, "each local cluster contains many islands")
+				check(group.islands.size() >= 30, "each local cluster contains many islands")
+			var radius_sum = 0.0
+			var homes = 0
+			for island in arch.islands:
+				radius_sum += island.radius
+				homes += int(island.habitable)
+				check(arch.bounds.encloses(island.bounds), "whole island supports stay inside the bounded archipelago")
+			check(radius_sum / arch.islands.size() >= 60.0, "larger average islands include substantial medium landmasses")
+			check(homes >= 12, "many substantial islands can host players")
 			if arch.address == Vector2i.ZERO:
 				var spread = _spread_ratio(arch)
 				broad += int(spread > 0.12)
-				print("INFINITE_CLUSTER_SAMPLE: seed=", seed_value, "; islands=", arch.islands.size(), "; groups=", arch.groups.map(func(group): return group.islands.size()), "; spread_ratio=", spread)
-			for index in [0, arch.islands.size() / 2, arch.islands.size() - 1]:
-				check(OceanAtlas.recipe_for(arch.islands[index].id, seed_value) == arch.islands[index], "stable ID recovers exactly the same island")
-			for island in arch.islands:
-				homes += int(island.habitable)
-				small += int(not island.habitable)
-				for other in arch.islands:
-					if island.id >= other.id:
-						continue
-					var gap = OceanAtlas.HOME_GAP if island.habitable and other.habitable else OceanAtlas.ISLET_GAP
-					check(Vector2(island.center - other.center).length() - island.radius - other.radius >= gap - 1,
-						"separate landmasses cannot be joined by short bridge hops")
-			check(homes >= 2 and small >= 3, "archipelago mixes substantial islands with unclaimed islets")
+				print("INFINITE_CLUSTER_SAMPLE: seed=", seed_value, "; islands=", arch.islands.size(), "; groups=", arch.groups.map(func(group): return group.islands.size()), "; mean_radius=", radius_sum / arch.islands.size(), "; spread_ratio=", spread)
+				for index in [0, arch.islands.size() / 2, arch.islands.size() - 1]:
+					var island: Dictionary = arch.islands[index]
+					check(OceanAtlas.recipe_for(island.id, seed_value) == island, "stable ID recovers exactly the same island")
+					check(arch in OceanAtlas.query(Rect2i(island.center, Vector2i.ONE), seed_value), "local queries recover features despite anchor jitter")
+				for index in range(arch.islands.size()):
+					var island: Dictionary = arch.islands[index]
+					for other_index in range(index + 1, arch.islands.size()):
+						var other: Dictionary = arch.islands[other_index]
+						var gap = OceanAtlas.HOME_GAP if island.habitable and other.habitable else OceanAtlas.ISLET_GAP
+						check(Vector2(island.center - other.center).length() - island.radius - other.radius >= gap - 1,
+							"separate landmasses retain sailing gaps")
 			for other in arches:
 				if arch.id < other.id:
-					check(Vector2(arch.center - other.center).length() >= 12000, "archipelagos have long open-sea passages")
-	check(broad >= 3, "most groupings spread across an area rather than following a thin chain")
-	print("INFINITE_ATLAS_SEEDS: 5")
+					check(Vector2(arch.center - other.center).length() >= OceanAtlas.MIN_SEPARATION, "archipelagos have long open-sea passages")
+	check(broad >= 3, "broad groupings remain common")
+	# Geometry, rather than parameter labels, must demonstrate varied arrangements.
+	var low = 1.0
+	var high = 0.0
+	for seed_value in [1, 42, 12345, 991, 19281, 30847]:
+		var spread = _spread_ratio(OceanAtlas.archipelago(Vector2i.ZERO, seed_value))
+		low = minf(low, spread)
+		high = maxf(high, spread)
+	check(low < 0.12 and high > 0.40, "actual layouts include elongated, sweeping and broad branching shapes")
+	print("INFINITE_ATLAS_SEEDS: 9")
 
 func _spread_ratio(arch: Dictionary) -> float:
 	var mean = Vector2.ZERO

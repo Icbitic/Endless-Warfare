@@ -59,25 +59,6 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 		counts["wet_sand_cells" if wet else "sand_cells"] += 1
 	return counts
 
-static func ocean_mask(context: TerrainGenerationContext) -> PackedByteArray:
-	var ocean = PackedByteArray()
-	ocean.resize(context.land.size())
-	var queue = PackedInt32Array([0])
-	ocean[0] = 1
-	var head = 0
-	while head < queue.size():
-		var cell = queue[head]
-		head += 1
-		for step in TerrainGenerationContext.NEIGHBORS:
-			var pos = Vector2i(cell % context.size, cell / context.size) + step
-			if pos.x < 0 or pos.y < 0 or pos.x >= context.size or pos.y >= context.size:
-				continue
-			var next = pos.y * context.size + pos.x
-			if context.land[next] == 0 and ocean[next] == 0:
-				ocean[next] = 1
-				queue.append(next)
-	return ocean
-
 func _shelter(pos: Vector2i, size: int, ocean: PackedByteArray) -> float:
 	# Water surrounded by land indicates a small inlet. Broaden those sheltered
 	# beaches while keeping exposed headlands narrow. Inherit this coastal width
