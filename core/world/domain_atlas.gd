@@ -3,10 +3,14 @@ extends RefCounted
 
 # Geography fixes domain IDs permanently. Placement and epoch are stored in SQL.
 const OCEAN_BLOCK_CHUNKS = 32
+const HULL_WATER_MARGIN = DomainPartition.WATER_MARGIN_TILES
+# Axis-aligned chart/search bounds, never a circular ownership envelope.
+const OWNERSHIP_REACH = OceanAtlas.REACH + HULL_WATER_MARGIN + WorldTypes.CHUNK_SIZE
 const CACHE_LIMIT = 32
 var seed_value: int
 var profile: TerrainGenerationProfile
 var _arches: Dictionary = {}
+var _partitions: Dictionary = {}
 var _order: Array[Vector2i] = []
 
 func _init(seed_number: int = 12345, settings: TerrainGenerationProfile = null):
@@ -18,30 +22,31 @@ func archipelago(address: Vector2i) -> Dictionary:
 		_arches[address] = OceanAtlas.archipelago(address, seed_value, profile.ocean_density, profile.ocean_island_scale)
 		_order.append(address)
 		if _order.size() > CACHE_LIMIT:
-			_arches.erase(_order.pop_front())
+			var oldest = _order.pop_front()
+			_arches.erase(oldest)
+			_partitions.erase(oldest)
 	return _arches[address]
+
+func partition(address: Vector2i) -> Dictionary:
+	var arch = archipelago(address)
+	if arch.is_empty():
+		return {}
+	if not _partitions.has(address):
+		_partitions[address] = DomainPartition.create(arch)
+	return _partitions[address]
 
 func domain_for_chunk(coords: Vector2i) -> String:
 	var center = coords * 32 + Vector2i.ONE * 16
 	var address = OceanAtlas.address_at(center)
 	for y in range(address.y - 1, address.y + 2):
 		for x in range(address.x - 1, address.x + 2):
-			var arch = archipelago(Vector2i(x, y))
-			if arch.is_empty() or Vector2(center - arch.center).length() > OceanAtlas.REACH + 23.0:
+			var candidate = Vector2i(x, y)
+			var arch = archipelago(candidate)
+			if arch.is_empty() or not arch.bounds.grow(HULL_WATER_MARGIN + WorldTypes.CHUNK_SIZE).has_point(center):
 				continue
-			var nearest = ""
-			var distance = INF
-			for island in arch.islands:
-				# Reserving the complete bounds makes ownership independent of
-				# later soil, beach, pond and ruin generation.
-				if OceanAtlas._chunk_footprint(island.bounds).has_point(coords):
-					return "island:" + island.id
-				var d = Vector2(center - island.center).length() - island.radius * 0.65
-				if d < distance or d == distance and island.id < nearest:
-					distance = d
-					nearest = island.id
-			if not nearest.is_empty():
-				return "island:" + nearest
+			var owner = DomainPartition.owner_at(partition(candidate), coords)
+			if owner != 0:
+				return "island:" + arch.islands[owner - 1].id
 	var block = Vector2i(WorldTypes.floor_div(coords.x, OCEAN_BLOCK_CHUNKS), WorldTypes.floor_div(coords.y, OCEAN_BLOCK_CHUNKS))
 	return "ocean:%d:%d" % [block.x, block.y]
 

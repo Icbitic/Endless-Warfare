@@ -76,6 +76,8 @@ func _ready():
 
 func _world_started(result: Dictionary):
 	if not result.ok:
+		if result.get("error") == "World recipe/build differs; use a new world ID":
+			print("WORLD_BUILD_MISMATCH")
 		_fail(result.get("error", "World initialization failed"))
 		return
 	manifest = result.value

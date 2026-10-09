@@ -23,6 +23,7 @@ Open `project.godot` in Godot 4.7.2. The **Local Cluster** editor plugin is enab
 - **Python**: the Python 3 executable. The plugin detects Homebrew Python even when Finder/Steam gives Godot a minimal PATH. It also accepts `PYTHON_BIN`; build scripts retain `PG_CONFIG` discovery.
 - Panel settings are editor project metadata under `.godot/`, rather than gameplay settings or committed machine-specific paths.
 - The editor's persistent local world is under `.cluster/editor/`, separate from the command-line launcher's `.cluster/dev/`.
+- Upgrades that change the world manifest automatically discard the incompatible local save and start fresh. Compatible restarts keep their existing world.
 - The service table reports process status/PIDs. Select a log source to view its last 64 KiB. **Open Logs** opens the current session folder; PostgreSQL/gateway/host logs live in the parent world directory. Engine logs have separate paths per process.
 
 Host/worker/port/TLS changes take effect at the next start and are locked while running. Restarting immediately may briefly wait for previous host leases to expire; the launcher preserves the normal fencing rules.

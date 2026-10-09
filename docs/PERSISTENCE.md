@@ -22,7 +22,7 @@ Outbox delivery can repeat. Presentation uses domain versions and chunk snapshot
 
 ## Operations
 
-The launcher stores its private database and secrets in an ignored owner-only `.cluster/` directory, binds PostgreSQL to loopback with SCRAM authentication, and never changes a system service. Keep that directory to resume the world; use a new directory/world ID for changed generation builds.
+The launcher stores its private database and secrets in an ignored owner-only `.cluster/` directory, binds PostgreSQL to loopback with SCRAM authentication, and never changes a system service. Compatible restarts resume the world. On an explicit world-manifest mismatch, it stops the gateway, atomically discards the saved data in its exclusively owned private database, and starts a fresh world for the current build. Other startup failures do not trigger a reset. This development policy is shared by the command-line and editor launchers; external dedicated deployments remain strict and are not automatically erased.
 
 For deployment configure a PostgreSQL service DSN with verified TLS (`sslmode=verify-full`, `sslrootcert`), backup/WAL retention and tested restores. The local launcher does not provide database high availability, external account recovery or public service deployment.
 

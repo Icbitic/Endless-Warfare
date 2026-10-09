@@ -20,7 +20,9 @@ flowchart LR
 
 Land and water share a global 32×32 chunk grid with signed integer coordinates. `DomainAtlas` reconstructs ownership from a seed and settings, independently of exploration order.
 
-Each island reserves a conservative non-overlapping footprint of whole chunks. This is stricter than preventing two islands' land in one chunk and leaves later coast detail independent of actor placement. Reserved chunks belong to that island. Other water inside an archipelago's bounded envelope belongs to the nearby island selected by a stable distance rule. Distant ocean uses regular 32×32-chunk blocks, excluding chunks assigned to islands. Domains never merge or split.
+Each island reserves a conservative non-overlapping footprint of whole chunks. This is stricter than preventing two islands' land in one chunk and leaves later coast detail independent of actor placement. `DomainPartition` builds a separate convex hull around all island footprints in each archipelago, with a 192-tile rounded water margin. Every chunk center inside this buffered hull belongs to an island domain. A deterministic multi-source flood from the complete island footprints assigns contiguous territories, preventing internal ocean holes and isolated water chips. Outside these hulls, water uses regular 32×32-chunk ocean blocks. There is no world-wide hull joining separate archipelagos. Domains never merge or split during a world's lifetime.
+
+Partitions use local coordinates for distant-world precision. They are built lazily and cached alongside at most 32 archipelago recipes; subsequent chunk ownership reads are indexed lookups. Eviction discards the cache, not geography or durable actor state.
 
 Chunk→domain is permanent geography. Domain→host is operational. PostgreSQL stores host boot identity, epoch and lease for materialized domains. Unexplored domains need no actor, database row or terrain allocation.
 
