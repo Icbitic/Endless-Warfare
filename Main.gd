@@ -15,7 +15,7 @@ func _ready():
 	desktop_shortcuts.save_requested.connect(func(): Console.write_line("The server saves each accepted change automatically."))
 	desktop_shortcuts.fullscreen_requested.connect(_toggle_fullscreen)
 	map.bind_session(session)
-	session.local_player_token = PlayerIdentity.load_local()
+	session.local_player_token = PlayerIdentity.load_local(PlayerIdentity.profile_from_args(OS.get_cmdline_user_args()))
 	camera.origin_shifted.connect(map.renderer.set_origin)
 	camera.world_clicked.connect(map.paint_at_world_position)
 	Console.toggled.connect(_console_toggled)

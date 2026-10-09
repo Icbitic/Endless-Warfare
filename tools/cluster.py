@@ -2,7 +2,7 @@
 """Run the real gateway + simulation hosts against a private development PG."""
 from __future__ import annotations
 import argparse
-import getpass
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -42,7 +42,8 @@ def private_json(path: Path, value):
 
 
 class Cluster:
-    def __init__(self, directory: Path, hosts=3, port=24567, workers=2, seed=12345, tls=False):
+    def __init__(self, directory: Path, hosts=3, port=24567, workers=2, seed=12345, tls=False,
+                 on_progress=None, cancelled=None):
         self.directory = directory.resolve()
         self.host_count, self.port, self.workers, self.seed = hosts, port, workers, seed
         self.processes: dict[str, subprocess.Popen] = {}
@@ -53,11 +54,29 @@ class Cluster:
         self.secret = ''
         self.dsn = ''
         self.configs = {}
+        self.on_progress = on_progress or (lambda message: None)
+        self.cancelled = cancelled or (lambda: False)
+        self._lock = None
+
+    def checkpoint(self, message=None):
+        if self.cancelled():
+            raise InterruptedError('Cluster startup cancelled')
+        if message:
+            self.on_progress(message)
 
     def start(self):
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.directory.chmod(0o700)
-        if not (ROOT / 'bin/libendless_world.dylib').exists() and not (ROOT / 'bin/libendless_world.so').exists():
+        lock = (self.directory / 'launcher.lock').open('a')
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            lock.close()
+            raise RuntimeError(f'Another launcher is using {self.directory}; stop it first') from None
+        self._lock = lock
+        self.checkpoint('Preparing private PostgreSQL')
+        native = 'bin/endless_world.framework/endless_world' if os.uname().sysname == 'Darwin' else 'bin/libendless_world.so'
+        if not (ROOT / native).is_file():
             raise RuntimeError('Build the native core first: python3 tools/build_native.py')
         pgdata = self.directory / 'postgres'
         credentials = self.directory / 'database.json'
@@ -78,6 +97,7 @@ class Cluster:
                 f.write(f"\nlisten_addresses = '127.0.0.1'\nport = {self.pgport}\nunix_socket_directories = ''\nfsync = on\nfull_page_writes = on\nsynchronous_commit = on\n")
         if (pgdata / 'postmaster.pid').exists():
             raise RuntimeError(f'A PostgreSQL instance is already using {pgdata}; stop that cluster first')
+        self.checkpoint('Starting PostgreSQL')
         subprocess.run([pg_binary('pg_ctl'), '-D', str(pgdata), '-l', str(self.directory / 'postgres.log'), '-w', 'start'], check=True, stdout=subprocess.DEVNULL)
         self.pg_started = True
         secret_file = self.directory / 'cluster.secret'
@@ -87,15 +107,31 @@ class Cluster:
         self.secret = secret_file.read_text().strip()
         common = {'dsn': self.dsn, 'secret': self.secret, 'world': 'ocean', 'bind': '127.0.0.1', 'advertise': '127.0.0.1'}
         if self.tls:
+            self.checkpoint('Preparing local TLS certificate')
             cert = self.directory / 'server.crt'
             key = self.directory / 'server.key'
-            if not cert.exists():
+            if not cert.exists() or not key.exists() or subprocess.run(
+                    ['openssl', 'x509', '-checkend', '86400', '-noout', '-in', str(cert)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
                 subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', str(key), '-out', str(cert), '-days', '30', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 key.chmod(0o600)
             self.tls_ca = cert
             common.update(tls_certificate=str(cert), tls_key=str(key), tls_ca=str(cert), tls_name='localhost')
         self.configs['control'] = dict(common, role='control', port=self.port, seed=self.seed, workers=1)
         self.start_process('control')
+        # A quick stop/restart must respect the same fencing as physical hosts.
+        # Wait out old registrations rather than weakening their lease checks.
+        env = dict(os.environ, PGHOST='127.0.0.1', PGPORT=str(self.pgport), PGUSER='endless',
+                   PGPASSWORD=db['password'], PGDATABASE='postgres', PGCONNECT_TIMEOUT='3')
+        previous = subprocess.check_output([pg_binary('psql'), '-XAt', '-v', 'ON_ERROR_STOP=1', '-c',
+            "SELECT COALESCE(EXTRACT(EPOCH FROM MAX(expires)-clock_timestamp()),0) FROM hosts WHERE world='ocean'"], env=env, text=True)
+        remaining = max(0.0, float(previous.strip()))
+        if remaining:
+            self.checkpoint('Waiting for previous local host leases to expire')
+            deadline = time.monotonic() + remaining + .1
+            while time.monotonic() < deadline:
+                self.checkpoint()
+                time.sleep(.05)
         for i in range(self.host_count):
             name = f'host-{i+1}'
             self.configs[name] = dict(common, role='host', id=name, port=free_port(), workers=self.workers, generation_workers=1, control={'address': '127.0.0.1', 'port': self.port, 'tls': self.tls, 'tls_name': 'localhost'})
@@ -104,15 +140,17 @@ class Cluster:
         return self
 
     def start_process(self, name):
+        self.checkpoint('Starting gateway' if name == 'control' else f'Starting {name}')
         path = self.directory / f'{name}.json'
         private_json(path, self.configs[name])
         logpath = self.directory / f'{name}.log'
         log = logpath.open('w')
         self.logs.append(log)
-        p = subprocess.Popen([godot(), '--headless', '--path', str(ROOT), '--', '--server-config', str(path)], stdout=log, stderr=subprocess.STDOUT, cwd=ROOT)
+        p = subprocess.Popen([godot(), '--headless', '--path', str(ROOT), '--log-file', str(self.directory / f'{name}-engine.log'), '--', '--server-config', str(path)], stdout=log, stderr=subprocess.STDOUT, cwd=ROOT)
         self.processes[name] = p
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
+            self.checkpoint()
             text = logpath.read_text()
             if p.poll() is not None or 'SCRIPT ERROR:' in text or '\nERROR:' in text:
                 raise RuntimeError(f'{name} failed:\n{text[-12000:]}')
@@ -126,6 +164,8 @@ class Cluster:
         self.processes[name].wait(timeout=10)
 
     def stop(self):
+        if self._lock is None:
+            return  # A failed competing launcher must never clean up the owner.
         for p in self.processes.values():
             if p.poll() is None:
                 p.terminate()
@@ -137,10 +177,14 @@ class Cluster:
                 p.wait(timeout=5)
         for log in self.logs:
             log.close()
-        if self.pg_started:
-            subprocess.run([pg_binary('pg_ctl'), '-D', str(self.directory / 'postgres'), '-m', 'fast', '-w', 'stop'], stdout=subprocess.DEVNULL, check=True)
-            self.pg_started = False
-        (self.directory / 'running.json').unlink(missing_ok=True)
+        try:
+            if self.pg_started:
+                subprocess.run([pg_binary('pg_ctl'), '-D', str(self.directory / 'postgres'), '-m', 'fast', '-w', 'stop'], stdout=subprocess.DEVNULL, check=True)
+                self.pg_started = False
+        finally:
+            (self.directory / 'running.json').unlink(missing_ok=True)
+            self._lock.close()
+            self._lock = None
 
     def __enter__(self):
         try:

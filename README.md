@@ -6,6 +6,10 @@ Dedicated hosts own simulation. Multiple host processes are part of the normal r
 
 ## Run locally
 
+In Godot, click **Local Play** in the top toolbar. The **Local Cluster** bottom panel starts a private PostgreSQL instance, gateway and simulation hosts, waits for readiness, then runs Player 1 through the editor debugger. Stop/restart the client normally while servers keep running. **Add Test Client** opens another player with its own persistent island. **Stop Servers** shuts down the owned processes and keeps the saved world.
+
+The panel includes host/worker counts, TLS, service status, bounded logs and **Build Native**. Python/Homebrew are detected for Finder/Steam launches. It is enabled in the project and excluded from game exports. See [editor workflow](docs/EDITOR_WORKFLOW.md) for details.
+
 Install Godot 4.7.2, a C++17 compiler, CMake, Ninja, Python 3, PostgreSQL development tools and nlohmann-json. The scripts discover Homebrew PostgreSQL on macOS and bundle its client libraries into a relocatable native framework. Set `GODOT_BIN` and `PG_CONFIG` when needed.
 
 ```sh

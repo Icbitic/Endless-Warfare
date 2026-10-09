@@ -17,6 +17,7 @@ def run(*args, **kwargs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--jobs', type=int, default=min(4, os.cpu_count() or 2))
+    parser.add_argument('--skip-import', action='store_true', help='An open editor will rescan resources itself')
     args = parser.parse_args()
     work = ROOT / 'builds/native'
     source = work / 'deps/godot-cpp'
@@ -40,7 +41,8 @@ def main():
     run('cmake', '-S', ROOT / 'native', '-B', work / 'cmake', '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', f'-DPostgreSQL_LIBRARY={library}', f'-DPostgreSQL_INCLUDE_DIR={inc}', *extra)
     run('cmake', '--build', work / 'cmake', '-j', args.jobs)
     run('ctest', '--test-dir', work / 'cmake', '--output-on-failure')
-    run(godot(), '--headless', '--editor', '--path', ROOT, '--import', '--quit')
+    if not args.skip_import:
+        run(godot(), '--headless', '--editor', '--path', ROOT, '--import', '--quit')
 
 
 if __name__ == '__main__':
