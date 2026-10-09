@@ -12,7 +12,6 @@ func check(condition: bool, message: String) -> void:
 		push_error("BEACHES: " + message)
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	for seed_value in [1, 42, 12345, 99]:
 		_check_generation(seed_value)
 	_check_profile()
@@ -74,34 +73,17 @@ func _check_generation(seed_value: int) -> void:
 	check(same_geography and coast_only, "beaches preserve islands and remain within six cells of ocean water")
 	check(pools > 0 and pool_banks, "enclosed pools retain their original muddy/grass banks")
 	check(clear_wet and sparse_dry < dry * 0.02 and supports, "wet sand stays clear; dry sand has sparse vegetation and supports construction")
-	var decoded = SaveService.decode(JSON.parse_string(JSON.stringify(SaveService.encode(world))))
-	check(decoded.error == OK and decoded.world.snapshot() == world.snapshot(), "sand terrain and profile survive JSON persistence")
 
 func _check_profile() -> void:
-	var profile = TerrainGenerationProfile.new()
-	profile.beach_density = 0.0
-	var world = WorldData.new(128, 42)
-	TerrainGenerator.new().generate(world, profile)
-	var current = SaveService.encode(world)
-	for value in [-1.0, 3.1, NAN, "sand"]:
-		var invalid = current.duplicate(true)
-		invalid.world.generation.profile.beach_density = value
-		check(SaveService.decode(invalid).error != OK, "invalid beach density is rejected")
-	current.world.generation.profile.erase("beach_density")
-	check(SaveService.decode(current).error != OK, "current metadata requires beach density")
-	var registry = ContentRegistry.new()
-	check(registry.patch_tile("fixture", "core:sand", {"walkable": false}) == OK and registry.freeze([], {}) == OK, "mods can change sand gameplay flags")
-	var disabled = WorldData.new(128, 42, registry)
-	var generator = TerrainGenerator.new()
-	check(generator.generate(disabled) == OK and generator.report.beaches.sand_cells == 0 and generator.report.beaches.wet_sand_cells == 0, "generation respects mod-disabled beach ground")
+	for density in [-1.0, 4.0, INF]:
+		var invalid = TerrainGenerationProfile.new().snapshot()
+		invalid.beach_density = density
+		check(TerrainGenerationProfile.from_dictionary(invalid) == null, "invalid beach density rejected")
 
 func _check_materials() -> void:
-	var registry = ContentRegistry.new()
-	check(registry.register_tile("coast", {"id": "coast:dunes", "layer": 0, "visual": {"base": "core:sand"}, "walkable": true, "supports_objects": true}) == OK, "content mods can inherit dry sand")
-	check(registry.register_tile("coast", {"id": "coast:tidal", "layer": 0, "visual": {"base": "core:wet_sand"}, "walkable": true, "supports_objects": true}) == OK and registry.freeze([], {}) == OK, "content mods can inherit wet sand")
+	var registry = ContentCatalog.new()
 	var visuals = TileVisuals.new(registry)
 	check(visuals.valid and visuals._terrain_blend_lookup.size() == 625, "all five-material corners compile")
-	check(visuals.uses_terrain_corners(registry.resolve("coast:dunes")) and visuals.terrain_material(registry.resolve("coast:tidal")) == visuals.terrain_material(WorldTypes.Tile.WET_SAND), "mod terrain inherits native corner blending")
 	var atlas = visuals.texture.get_image()
 	var original: Image = load("res://asset/Tiles.png").get_image()
 	original.convert(Image.FORMAT_RGBA8)
@@ -139,7 +121,7 @@ func _check_materials() -> void:
 							for x in range(8):
 								check(palette.has(image.get_pixel(x, y).to_rgba32()), "beaches contain only the separate sand palette")
 	var world = WorldData.new(32, 1, registry)
-	for tile in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND, registry.resolve("coast:dunes"), registry.resolve("coast:tidal")]:
-		check(WorldCommands.place_tile(world, Vector2i(8, 8), tile) == OK and world.is_walkable(Vector2i(8, 8)), "core and mod sand participate in navigation")
+	for tile in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]:
+		check(WorldCommands.place_tile(world, Vector2i(8, 8), tile) == OK and world.is_walkable(Vector2i(8, 8)), "sand participate in navigation")
 		check(WorldCommands.place_tile(world, Vector2i(8, 8), WorldTypes.Tile.CLEAN_FLOOR) == OK, "sand supports floors")
 	print("BEACHES_ATLAS: ", visuals.texture_size, "; combinations=", visuals._terrain_blend_lookup.size())

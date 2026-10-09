@@ -42,7 +42,6 @@ func cell_rect(x: int, y: int, width: int, height: int) -> Rect2i:
 	return Rect2i(Vector2i(x, y) * 8 + Vector2i(16, 16), Vector2i(width, height) * 8)
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var args = OS.get_cmdline_user_args()
 	directory = args[0] if not args.is_empty() else "user://cloud-pixels"
 	DirAccess.make_dir_recursive_absolute(directory)
@@ -60,7 +59,7 @@ func _run() -> void:
 					world.set_cell(x, y, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.MUD)
 	for x in range(6, 56):
 		world.set_cell(x, 27, WorldTypes.Layer.PATH, WorldTypes.Tile.DIRT_ROAD)
-		world.set_cell(x, 50, WorldTypes.Layer.FENCE, WorldTypes.Tile.WOODDEN_FENCE)
+		world.set_cell(x, 50, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
 		if x in range(24, 39):
 			world.set_cell(x, 15, WorldTypes.Layer.PATH, WorldTypes.Tile.BRIDGE)
 		if x in range(6, 24) or x in range(34, 53):

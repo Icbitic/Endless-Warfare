@@ -6,7 +6,6 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var args = OS.get_cmdline_user_args()
 	var directory = args[0] if not args.is_empty() else "res://builds/bathymetry"
 	DirAccess.make_dir_recursive_absolute(directory)

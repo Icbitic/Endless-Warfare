@@ -32,7 +32,6 @@ func capture() -> Image:
 	return image
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	if DisplayServer.get_name() == "headless":
 		push_error("Mud pixel checks require a native renderer")
 		quit(1)
@@ -55,13 +54,9 @@ func _run() -> void:
 	renderer.cloud_shadows = false
 	renderer.procedural_grass = false
 	viewport.add_child(renderer)
-	var registry = ContentRegistry.new()
+	var registry = ContentCatalog.new()
 	var art = Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	art.fill(MUD)
-	registry.add_asset("fixture/soil.png", art.save_png_to_buffer())
-	check(registry.register_tile("fixture", {"id": "fixture:plain", "layer": 0, "visual": {"texture": "soil.png", "region": [0, 0, 8, 8]}}) == OK, "standalone terrain can share the mud colour")
-	check(registry.register_tile("fixture", {"id": "fixture:wetland", "layer": 0, "visual": {"base": "core:mud"}}) == OK, "mods can inherit mud treatment")
-	check(registry.freeze([], {}) == OK, "fixture registry frozen")
 	var world = _fixture(registry)
 	renderer.bind_world(world)
 	await settle()
@@ -89,7 +84,6 @@ func _run() -> void:
 			palette[detailed.get_pixelv(point)] = true
 	check(changed > 3000 and palette.size() >= 6 and palette.size() < 40, "open mud has restrained sediment strokes and multi-pixel detail")
 	check(outside == 0, "water, banks, sand, grass, roads, floors, farms and custom-colour artwork stay exact")
-	check(_differences(original, detailed, Rect2i(16 + 8 * 8, 16 + 24 * 8, 16 * 8, 12 * 8)) > 200, "inherited mod mud receives surface detail")
 	renderer._set_environment_parameter("mud_seed", 77.0)
 	check(_differences(detailed, await capture(), Rect2i(96, 96, 192, 160)) > 500, "world seed changes the surface field")
 	renderer._set_environment_parameter("mud_seed", float(world.world_seed & 65535))
@@ -131,23 +125,22 @@ func _run() -> void:
 	print("MUD_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; changed_pixels=", changed, "; outside_mud=", outside, "; palette=", palette.size(), "; object_shadow_pixels=", shaded)
 	quit(0 if failures == 0 else 1)
 
-func _fixture(registry: ContentRegistry) -> WorldData:
+func _fixture(registry: ContentCatalog) -> WorldData:
 	var world = WorldData.new(64, 12345, registry)
 	world.notifications_enabled = false
 	for y in range(4, 60):
 		for x in range(4, 60):
 			var ground = WorldTypes.Tile.MUD if x < 40 else (WorldTypes.Tile.LAND if x < 48 else (WorldTypes.Tile.SAND if x < 54 else WorldTypes.Tile.WET_SAND))
 			if x < 24 and y > 24 and y < 36:
-				ground = registry.resolve("fixture:wetland")
+				ground = WorldTypes.Tile.MUD
 			world.set_cell(x, y, 0, ground)
 	for x in range(8, 44):
-		world.set_cell(x, 40, WorldTypes.Layer.PATH, WorldTypes.Tile.MUD_ROAD)
+		world.set_cell(x, 40, WorldTypes.Layer.PATH, WorldTypes.Tile.DIRT_ROAD)
 		world.set_cell(x, 44, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR)
 		world.set_cell(x, 48, WorldTypes.Layer.FLOOR, WorldTypes.Tile.TILLED_SOIL)
 	for x in range(18, 29):
-		world.set_cell(x, 23, WorldTypes.Layer.FENCE, WorldTypes.Tile.WOODDEN_FENCE)
+		world.set_cell(x, 23, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
 	world.set_cell(24, 21, WorldTypes.Layer.PLANT, WorldTypes.Tile.TREE)
-	world.set_cell(47, 37, 0, registry.resolve("fixture:plain"))
 	world.notifications_enabled = true
 	return world
 
@@ -162,11 +155,7 @@ func _check_masks() -> void:
 			if mask.get_pixel(x, y).g > 0.5:
 				marked += 1
 				invalid += int(atlas.get_pixel(x, y) != MUD)
-	var custom = visuals.tile_region(renderer.world.content.resolve("fixture:plain"), 0, 0, Vector2i.ZERO)
-	for y in range(int(custom.position.y), int(custom.end.y)):
-		for x in range(int(custom.position.x), int(custom.end.x)):
-			invalid += int(mask.get_pixel(x, y).g > 0.5)
-	check(marked > 1000 and invalid == 0, "packed mask marks only canonical flat mud texels, protecting authored edges and custom art")
+	check(marked > 1000 and invalid == 0, "packed mask marks only canonical flat mud texels, protecting authored edges")
 
 func _check_chunk_seams() -> void:
 	# A single unpartitioned quad supplies an independent rasterization reference

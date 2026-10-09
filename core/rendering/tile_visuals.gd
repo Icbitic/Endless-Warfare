@@ -4,9 +4,8 @@ extends RefCounted
 const SET_PATHS = ["terrain", "path", "floor", "fence", "wall", "shadow"]
 const CORNERS = [[0, 1, 3], [2, 1, 5], [6, 3, 7], [8, 5, 7]]
 const TERRAIN_CORNERS = [0, 2, 6, 8]
-const PLANTS = {11: Rect2(80, 24, 8, 16), 12: Rect2(88, 24, 8, 16), 13: Rect2(96, 24, 8, 8)}
+const PLANTS = {WorldTypes.Tile.TREE: Rect2(80, 24, 8, 16), WorldTypes.Tile.DEAD_TREE: Rect2(88, 24, 8, 16), WorldTypes.Tile.BUSH: Rect2(96, 24, 8, 8)}
 const FARM_TILES = [WorldTypes.Tile.TILLED_SOIL, WorldTypes.Tile.YOUNG_CROPS, WorldTypes.Tile.RIPE_CROPS]
-enum TerrainStyle { STANDALONE, GRASS, WATER, MUD, SAND, WET_SAND }
 enum ShadowShape { NONE, BOX, CANOPY, BUSH, FOOTPRINT, SPRITE }
 var layers: Array[Dictionary] = []
 var texture_size: Vector2
@@ -15,7 +14,6 @@ var valid: bool = true
 var registry_fingerprint: String
 var _sources = PackedInt32Array()
 var _visual_layers = PackedByteArray()
-var _terrain_styles = PackedByteArray()
 var _terrain_materials = PackedByteArray()
 var _connected = PackedByteArray()
 var _road_connections = PackedByteArray()
@@ -38,9 +36,9 @@ var _spatial_bushes = PackedByteArray()
 var _shadow_footprints: Dictionary = {}
 var _opaque_bottoms: Dictionary = {}
 
-func _init(registry: ContentRegistry = null) -> void:
+func _init(registry: ContentCatalog = null) -> void:
 	if registry == null:
-		registry = ContentRegistry.built_in()
+		registry = ContentCatalog.built_in()
 	registry_fingerprint = registry.fingerprint()
 	texture = load("res://asset/Tiles.png")
 	# Compile the authored atlas connectivity into immutable lookup tables once.
@@ -189,64 +187,9 @@ func _compile_farm_overlays() -> void:
 		_farm_lookup.append(sections)
 	texture = ImageTexture.create_from_image(atlas)
 
-func _compile_content(registry: ContentRegistry) -> void:
-	var origins = {}
-	var images = {}
-	var width = int(texture.get_width())
-	var height = int(texture.get_height())
-	var pixels = width * height
-	for id in registry.asset_ids():
-		var image = Image.new()
-		var bytes = registry.asset_bytes(id)
-		var error = image.load_png_from_buffer(bytes) if String(id).ends_with(".png") else image.load_svg_from_buffer(bytes)
-		if error != OK or image.is_empty():
-			valid = false
-			return
-		pixels += image.get_width() * image.get_height()
-		if pixels > 2048 * 4096:
-			valid = false
-			return
-		images[id] = image
-	if not images.is_empty():
-		# Pack shelves in two dimensions so hundreds of tiny mod sprites do not
-		# exhaust atlas height. Ordering is deterministic, including equal sizes.
-		var keys = images.keys()
-		keys.sort_custom(func(a: String, b: String):
-			var first: Image = images[a]
-			var second: Image = images[b]
-			if first.get_height() != second.get_height():
-				return first.get_height() > second.get_height()
-			return a < b)
-		var x = 0
-		var y = height
-		var row_height = 0
-		for id in keys:
-			var image: Image = images[id]
-			if x + image.get_width() > 2048:
-				x = 0
-				y += row_height
-				row_height = 0
-			origins[id] = Vector2(x, y)
-			x += image.get_width()
-			row_height = maxi(row_height, image.get_height())
-			width = maxi(width, x)
-			height = y + row_height
-			if height > 4096:
-				valid = false
-				return
-		var atlas = Image.create(width, height, false, Image.FORMAT_RGBA8)
-		atlas.fill(Color.TRANSPARENT)
-		var base = texture.get_image()
-		base.convert(Image.FORMAT_RGBA8)
-		atlas.blit_rect(base, Rect2i(Vector2i.ZERO, base.get_size()), Vector2i.ZERO)
-		for id in images:
-			var image: Image = images[id]
-			image.convert(Image.FORMAT_RGBA8)
-			atlas.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i(origins[id]))
-		texture = ImageTexture.create_from_image(atlas)
+func _compile_content(registry: ContentCatalog) -> void:
 	_sources.resize(registry.count())
 	_visual_layers.resize(registry.count())
-	_terrain_styles.resize(registry.count())
 	_terrain_materials.resize(registry.count())
 	_terrain_materials.fill(TerrainBlendAtlas.Surface.GRASS)
 	_connected.resize(registry.count())
@@ -256,16 +199,13 @@ func _compile_content(registry: ContentRegistry) -> void:
 	_render_profiles.resize(registry.count())
 	_spatial_bushes.resize(registry.count())
 	for tile in range(registry.count()):
-		var definition = registry.definition(tile)
-		var layer = int(definition.layer)
-		var visual: Dictionary = definition.visual
+		var layer = registry.layer_for(tile)
 		var profile = Vector3(1, 5, 0) if layer == WorldTypes.Layer.WALL else Vector3.ZERO
 		if layer == WorldTypes.Layer.FENCE:
 			profile = Vector3(ShadowShape.FOOTPRINT, 3, 0)
 		elif layer == WorldTypes.Layer.PLANT:
-			var sprite_height = float(visual.region[3]) if visual.has("region") else 8.0
-			profile = Vector3(ShadowShape.SPRITE, clampf(sprite_height - 2.0, 2.0, 24.0), 0)
-		var base_id = registry.resolve(visual.get("base", ""))
+			profile = Vector3(ShadowShape.SPRITE, 6, 0)
+		var base_id = tile
 		if base_id == WorldTypes.Tile.LAND:
 			profile.z = 0.9
 		elif base_id == WorldTypes.Tile.TREE:
@@ -279,63 +219,40 @@ func _compile_content(registry: ContentRegistry) -> void:
 			profile = Vector3(ShadowShape.SPRITE, 2, 0)
 		elif base_id == WorldTypes.Tile.RIPE_CROPS:
 			profile = Vector3(ShadowShape.SPRITE, 3, 0)
-		var settings: Dictionary = definition.get("rendering", {})
-		if settings.has("grass_density"):
-			profile.z = float(settings.grass_density)
-		if settings.has("shadow_height"):
-			profile.y = float(settings.shadow_height)
-		if settings.has("shadow_shape"):
-			profile.x = ["none", "box", "canopy", "bush", "footprint", "sprite"].find(settings.shadow_shape)
 		_render_profiles[tile] = profile
-		if visual.has("base"):
-			_sources[tile] = TileCatalog.source_for(base_id)
-			_visual_layers[tile] = TileCatalog.visual_layer_for(base_id)
-			if base_id in FARM_TILES:
-				var stage = FARM_TILES.find(base_id)
-				_farm_stages[tile] = stage + 1
-				_connected[tile] = 1
-				if layer == WorldTypes.Layer.PLANT:
-					plant_regions[tile] = _farm_lookup[stage][3]
-				continue
-			if layer == WorldTypes.Layer.PATH and base_id in [WorldTypes.Tile.DIRT_ROAD, WorldTypes.Tile.STONE_ROAD, WorldTypes.Tile.BRIDGE]:
-				_road_connections[tile] = 1
-			if base_id == WorldTypes.Tile.BRIDGE:
-				_bridge_tiles[tile] = 1
-				_connected[tile] = 1
-				continue
-			if layer == WorldTypes.Layer.TERRAIN:
-				match base_id:
-					WorldTypes.Tile.LAND: _terrain_styles[tile] = TerrainStyle.GRASS
-					WorldTypes.Tile.WATER:
-						_terrain_styles[tile] = TerrainStyle.WATER
-						_terrain_materials[tile] = TerrainBlendAtlas.Surface.WATER
-					WorldTypes.Tile.MUD:
-						_terrain_styles[tile] = TerrainStyle.MUD
-						_terrain_materials[tile] = TerrainBlendAtlas.Surface.MUD
-					WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND:
-						var wet = base_id == WorldTypes.Tile.WET_SAND
-						_terrain_styles[tile] = TerrainStyle.WET_SAND if wet else TerrainStyle.SAND
-						var material = TerrainBlendAtlas.Surface.WET_SAND if wet else TerrainBlendAtlas.Surface.SAND
-						_terrain_materials[tile] = material
-						_regions[tile] = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
-						_connected[tile] = 1
-						continue
-			if layer == 5:
-				plant_regions[tile] = PLANTS[base_id]
-			else:
-				_connected[tile] = int(layers[_visual_layers[tile]][_sources[tile]].connected)
+		_sources[tile] = TileCatalog.source_for(base_id)
+		_visual_layers[tile] = TileCatalog.visual_layer_for(base_id)
+		if base_id in FARM_TILES:
+			var stage = FARM_TILES.find(base_id)
+			_farm_stages[tile] = stage + 1
+			_connected[tile] = 1
+			if layer == WorldTypes.Layer.PLANT:
+				plant_regions[tile] = _farm_lookup[stage][3]
+			continue
+		if layer == WorldTypes.Layer.PATH and base_id in [WorldTypes.Tile.DIRT_ROAD, WorldTypes.Tile.STONE_ROAD, WorldTypes.Tile.BRIDGE]:
+			_road_connections[tile] = 1
+		if base_id == WorldTypes.Tile.BRIDGE:
+			_bridge_tiles[tile] = 1
+			_connected[tile] = 1
+			continue
+		if layer == WorldTypes.Layer.TERRAIN:
+			match base_id:
+				WorldTypes.Tile.LAND: pass
+				WorldTypes.Tile.WATER:
+					_terrain_materials[tile] = TerrainBlendAtlas.Surface.WATER
+				WorldTypes.Tile.MUD:
+					_terrain_materials[tile] = TerrainBlendAtlas.Surface.MUD
+				WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND:
+					var wet = base_id == WorldTypes.Tile.WET_SAND
+					var material = TerrainBlendAtlas.Surface.WET_SAND if wet else TerrainBlendAtlas.Surface.SAND
+					_terrain_materials[tile] = material
+					_regions[tile] = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
+					_connected[tile] = 1
+					continue
+		if layer == 5:
+			plant_regions[tile] = PLANTS[base_id]
 		else:
-			var values: Array = visual.region
-			var rect = Rect2(values[0], values[1], values[2], values[3])
-			var image: Image = images[visual.texture]
-			if not Rect2(Vector2.ZERO, image.get_size()).encloses(rect):
-				valid = false
-				return
-			rect.position += origins[visual.texture]
-			_sources[tile] = -1
-			_regions[tile] = rect
-			if layer == 5:
-				plant_regions[tile] = rect
+			_connected[tile] = int(layers[_visual_layers[tile]][_sources[tile]].connected)
 
 func shadow_profile(tile: int) -> Vector2:
 	if not has_tile(tile):
@@ -413,7 +330,7 @@ func _compile_receiver_masks() -> void:
 		regions.append_array(options)
 	var image = texture.get_image()
 	# One packed mask: R marks meadow receivers, G marks flat natural mud.
-	# Regions are canonical terrain only, so identical colours in a mod sprite,
+	# Regions are canonical terrain only, so identical colours in an object sprite,
 	# road, farm bed or floor cannot accidentally inherit surface treatments.
 	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RG8)
 	surface.fill(Color.BLACK)
@@ -476,15 +393,8 @@ func is_bridge(tile: int) -> bool:
 func is_farm_row(tile: int) -> bool:
 	return has_tile(tile) and _farm_stages[tile] != 0
 
-func uses_terrain_corners(tile: int) -> bool:
-	return has_tile(tile) and _terrain_styles[tile] != TerrainStyle.STANDALONE
-
 func terrain_is_land(tile: int) -> bool:
-	# Standalone mod terrain keeps its own cell artwork over the base landscape.
-	return has_tile(tile) and _terrain_styles[tile] != TerrainStyle.WATER
-
-func terrain_is_mud(tile: int) -> bool:
-	return has_tile(tile) and _terrain_styles[tile] == TerrainStyle.MUD
+	return tile in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]
 
 func terrain_material(tile: int) -> int:
 	return _terrain_materials[tile] if has_tile(tile) else TerrainBlendAtlas.Surface.WATER

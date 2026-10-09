@@ -31,7 +31,6 @@ func capture(seconds: float) -> Image:
 	return image
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var args = OS.get_cmdline_user_args()
 	directory = args[0] if not args.is_empty() else "user://cloud-scale"
 	DirAccess.make_dir_recursive_absolute(directory)

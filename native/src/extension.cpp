@@ -1,0 +1,55 @@
+#include "extension.hpp"
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/godot.hpp>
+using namespace godot;
+void ClusterKernel::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("start", "configuration"), &ClusterKernel::start);
+    ClassDB::bind_method(D_METHOD("submit", "request"), &ClusterKernel::submit);
+    ClassDB::bind_method(D_METHOD("poll"), &ClusterKernel::poll);
+    ClassDB::bind_method(D_METHOD("stop"), &ClusterKernel::stop);
+}
+int ClusterKernel::start(const String &value) {
+    try {
+        runtime.start(ew::Json::parse(value.utf8().get_data()));
+        return 0;
+    } catch (const std::exception &e) {
+        ERR_PRINT(String(e.what()));
+        return 1;
+    }
+}
+bool ClusterKernel::submit(const String &value) {
+    try {
+        return runtime.submit(ew::Json::parse(value.utf8().get_data()));
+    } catch (const std::exception &) {
+        return false;
+    }
+}
+Array ClusterKernel::poll() {
+    Array out;
+    for (const auto &v : runtime.poll())
+        out.append(String(v.dump().c_str()));
+    return out;
+}
+void ClusterKernel::stop() {
+    runtime.stop();
+}
+void TerrainKernel::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("seabed_grid", "origin", "size", "seed", "arches"),
+                         &TerrainKernel::seabed_grid);
+    ClassDB::bind_method(D_METHOD("island_grid", "recipe", "seed", "arches", "complexity"),
+                         &TerrainKernel::island_grid);
+}
+static void initialize(ModuleInitializationLevel level) {
+    if (level != MODULE_INITIALIZATION_LEVEL_SCENE)
+        return;
+    ClassDB::register_class<ClusterKernel>();
+    ClassDB::register_class<TerrainKernel>();
+}
+extern "C" GDExtensionBool GDE_EXPORT endless_world_init(GDExtensionInterfaceGetProcAddress api,
+                                                         GDExtensionClassLibraryPtr library,
+                                                         GDExtensionInitialization *init) {
+    GDExtensionBinding::InitObject binding(api, library, init);
+    binding.register_initializer(initialize);
+    binding.set_minimum_library_initialization_level(MODULE_INITIALIZATION_LEVEL_SCENE);
+    return binding.init();
+}

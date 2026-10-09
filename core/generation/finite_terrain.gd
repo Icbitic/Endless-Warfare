@@ -3,7 +3,7 @@ extends RefCounted
 
 # Bounded maps use the same feature assembly and decoration pipeline as
 # open oceans, with a finite geographic layout for tools and small scenarios.
-static func generate_region(coords: Vector2i, size: int, seed_value: int, profile: TerrainGenerationProfile, content: ContentRegistry) -> Dictionary:
+static func generate_region(coords: Vector2i, size: int, seed_value: int, profile: TerrainGenerationProfile, content: ContentCatalog) -> Dictionary:
 	var bounds = ProceduralTerrain.region_rect(coords, size)
 	if not bounds.has_area():
 		return {"error": ERR_INVALID_PARAMETER}

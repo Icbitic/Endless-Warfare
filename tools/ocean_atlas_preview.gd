@@ -6,7 +6,6 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	Engine.max_fps = 60
 	var args = OS.get_cmdline_user_args()
 	var directory = args[0] if not args.is_empty() else "res://builds/ocean/elevation"
@@ -23,7 +22,7 @@ func _run() -> void:
 		_chart(Rect2i(-40000, -40000, 80000, 80000), 768).save_png(directory.path_join("ocean.png"))
 	var profile = TerrainGenerationProfile.new()
 	var first: Dictionary = arch.islands[0]
-	var source = OceanTerrain.generate_island(first, seed_value, profile, ContentRegistry.built_in())
+	var source = OceanTerrain.generate_island(first, seed_value, profile, ContentCatalog.built_in())
 	if args.has("--silhouettes-only"):
 		await _silhouettes(directory)
 		quit(0)
@@ -97,10 +96,6 @@ func _closeups(directory: String, first: Dictionary, source: Dictionary, whole_i
 	var world = WorldData.new(0, seed_value)
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": TerrainGenerationProfile.new().snapshot(),
 		"start": [first.center.x, first.center.y], "streaming": ProceduralTerrain.descriptor()}
-	var stream = TerrainStream.new()
-	stream.prefetch_regions = 0
-	root.add_child(stream)
-	stream.bind_world(world)
 	renderer.bind_world(world)
 	var coast = source.report.islands[0].bounds.position
 	var target = Vector2i(source.world.map_size / 2 + first.radius / 2, source.world.map_size / 2)
@@ -119,13 +114,13 @@ func _closeups(directory: String, first: Dictionary, source: Dictionary, whole_i
 		renderer.scale = Vector2.ONE * focus.get("zoom", 1.0)
 		renderer.set_origin(WorldData.chunk_at(focus.cell) * 32)
 		renderer.position = Vector2(viewport.size) * 0.5 - Vector2(focus.cell - renderer.cell_origin) * WorldTypes.CELL_SIZE * renderer.scale
-		stream.request_view(renderer.visible_cell_rect())
+		materialize_view(world, renderer.streaming_cell_rect().grow(WorldTypes.CHUNK_SIZE))
 		renderer._process(0.0)
 		await process_frame
 		var deadline = Time.get_ticks_msec() + 90000
-		while (not renderer.is_idle() or not stream.is_idle()) and Time.get_ticks_msec() < deadline:
+		while (not renderer.is_idle()) and Time.get_ticks_msec() < deadline:
 			await process_frame
-		if not renderer.is_idle() or not stream.is_idle():
+		if not renderer.is_idle():
 			push_error("Ocean preview failed to settle")
 			quit(1)
 			return
@@ -188,7 +183,7 @@ func _silhouettes(directory: String) -> void:
 	canvas.water = water
 	for number in [1, 42, 12345, 7777, 934095, 8675309]:
 		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
-		var feature = OceanTerrain.generate_island(arch.islands[0], number, TerrainGenerationProfile.new(), ContentRegistry.built_in())
+		var feature = OceanTerrain.generate_island(arch.islands[0], number, TerrainGenerationProfile.new(), ContentCatalog.built_in())
 		var world: WorldData = feature.world
 		var image = Image.create(world.map_size, world.map_size, false, Image.FORMAT_RGB8)
 		image.fill(water)
@@ -382,3 +377,13 @@ class SilhouetteCanvas:
 			_text(origin + Vector2(0, 383), "Seed %d / %s" % [sample.seed, detail], 20)
 			_text(origin + Vector2(0, 412), "%d x %d cells" % [sample.size.x, sample.size.y], 18)
 		_text(Vector2(64, 1063), footnote, 18)
+
+func materialize_view(world: WorldData, area: Rect2i):
+	var first = ProceduralTerrain.region_at(area.position)
+	var last = ProceduralTerrain.region_at(area.end - Vector2i.ONE)
+	var profile = TerrainGenerationProfile.from_dictionary(world.generation_info.profile)
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coords = Vector2i(x, y)
+			if not world.regions.has(coords):
+				world.install_region(coords, ProceduralTerrain.generate_region(coords, world.map_size, world.world_seed, profile, world.content))

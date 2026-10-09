@@ -73,14 +73,13 @@ actual sun through the terrain light function; tree, fence and cloud geometry
 still cast their real shadow maps onto the same surface. The small clods use
 normal shading, not extra shadow-casting geometry. The 2D fallback shares the
 surface field and uses the configured sun direction for its relief shading.
-Canonical region masks protect road/farm art and custom mod sprites even when
-they share the mud colour; `visual.base: core:mud` inherits the treatment.
+Canonical region masks protect road and farm artwork even when it shares
+the mud colour. Only the natural mud material receives this treatment.
 Sampling uses quantized absolute native pixels, seeded at world binding, with
 wrapped lattice corners at the bounded presentation phase. Detail survives
 chunk eviction, fractional zoom and floating-origin rebasing without per-frame
-CPU work, extra nodes or save/network state. `mud_detail_enabled = false`
-restores authored mud for exact atlas comparisons. Existing worlds receive the
-new rendering automatically; no regeneration is needed.
+CPU work, extra nodes or authoritative/network state. `mud_detail_enabled = false`
+restores authored mud for exact atlas comparisons. The shader is independent of terrain generation.
 
 Terrain layers use small depth offsets;
 fully transparent overlay pixels discard, and partial alpha retains the
@@ -130,16 +129,14 @@ the atlas's flat grass backing. Dead trees and young/ripe crops use alpha-clippe
 shadow silhouettes, with crop pose selection sharing the visible sprite's wind
 phase. These shadow cards face the sun's horizontal direction, so they keep
 casting when the light crosses the camera plane. Wall, fence and plant layers
-are evaluated independently. Objects inheriting bush art receive the spatial
-shrub; custom mod sprites retain their own artwork and get a silhouette profile
-by default. A mod can override the profile or explicitly disable its shadow.
+are evaluated independently. Built-in bush tiles receive the spatial shrub; other plant tiles retain their
+artwork and their fixed silhouette/canopy profiles.
 
 Static silhouette cards stand at their lowest opaque row. `TileVisuals` caches
 that row alongside the immutable footprint data, using the same alpha cutoff
 as the shadow shader. Workers subtract transparent bottom margins from both
 the vertical placement and map-space foot, with a slight overlap into the
-receiving surface. Dead trees, including mod definitions inheriting their art,
-therefore retain real shadow contact on mud, grass and raised floors without changing the art,
+receiving surface. Dead trees therefore retain real shadow contact on mud, grass and raised floors without changing the art,
 adding a painted contact patch or creating another caster/node.
 
 Grass receives these shadows but does not cast
@@ -183,7 +180,7 @@ update CPU transforms, allocate nodes or rebuild terrain.
 
 The retained 2D fallback has no cloud shadows. Disabling `foliage_lighting` also
 hides cloud casters. This cosmetic layer introduces no weather simulation,
-save data, mod state or network synchronization.
+authoritative state or network synchronization.
 
 ## Controls and integration
 
@@ -211,15 +208,13 @@ save data, mod state or network synchronization.
   presenter can bend nearby leaves without changing cells or creating grass
   entities. This is an integration hook; no colonists are implemented here.
 
-Content mods may supply validated `rendering.grass_density`, `shadow_height`
-and `shadow_shape`; see [the content schema](MODDING.md). Missing fields retain
-inherited defaults. The geometry and materials are session-local views. They
-change no world revision, save schema, generation version, simulation tick,
-mod state or network traffic. Existing saved worlds display the new meadow.
+Rendering profiles are fixed built-in data. Geometry and materials are client-local
+views and change no authoritative world state, generation version or simulation
+tick. Cosmetic wind does not produce network traffic.
 
 The cache remains bounded at 96 chunks by default. Up to four worker jobs build
-ahead of the camera. The prefetch margin of up to four chunks shrinks when the requested
-cache budget is smaller. Invisible chunk instances are retained for reuse and
+ahead of the camera. The prefetch margin of up to four chunks shrinks to fit both mesh and
+network working-set budgets. Network requests include the required neighbour halo. Invisible chunk instances are retained for reuse and
 frustum culled by the 3D camera; evictions release both 2D and 3D views.
 
 ## Validation and preview
@@ -231,71 +226,23 @@ also checks unchanged world snapshots and stable mesh/node counts during wind,
 and compares water, floor, road, bridge and tree pixels directly with the 2D atlas.
 The cleaned tree artwork now has binary alpha, so all tested tree texels must
 match the 2D atlas exactly, including bases and chunk seams.
-The same foliage test also runs graphically against an exported PCK. The older
-atlas pixel tests explicitly select the 2D fallback. The full suite
-also covers camera input, fast pans, saved worlds, content/code mods, exported
-packs and real ENet clients.
+The atlas pixel tests explicitly select the 2D fallback. Run the current suite
+with `python3 tools/validate.py --visual`. It also covers controls, streamed
+terrain and real client/gateway/host processes with PostgreSQL and TLS.
 
-`object_shadow_test.gd` isolates real receivers from visible object pixels and
-checks coverage for fences, dead trees, crop stages, walls, living trees, shrubs
-and mod-inherited shrubs and trees at three sun directions. It checks disabled shadows,
-unchanged state during wind, exact animation loops/rebuilds and fence edits
-across a chunk boundary. Receiver-pixel flood fills verify the connection from
-tree feet to canopy shadows on floors and bare ground, including during wind;
-meadow captures verify contact and shaded leaves at their receiving height.
-It runs both natively and against the exported PCK.
+`object_shadow_test` checks fence, dead-tree, crop, wall, tree and shrub shadows
+at several sun directions, including tree-foot contact and edits across chunk
+boundaries. `dead_tree_shadow_test` covers the transparent-margin root gap on
+floors, grass and mud. `shrub_zoom_test` sweeps fractional zoom levels to detect
+flashing inside crowns separately from moving shadow edges.
 
-`dead_tree_shadow_test.gd` reproduces the former transparent-margin gap and
-checks receiver-pixel connectivity from foot to branches on floors, grass and
-mud at a chunk junction, at three sun directions and a mod-defined height.
-It verifies disabled profiles/shadow maps, stable contact during wind,
-unchanged world/node/mesh state and exact fractional-zoom rebuilds. Native and
-exported-pack runs capture closeups for visual review.
-
-`shrub_zoom_test.gd` sweeps 72 fractional zoom levels at a fixed world position
-and clock with three sun directions, shadows off/on, and wind. It detects changes
-inside bush crowns separately from legitimate moving shadow edges, including in
-the exported PCK.
-
-`cloud_scale_test.gd` checks production-size clouds, their elevated shadow depth
-range, moving ground shadows, field bounds and shared buffers at several scales,
-exact rebasing pixels, and unchanged terrain/build state.
-
-`cloud_render_test.gd` uses a compact diagnostic sky to check actual shadow-map casting, including exact removal
-of cloud effects when the sun's shadow map is disabled. It measures shadows on
-water, mud, floors, roads, bridges, grass, trees, shrubs and both crop stages
-over a sampled field of drift, including long sunny intervals;
-checks lit leaves above shaded ground; and verifies fixed-time captures, seeds,
-camera pan, fractional zoom, sun direction, altitude, toggles and rebuilds.
-Playback preserves the world snapshot, mesh-build count and node count. This
-test also runs against the exported PCK.
-
-`mud_render_test.gd` checks confinement to natural mud, untouched water/banks and
-overlay/custom-mod artwork, inherited mud, seeded restoration, directional
-relief, and real object/cloud shadow reception. It compares chunked detail with
-an unpartitioned quad at four zooms, checks exact rebuilds and 2D/3D agreement,
-and runs natively and from an exported PCK. Capture the same production coast
-before and after the surface treatment with:
-
-```sh
-/path/to/Godot --path . --resolution 1480x1000 \
-  --script tools/mud_preview.gd -- /tmp/mud-preview
-```
-
-The 2026-10-08 revision is verified on Godot 4.7.2 Compatibility on Apple M2.
-The full validation includes a 512×512 world pan at 1280×800 and 2,400 world
-pixels/s, plus native and exported-pack foliage captures. These are prototype
-checks; timings are recorded with each local preview's validation log.
-With clouds enabled, the latest run retained 96 cached chunks with zero missing
-visible frames, 17.336 ms total frame time and 0.868 ms renderer CPU time at the
-95th percentile. Its largest renderer update was 1.119 ms; the upload budget is
-soft, so one mesh upload can exceed it.
-
-The 2026-10-09 mud revision passed the same fast-pan check with zero missing
-visible frames, 96 cached chunks, 17.067 ms frame time and 1.003 ms renderer CPU
-time at the 95th percentile (1.627 ms largest renderer update). Native and
-exported-pack mud checks also passed, and ocean travel rebasing changed zero
-image pixels at a fixed presentation clock.
+`cloud_scale_test` checks production-size clouds, caster depth, streaming bounds,
+shared buffers and exact rebasing. `cloud_render_test` verifies actual shadow-map
+casting on terrain and vegetation, sunny intervals, altitude and lighting toggles.
+`mud_render_test` covers confinement to natural mud, untouched banks and overlays,
+seeded detail, directional relief, object/cloud shadows, chunk seams and 2D/3D
+agreement. `camera_render_test` measures fast-pan coverage and bounded caches.
+Validation logs and generated captures are under `builds/validation`.
 
 Capture the production meadow, woodland and farms with:
 

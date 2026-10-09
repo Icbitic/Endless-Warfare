@@ -23,7 +23,6 @@ func _settle() -> void:
 	check(false, "renderer settles")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	_check_art()
 	_check_grass()
 	if DisplayServer.get_name() == "headless":

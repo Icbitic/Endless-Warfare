@@ -12,7 +12,6 @@ func check(condition: bool, message: String) -> void:
 		push_error("SOIL: " + message)
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	_check_banks()
 	_check_climates()
 	_check_islands()
@@ -101,7 +100,7 @@ func _check_climates() -> void:
 
 func _check_islands() -> void:
 	var totals = {"home_land": 0, "home_mud": 0, "small_land": 0, "small_mud": 0}
-	var content = ContentRegistry.built_in()
+	var content = ContentCatalog.built_in()
 	var profile = TerrainGenerationProfile.new()
 	for seed_value in SEEDS:
 		var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)

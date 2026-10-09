@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Endless Warfare"
-run/main_scene="res://Main.tscn"
+run/main_scene="res://Bootstrap.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name=".endlesswarfare"
 config/features=PackedStringArray("4.7", "GL Compatibility")
@@ -36,10 +36,6 @@ file_logging/enable_file_logging=true
 window/size/viewport_width=1280
 window/size/viewport_height=800
 window/stretch/mode="canvas_items"
-
-[editor_plugins]
-
-enabled=PackedStringArray("res://addons/mod_export/plugin.cfg")
 
 [input]
 

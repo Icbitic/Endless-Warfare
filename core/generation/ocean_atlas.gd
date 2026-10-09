@@ -60,6 +60,12 @@ static func _add(arch: Dictionary, point: Vector2, radius: int, angle: float, rn
 	for other in arch.islands:
 		if Vector2(center - other.center).length() < radius + other.radius + gap:
 			return false
+	# Reserve complete chunk footprints before terrain detail is generated.
+	# Conservative bounds preserve the authored coast and forbid mixed-island chunks.
+	var footprint = _chunk_footprint(Rect2i(center - Vector2i.ONE * radius, Vector2i.ONE * (radius * 2 + 1)))
+	for other in arch.islands:
+		if footprint.intersects(_chunk_footprint(other.bounds)):
+			return false
 	var index = arch.islands.size()
 	arch.islands.append({"id": "%s/%d" % [arch.id, index], "archipelago": arch.id,
 		"address": arch.address, "center": center, "radius": radius, "angle": angle,
@@ -160,3 +166,8 @@ static func _add_group_island(arch: Dictionary, group: Dictionary, point: Vector
 	recipe.group = group.id
 	group.islands.append(recipe.id)
 	return true
+
+static func _chunk_footprint(bounds: Rect2i) -> Rect2i:
+	var first = WorldData.chunk_at(bounds.position)
+	var last = WorldData.chunk_at(bounds.end - Vector2i.ONE)
+	return Rect2i(first, last - first + Vector2i.ONE)

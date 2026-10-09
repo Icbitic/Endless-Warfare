@@ -14,7 +14,6 @@ func check(condition: bool, message: String) -> void:
 		push_error("SHADOW_ASSET: " + message)
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(BACKUP + "manifest.json"))
 	var colors: Array[int] = []
 	for rgba in manifest.removed_rgba:

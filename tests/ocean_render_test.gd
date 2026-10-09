@@ -13,13 +13,14 @@ func check(condition: bool, message: String) -> void:
 		push_error("OCEAN_RENDER: " + message)
 
 func settle() -> void:
+	materialize_view(game.session.world, renderer.streaming_cell_rect().grow(WorldTypes.CHUNK_SIZE))
 	# View demand updates in node processing, after SceneTree.process_frame.
 	await process_frame
 	await process_frame
 	var deadline = Time.get_ticks_msec() + 60000
-	while (not renderer.is_idle() or not game.session.terrain_stream.is_idle()) and Time.get_ticks_msec() < deadline:
+	while (not renderer.is_idle()) and Time.get_ticks_msec() < deadline:
 		await process_frame
-	check(renderer.is_idle() and game.session.terrain_stream.is_idle(), "terrain and geometry settle after travel")
+	check(renderer.is_idle(), "terrain and geometry settle after travel")
 	await process_frame
 	await process_frame
 	# Occluded macOS windows can suspend automatic drawing. Force a complete
@@ -42,15 +43,21 @@ func settle() -> void:
 	check(blank < 12, "settled world has no large blank render regions")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	Engine.max_fps = 60
 	game = load("res://Main.tscn").instantiate()
 	game.auto_start = false
-	game.mod_roots.clear()
 	root.add_child(game)
-	game.session.terrain_stream.prefetch_regions = 0
-	game.session.terrain_stream.max_cached_regions = 4
-	check(await game.session.new_world(0, 12345) == OK, "create production ocean")
+	var claim: Dictionary = DomainAtlas.new(12345).candidates()[0]
+	var world = WorldData.new(0, 12345)
+	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": TerrainGenerationProfile.new().snapshot(), "start": claim.center, "streaming": ProceduralTerrain.descriptor()}
+	var center = Vector2i(claim.center[0], claim.center[1])
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			var coords = ProceduralTerrain.region_at(center) + Vector2i(x, y)
+			world.install_region(coords, ProceduralTerrain.generate_region(coords, 0, 12345, TerrainGenerationProfile.new(), world.content))
+	game.session.world = world
+	game.session.world_replaced.emit(world)
+	game.session.terrain_stream.set_process(false)
 	game.camera.set_process(false)
 	renderer = game.map.renderer
 	renderer.set_animation_time(3.125)
@@ -104,13 +111,13 @@ func _run() -> void:
 	game.camera.teleport_to_cell(distant)
 	await settle()
 	check(game.camera.focus_cell() == distant and game.camera.position.length() < 512.0, "distant world retains subcell camera precision")
-	check(game.session.terrain_stream.unloaded_regions > 0, "old regions unload after distant travel")
+
 	check(renderer._cache.size() <= renderer.max_cached_chunks, "mesh cache stays bounded")
 	await check_original_water(arches[0].center + Vector2i.ONE * (OceanAtlas.REACH + 512))
 	game.camera.teleport_to_cell(home)
 	await settle()
 	check(game.session.world.get_cell(home.x, home.y, 2) == WorldTypes.Tile.CLEAN_FLOOR, "returning to an unloaded island restores edits")
-	print("OCEAN_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; changed_rebase_pixels=", different, "; regions_unloaded=", game.session.terrain_stream.unloaded_regions)
+	print("OCEAN_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; changed_rebase_pixels=", different, "; fixture_chunks=", game.session.world.chunks.size())
 	quit(0 if failures == 0 else 1)
 
 func check_original_water(cell: Vector2i) -> void:
@@ -137,3 +144,12 @@ func check_original_water(cell: Vector2i) -> void:
 	renderer.environmental_animation = true
 	renderer.foliage_lighting = true
 	renderer.cloud_shadows = true
+
+func materialize_view(world: WorldData, area: Rect2i):
+	var first = ProceduralTerrain.region_at(area.position)
+	var last = ProceduralTerrain.region_at(area.end - Vector2i.ONE)
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coords = Vector2i(x, y)
+			if not world.regions.has(coords):
+				world.install_region(coords, ProceduralTerrain.generate_region(coords, 0, world.world_seed, TerrainGenerationProfile.new(), world.content))

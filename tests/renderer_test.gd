@@ -16,15 +16,15 @@ func settle() -> void:
 	check(false, "streaming settles within a bounded time")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var world = WorldData.new(512, 45)
+	world.generation_info = {"start": [256, 256]}
 	world.set_cell(31, 31, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.LAND)
 	world.set_cell(32, 31, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.LAND)
 	world.set_cell(32, 31, WorldTypes.Layer.PLANT, WorldTypes.Tile.TREE)
 	var copy = world.capture_region(Vector2i.ZERO)
 	world.set_cell(32, 31, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.WATER)
 	world.set_cell(32, 31, WorldTypes.Layer.PLANT, -1)
-	check(copy.get_cell(32, 31, 0) == 0 and copy.get_cell(32, 31, 5) == 11, "worker snapshot owns terrain and overlays")
+	check(copy.get_cell(32, 31, 0) == 0 and copy.get_cell(32, 31, 5) == WorldTypes.Tile.TREE, "worker snapshot owns terrain and overlays")
 	var job = ChunkMeshJob.new()
 	job.coords = Vector2i.ZERO
 	job.snapshot = copy
@@ -58,9 +58,9 @@ func _run() -> void:
 
 	game = load("res://Main.tscn").instantiate()
 	game.auto_start = false
-	game.mod_roots.clear()
 	root.add_child(game)
-	game.session.replace_world(world, 0)
+	game.session.world = world
+	game.session.world_replaced.emit(world)
 	var renderer: WorldRenderer = game.map.renderer
 	renderer.max_cached_chunks = 64
 	await settle()
@@ -88,7 +88,9 @@ func _run() -> void:
 	# Replace the world while worker jobs from the previous epoch remain in flight.
 	renderer.refresh()
 	renderer._process(0)
-	game.session.replace_world(WorldData.new(512, 46), 0)
+	game.session.world = WorldData.new(512, 46)
+	game.session.world.generation_info = {"start": [256, 256]}
+	game.session.world_replaced.emit(game.session.world)
 	await settle()
 	check(renderer.rendered_tile(Vector2i(256, 256), 0) == 1, "world replacement rejects old worker results")
 	check(renderer.visible_plant_count() == 0, "old foliage is cleared with the world")

@@ -10,7 +10,6 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	if DisplayServer.get_name() == "headless":
 		push_error("Environment previews require a native renderer")
 		quit(1)

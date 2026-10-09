@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Process-level cluster tests; sockets, PostgreSQL, native actors and real terrain."""
+from __future__ import annotations
+import argparse
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import ssl
+import struct
+import subprocess
+import time
+from cluster import Cluster, ROOT, free_port, godot
+
+
+class Peer:
+    def __init__(self, port, hello, host='127.0.0.1', ca=None):
+        self.socket = socket.create_connection((host, port), 10)
+        if ca:
+            self.socket = ssl.create_default_context(cafile=str(ca)).wrap_socket(self.socket, server_hostname=host)
+        self.socket.settimeout(60)
+        self.events = []
+        self.send(hello)
+        self.welcome = self.until(lambda m: m.get('type') in ('welcome', 'authenticated', 'rejected'))
+        if self.welcome['type'] == 'rejected':
+            raise RuntimeError(self.welcome)
+
+    def send(self, value):
+        body = json.dumps(value, separators=(',', ':')).encode()
+        self.socket.sendall(struct.pack('!I', len(body)) + body)
+
+    def read(self):
+        def exact(n):
+            result = b''
+            while len(result) < n:
+                part = self.socket.recv(n - len(result))
+                if not part:
+                    raise ConnectionError('Peer closed')
+                result += part
+            return result
+        size, = struct.unpack('!I', exact(4))
+        if size > 1024 * 1024:
+            raise ValueError('Oversized frame')
+        return json.loads(exact(size))
+
+    def until(self, predicate):
+        for _ in range(1024):
+            m = self.read()
+            if predicate(m):
+                return m
+            self.events.append(m)
+        raise AssertionError('Too many unrelated messages')
+
+    def request(self, value):
+        value = dict(value)
+        value.setdefault('id', secrets.token_hex(16))
+        self.send(value)
+        return self.until(lambda m: m.get('type') == 'result' and m.get('id') == value['id'])
+
+    def admin(self, op, **fields):
+        result = self.request(dict(type='admin', op=op, **fields))
+        if not result.get('ok'):
+            raise AssertionError(result)
+        return result['value']
+
+    def close(self):
+        self.socket.close()
+
+
+def check(condition, message):
+    if not condition:
+        raise AssertionError(message)
+    print('PASS:', message, flush=True)
+
+
+def exercise(cluster, visual=False):
+    admin = Peer(cluster.port, {'type': 'admin', 'secret': cluster.secret}, ca=cluster.tls_ca)
+    tokens = [secrets.token_hex(32), secrets.token_hex(32)]
+    a, b = [Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': t}, ca=cluster.tls_ca) for t in tokens]
+    homes = [a.welcome['home'], b.welcome['home']]
+    for home in homes:
+        home['center'] = [int(x) for x in home['center']]
+    check(homes[0]['island'] != homes[1]['island'], 'two players receive different permanent home islands')
+    domain_a, domain_b = ['island:' + h['island'] for h in homes]
+    pa = admin.admin('ensure', domain=domain_a)
+    pb = admin.admin('ensure', domain=domain_b)
+    check(pa['host'] != pb['host'], 'island domains run on separate host processes')
+    pos = homes[0]['center']
+    coords = [pos[0] // 32, pos[1] // 32]
+    started = time.monotonic()
+    a.send({'type': 'chunk', 'coords': coords})
+    chunk = a.until(lambda m: m.get('type') == 'chunk')
+    check(chunk['domain'] == domain_a and chunk['chunk']['size'] > 4096, f'authoritative native terrain streamed in {time.monotonic()-started:.2f}s')
+    metrics = admin.admin('metrics')
+    check(len(metrics) == 3 and all(v['simulation_workers'] == 2 for v in metrics.values()), 'worker budgets and actor residency are observable per host')
+    cluster.configs['gateway-2'] = dict(cluster.configs['control'], port=free_port())
+    cluster.start_process('gateway-2')
+    observer = Peer(cluster.configs['gateway-2']['port'], {'type': 'hello', 'protocol': 1, 'credential': tokens[1]}, ca=cluster.tls_ca)
+    observer.send({'type': 'chunk', 'coords': coords})
+    observed = observer.until(lambda m: m.get('type') == 'chunk')
+    command = {'type': 'place_tile', 'position': pos, 'tile': 5}
+    result = a.request({'type': 'command', 'id': 'persistent-command', 'command': command})
+    check(result.get('ok'), f'owner construction committed: {result.get("error", "ok")}')
+    event = observer.until(lambda m: m.get('type') == 'event' and m.get('domain') == domain_a and m.get('version', 0) > observed['version'])
+    check(event['version'] > observed['version'], 'clients on a second gateway observe committed domain changes')
+    observer.close()
+    version = admin.admin('snapshot', domain=domain_a)['version']
+    duplicate = a.request({'type': 'command', 'id': 'persistent-command', 'command': command})
+    check(duplicate.get('ok') and admin.admin('snapshot', domain=domain_a)['version'] == version, 'repeated command ID commits only once')
+    denied = b.request({'type': 'command', 'command': command})
+    check(not denied.get('ok') and 'belongs' in denied.get('error', ''), 'another player cannot modify the claimed island')
+    denied = a.request({'type': 'command', 'command': {'type': 'place_tile', 'position': pos, 'tile': 0}})
+    check(not denied.get('ok'), 'ordinary commands cannot alter fixed geographic ownership')
+    invalid = a.request({'type': 'command', 'command': {'type': 'place_tile', 'position': [1e20, 0], 'tile': 5}})
+    check(not invalid.get('ok'), 'out-of-bounds commands rejected before allocation')
+    admin.admin('spawn_entity', entity='test-cargo', position=pos, inventory={'wood': 17, 'stone': 4})
+    admin.admin('transfer_entity', id='cargo-transfer', source=domain_a, entity='test-cargo', position=homes[1]['center'])
+    source = admin.admin('snapshot', domain=domain_a)['state']
+    destination = admin.admin('snapshot', domain=domain_b)['state']
+    check('test-cargo' not in source['entities'] and destination['entities']['test-cargo']['inventory'] == {'wood': 17, 'stone': 4} and not destination['entities']['test-cargo']['frozen'], 'cross-host transfer preserves cargo with one active owner')
+    admin.admin('transfer_entity', id='cargo-transfer', source=domain_a, entity='test-cargo', position=homes[1]['center'])
+    check('test-cargo' in admin.admin('snapshot', domain=domain_b)['state']['entities'], 'transfer retry is idempotent')
+    old = admin.admin('ensure', domain=domain_a)
+    target = next(h['id'] for h in admin.admin('status')['hosts'] if h['id'] != old['host'])
+    migrated = admin.admin('migrate', domain=domain_a, destination_host=target)
+    after = admin.admin('snapshot', domain=domain_a)
+    check(migrated['epoch'] > old['epoch'] and after['state']['edits'][f'{pos[0]}:{pos[1]}:2'] == 5, 'whole-domain migration retains edits and advances ownership epoch')
+    # A trusted stale host request must still be rejected by PostgreSQL fencing.
+    stale = Peer(int(old['endpoint']['port']), {'type': 'internal', 'secret': cluster.secret}, ca=cluster.tls_ca)
+    stale.send({'type': 'rpc', 'id': 'stale', 'request': {'domain': domain_a, 'epoch': old['epoch'], 'action': 'snapshot'}})
+    rejected = stale.until(lambda m: m.get('id') == 'stale')
+    check(not rejected.get('ok') and 'fenced' in rejected.get('error', ''), 'stale actor ownership is fenced after migration')
+    stale.close()
+    # Kill the actual owner without shutdown; recover after its DB lease expires.
+    owner = admin.admin('ensure', domain=domain_a)['host']
+    admin.admin('spawn_entity', entity='recover-cargo', position=pos, inventory={'food': 9})
+    prepared = admin.admin('transfer_entity', id='prepared-transfer', source=domain_a, entity='recover-cargo', position=homes[1]['center'], prepare_only=True)
+    check(prepared['status'] == 'prepared', 'transfer intent is durably prepared before activation')
+    cluster.kill_host(owner)
+    time.sleep(8.5)
+    recovered = admin.admin('ensure', domain=domain_a)
+    check(recovered['host'] != owner and admin.admin('snapshot', domain=domain_a)['state']['edits'][f'{pos[0]}:{pos[1]}:2'] == 5, 'abrupt host failure recovers durable domain state on another process')
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        state = admin.admin('snapshot', domain=domain_b)['state']
+        if 'recover-cargo' in state['entities']:
+            break
+        time.sleep(.25)
+    check(state['entities'].get('recover-cargo', {}).get('inventory') == {'food': 9}, 'prepared transfer completes through recovery without losing cargo')
+    a.close()
+    a = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': tokens[0]}, ca=cluster.tls_ca)
+    check(a.welcome['home'] == homes[0], 'reconnection preserves the player claim')
+    replay = a.request({'type': 'command', 'id': 'persistent-command', 'command': command})
+    check(replay.get('ok'), 'command replay remains deduplicated after migration and host failure')
+    cluster.start_process(owner)
+    check(sum(h['live'] for h in admin.admin('status')['hosts']) == 3, 'a restarted simulation process registers a fresh boot identity')
+    # Gateway restart drops connections; clients reconnect without world rollback.
+    for peer in (a, b, admin):
+        peer.close()
+    cluster.processes['control'].terminate()
+    cluster.processes['control'].wait(timeout=15)
+    cluster.start_process('control')
+    a = Peer(cluster.port, {'type': 'hello', 'protocol': 1, 'credential': tokens[0]}, ca=cluster.tls_ca)
+    admin = Peer(cluster.port, {'type': 'admin', 'secret': cluster.secret}, ca=cluster.tls_ca)
+    check(a.welcome['home'] == homes[0] and admin.admin('snapshot', domain=domain_a)['state']['edits'][f'{pos[0]}:{pos[1]}:2'] == 5, 'gateway restart retains claims and committed construction')
+    a.close()
+    admin.close()
+    client_args = [godot(), '--path', str(ROOT)]
+    if not visual:
+        client_args.append('--headless')
+    client_args += ['--resolution', '1280x800', '--script', 'tests/cluster_client_test.gd', '--', str(cluster.port), str(cluster.tls_ca or ''), str(cluster.directory / 'client.png')]
+    client = subprocess.run(client_args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+    (cluster.directory / 'client.log').write_text(client.stdout)
+    check(client.returncode == 0 and 'CLIENT_RESULT: PASS' in client.stdout and 'SCRIPT ERROR:' not in client.stdout and '\nERROR:' not in client.stdout, 'production Godot client streams, edits, evicts, and reconnects: '+client.stdout[-3000:])
+    # Unit + native worker stress uses this actual PostgreSQL instance.
+    env = dict(os.environ, EW_TEST_DSN=cluster.dsn)
+    subprocess.run([str(ROOT / 'builds/native/cmake/kernel_test')], env=env, check=True)
+    print('CLUSTER_RESULT: PASS', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--directory', type=Path)
+    parser.add_argument('--tls', action='store_true')
+    parser.add_argument('--visual', action='store_true')
+    args = parser.parse_args()
+    directory = args.directory or ROOT / '.cluster' / ('test-' + secrets.token_hex(4))
+    with Cluster(directory, 3, free_port(), workers=2, tls=args.tls) as cluster:
+        exercise(cluster, args.visual)
+
+
+if __name__ == '__main__':
+    main()

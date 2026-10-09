@@ -1,0 +1,33 @@
+#pragma once
+namespace ew {
+inline constexpr const char *SCHEMA = R"SQL(
+CREATE TABLE IF NOT EXISTS worlds (id text PRIMARY KEY, manifest jsonb NOT NULL, claim_page bigint NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS hosts (
+ world text REFERENCES worlds(id), id text, boot text NOT NULL, endpoint jsonb NOT NULL,
+ expires timestamptz NOT NULL, PRIMARY KEY(world,id));
+CREATE TABLE IF NOT EXISTS domains (
+ world text REFERENCES worlds(id), id text, host text NOT NULL, boot text NOT NULL,
+ epoch bigint NOT NULL DEFAULT 1, lease_until timestamptz NOT NULL,
+ version bigint NOT NULL DEFAULT 0, state jsonb NOT NULL,
+ PRIMARY KEY(world,id));
+CREATE INDEX IF NOT EXISTS domains_host ON domains(world,host,boot);
+CREATE TABLE IF NOT EXISTS players (
+ world text REFERENCES worlds(id), id text, island text NOT NULL, home jsonb NOT NULL,
+ PRIMARY KEY(world,id), UNIQUE(world,island));
+CREATE TABLE IF NOT EXISTS commands (
+ world text REFERENCES worlds(id), player text, id text, domain text NOT NULL,
+ result jsonb NOT NULL, PRIMARY KEY(world,player,id));
+CREATE TABLE IF NOT EXISTS entities (
+ world text REFERENCES worlds(id), id text, domain text NOT NULL,
+ PRIMARY KEY(world,id));
+CREATE TABLE IF NOT EXISTS transfers (
+ world text REFERENCES worlds(id), id text, source text NOT NULL, destination text NOT NULL,
+ entity text NOT NULL, status text NOT NULL CHECK(status IN ('prepared','committed')),
+ payload jsonb NOT NULL, PRIMARY KEY(world,id));
+CREATE TABLE IF NOT EXISTS outbox (
+ world text REFERENCES worlds(id), id bigint GENERATED ALWAYS AS IDENTITY,
+ domain text NOT NULL, version bigint NOT NULL, payload jsonb NOT NULL,
+ delivered boolean NOT NULL DEFAULT false, PRIMARY KEY(world,id));
+CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(world,domain,id) WHERE NOT delivered;
+)SQL";
+}

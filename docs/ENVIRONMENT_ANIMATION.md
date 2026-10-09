@@ -53,12 +53,9 @@ image-generation prompt are in [the asset notes](../asset/animations/README.md).
 ## Rendering boundary
 
 `EnvironmentAnimationAtlas` appends strips to the immutable runtime atlas once
-per content configuration. `TileVisuals.animation_region()` separates canonical
-static rectangles from playback rectangles. IDs, connectivity and mod visual
-inheritance retain their mappings. Custom mod artwork remains static;
-definitions inheriting supported built-in art receive its animation. If a mod
-atlas has no space under the existing 4096-pixel height budget, foliage/grass
-retain their original static art. Water still animates.
+per built-in catalog. `TileVisuals.animation_region()` separates canonical
+static rectangles from playback rectangles. Connectivity and original atlas
+regions remain fixed. Compilation has a 4096-pixel height budget.
 
 The 2D fallback has two meshes per chunk. Workers read frozen values, and foliage
 overhangs are clipped into each chunk from the same neighboring snapshot. Custom
@@ -79,11 +76,8 @@ Cloud drift uses the unwrapped clock and continues across the foliage loop.
 Set `WorldRenderer.environmental_animation = false` to restore rest appearance.
 `set_animation_time(seconds)` fixes the presentation clock for captures/tests;
 `set_animation_time()` returns to GPU playback. These controls belong to
-rendering. Motion changes no cells, revisions, save schemas, generation versions,
-mod state or network traffic. Existing saved worlds display motion on load;
-a new world is not required. Co-op clients can have different cosmetic phases
-without changing authoritative state. The public mod SDK has no custom
-animation-registration API yet.
+rendering. Motion changes no cells, revisions, generation versions or network
+traffic. Clients can have different cosmetic phases without changing authority.
 
 Exports include the pose JSON and imported native textures. The generated water
 source and development tools are excluded from shipped packs.
@@ -94,16 +88,9 @@ source and development tools are excluded from shipped packs.
 independent CPU reference at integer/fractional zoom and pan.
 `environment_animation_test.gd` checks native poses, fixed bases/soil, safe
 water/grass pixels, chunk seams, phase after rebuilding, unchanged world
-snapshots, and stable mesh/node counts during playback. Both run with
-`tools/validate.py --visual --export`, alongside fast pans, exported packs and
-real ENet processes.
-
-On 2026-10-04, Godot 4.7.2 Compatibility on Apple M2 passed the full suite with
-animation enabled. The 512×512 fast-pan test at 1280×800 and 2400 world pixels/s
-recorded zero missing visible chunks, 0.414 ms renderer CPU time and 16.757 ms
-total frame time at the 95th percentile. Animation checks retained identical
-mesh objects, node counts and world snapshots throughout playback. These
-measurements cover this terrain prototype, without colony simulation.
+snapshots, and stable mesh/node counts during playback. Run these with
+`python3 tools/validate.py --visual`; logs and captures are written to
+`builds/validation`. These checks do not establish gameplay or player capacity.
 
 Capture sixteen seconds of woodland/water and fields from generated seed 99:
 
@@ -115,4 +102,4 @@ ffmpeg -framerate 24 -i /tmp/environment-preview/frame-%04d.png \
 ```
 
 The tool uses the production renderer at a fixed 24 Hz presentation clock. It
-does not edit or save the generated preview world.
+does not persist the generated preview world.

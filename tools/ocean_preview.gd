@@ -5,7 +5,6 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	Engine.max_fps = 60
 	var args = OS.get_cmdline_user_args()
 	var directory = args[0] if not args.is_empty() else "user://ocean-previews"
@@ -68,10 +67,6 @@ func _run() -> void:
 		viewport.add_child(renderer)
 		var world = WorldData.new(size, seed_value)
 		world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(), "start": [plan.start.x, plan.start.y], "streaming": ProceduralTerrain.descriptor()}
-		var stream = TerrainStream.new()
-		stream.prefetch_regions = 0
-		root.add_child(stream)
-		stream.bind_world(world)
 		renderer.bind_world(world)
 		var focuses = [{"name": "island-landscape", "cell": Vector2(plan.island_groups[0].center), "zoom": 1.0}]
 		if not ruins.is_empty():
@@ -79,7 +74,7 @@ func _run() -> void:
 		for focus in focuses:
 			renderer.scale = Vector2.ONE * focus.zoom
 			renderer.position = Vector2(viewport.size) * 0.5 - focus.cell * WorldTypes.CELL_SIZE * focus.zoom
-			stream.request_view(renderer.visible_cell_rect())
+			materialize_view(world, renderer.streaming_cell_rect().grow(WorldTypes.CHUNK_SIZE))
 			await process_frame
 			var deadline = Time.get_ticks_msec() + 30000
 			while not renderer.is_idle() and Time.get_ticks_msec() < deadline:
@@ -93,3 +88,13 @@ func _run() -> void:
 			viewport.get_texture().get_image().save_png(directory.path_join(focus.name + ".png"))
 	print("OCEAN_PREVIEW: ", directory, "; ", plan.archipelagos.size(), " archipelagos; ", sites.size(), " island groups")
 	quit(0)
+
+func materialize_view(world: WorldData, area: Rect2i):
+	var first = ProceduralTerrain.region_at(area.position)
+	var last = ProceduralTerrain.region_at(area.end - Vector2i.ONE)
+	var profile = TerrainGenerationProfile.from_dictionary(world.generation_info.profile)
+	for y in range(first.y, last.y + 1):
+		for x in range(first.x, last.x + 1):
+			var coords = Vector2i(x, y)
+			if not world.regions.has(coords):
+				world.install_region(coords, ProceduralTerrain.generate_region(coords, world.map_size, world.world_seed, profile, world.content))

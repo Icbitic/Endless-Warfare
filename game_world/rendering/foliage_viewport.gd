@@ -282,7 +282,7 @@ func _instances(mesh: Mesh, buffer: PackedFloat32Array, material: Material) -> M
 	instances.mesh = mesh
 	instances.instance_count = buffer.size() / FoliageChunkBuilder.INSTANCE_FLOATS
 	instances.buffer = buffer
-	# Mod foliage may be 64 pixels wide, including an overhang beyond its cell.
+	# Bounds include foliage that overhangs its owning cell.
 	instances.custom_aabb = AABB(Vector3(-72, -10, -72 * FoliageChunkBuilder.GROUND_SCALE), Vector3(400, 96, 400 * FoliageChunkBuilder.GROUND_SCALE))
 	var view = MultiMeshInstance3D.new()
 	view.multimesh = instances

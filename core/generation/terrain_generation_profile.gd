@@ -3,7 +3,7 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 21
+const VERSION = 22
 const DEFAULTS = {
 	"coast_roughness": 0.55, "river_probability": 0.0, "pond_density": 1.0,
 	"mud_density": 1.0, "island_density": 1.0, "farm_density": 1.0,
@@ -96,7 +96,7 @@ static func valid_metadata(value: Variant, size: int) -> bool:
 	if value.is_empty(): # Hand-authored finite worlds have no procedural recipe.
 		return true
 	var version: Variant = value.get("version")
-	if value.size() not in [3, 4] or not SaveService.integer(version, VERSION, VERSION) or from_dictionary(value.get("profile")) == null:
+	if value.size() not in [3, 4] or not DataChecks.integer(version, VERSION, VERSION) or from_dictionary(value.get("profile")) == null:
 		return false
 	for key in value:
 		if key not in ["version", "profile", "start", "geography", "streaming"]:
@@ -109,7 +109,7 @@ static func valid_metadata(value: Variant, size: int) -> bool:
 		return false
 	var start: Variant = value.get("start")
 	if size == 0:
-		return value.has("streaming") and SaveService.pair(start, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true)
+		return value.has("streaming") and DataChecks.pair(start, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true)
 	if not start is Array or start.size() != 2:
 		return false
 	for coordinate in start:

@@ -125,7 +125,7 @@ func _stamp(world: WorldData, context: TerrainGenerationContext, area: Rect2i, g
 		if missing.has(local):
 			continue
 		var pos: Vector2i = area.position + local
-		world.set_cell(pos.x, pos.y, WorldTypes.Layer.FENCE, WorldTypes.Tile.WOODDEN_FENCE)
+		world.set_cell(pos.x, pos.y, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
 		result.fence_cells += 1
 	var phase = rng.randi_range(0, 2)
 	for bounds in cultivation.beds:

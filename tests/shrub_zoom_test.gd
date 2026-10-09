@@ -51,7 +51,6 @@ func differences(first: Image, second: Image) -> Vector3i:
 	return Vector3i(count, crown_pixels, largest_crown_change)
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var args = OS.get_cmdline_user_args()
 	directory = args[0] if not args.is_empty() else "user://shrub-zoom"
 	DirAccess.make_dir_recursive_absolute(directory)

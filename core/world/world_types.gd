@@ -1,12 +1,12 @@
 class_name WorldTypes
 extends RefCounted
 
-# IDs are part of the save format. Append IDs; never reorder existing entries.
+# Built-in IDs are pinned by the world manifest and generated native rules.
 enum Layer { TERRAIN, PATH, FLOOR, FENCE, WALL, PLANT }
 enum Tile {
-	LAND, WATER, DIRT_ROAD, STONE_ROAD, CEMENT_ROAD, MUD_ROAD,
-	CLEAN_FLOOR, CRACKED_FLOOR, CRACKED_FLOOR2, WOODDEN_FENCE,
-	BLACK_WALL, TREE, DEAD_TREE, BUSH, MUD, BRIDGE,
+	LAND, WATER, DIRT_ROAD, STONE_ROAD, CEMENT_ROAD,
+	CLEAN_FLOOR, CRACKED_FLOOR, CRACKED_FLOOR2, FENCE,
+	WALL, TREE, DEAD_TREE, BUSH, MUD, BRIDGE,
 	TILLED_SOIL, YOUNG_CROPS, RIPE_CROPS, SAND, WET_SAND
 }
 const CELL_SIZE = 8

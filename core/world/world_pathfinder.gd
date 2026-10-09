@@ -13,11 +13,13 @@ func bind_world(value: WorldData):
 		world.cells_changed.disconnect(_invalidate)
 		world.region_loaded.disconnect(_region_changed)
 		world.region_unloaded.disconnect(_region_changed)
+		world.chunk_changed.disconnect(_region_changed)
 	world = value
 	_cache.clear()
 	world.cells_changed.connect(_invalidate)
 	world.region_loaded.connect(_region_changed)
 	world.region_unloaded.connect(_region_changed)
+	world.chunk_changed.connect(_region_changed)
 
 func find_path(start: Vector2i, end: Vector2i) -> Dictionary:
 	# `cells` are canonical integer addresses. Ocean `path` points are local to

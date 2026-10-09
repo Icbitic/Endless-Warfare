@@ -32,7 +32,7 @@ func _process(_delta: float) -> void:
 	_loading.hide()
 	if session and session.world and session.world.is_procedural():
 		var area = renderer.visible_cell_rect()
-		session.terrain_stream.request_view(area)
+		session.terrain_stream.request_view(renderer.streaming_cell_rect())
 		if not session.world.is_area_loaded(area):
 			_loading.text = "Loading terrain…" if session.terrain_stream.last_error == OK else "Unable to load this area"
 			_loading.show()

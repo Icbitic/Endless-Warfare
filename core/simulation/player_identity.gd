@@ -1,8 +1,7 @@
 class_name PlayerIdentity
 extends RefCounted
 
-# A private co-op credential, kept outside world saves. Online accounts can
-# replace this identity provider without changing persisted island claims.
+# A private bearer credential. The server stores only its hash.
 const PATH = "user://player.identity"
 
 static func load_local() -> String:
@@ -15,4 +14,7 @@ static func load_local() -> String:
 	if file:
 		file.store_string(token)
 		file.flush()
+		file.close()
+		if OS.has_feature("linux") or OS.has_feature("macos"):
+			FileAccess.set_unix_permissions(PATH, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
 	return token

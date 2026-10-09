@@ -62,42 +62,11 @@ func _run():
 			var edge_world = WorldData.new(size, seed_value)
 			check(generator.generate(edge_world, rough) == OK, "extreme supported geography generates")
 			_check_ocean_margin(edge_world)
-	var document = SaveService.encode(first)
-	var restored = SaveService.decode(JSON.parse_string(JSON.stringify(document)))
-	check(restored.error == OK, "generation metadata and decorated world validate through JSON")
-	if restored.error == OK:
-		check(restored.world.snapshot() == first.snapshot(), "all generated data survives save round trip")
-	for old_version in [1, 2]:
-		var unsupported = document.duplicate(true)
-		unsupported.version = old_version
-		check(SaveService.decode(unsupported).error == ERR_FILE_UNRECOGNIZED, "previous save codecs are rejected")
-	var old_generation = document.duplicate(true)
-	old_generation.world.generation.version = TerrainGenerationProfile.VERSION - 1
-	check(SaveService.decode(old_generation).error != OK, "previous generation recipes are rejected")
-	var invalid = document.duplicate(true)
-	invalid.world.generation.profile.max_ruins = 1000000000000.0
-	check(SaveService.decode(invalid).error != OK, "untrusted oversized profile rejected")
-	invalid = document.duplicate(true)
-	invalid.world.generation.profile.erase("mud_density")
-	check(SaveService.decode(invalid).error != OK, "current generator metadata requires its soil setting")
-	invalid = document.duplicate(true)
-	invalid.world.generation.profile.mud_density = -1.0
-	check(SaveService.decode(invalid).error != OK, "invalid mud density rejected")
-	invalid = document.duplicate(true)
-	invalid.world.generation.profile.erase("island_density")
-	check(SaveService.decode(invalid).error != OK, "current metadata requires its island setting")
-	invalid = document.duplicate(true)
-	invalid.world.generation.profile.island_density = -1.0
-	check(SaveService.decode(invalid).error != OK, "invalid island density rejected")
-	invalid = document.duplicate(true)
-	invalid.world.generation.profile.erase("farm_density")
-	check(SaveService.decode(invalid).error != OK, "current metadata requires its farm setting")
-	invalid = document.duplicate(true)
-	invalid.world.generation.profile.farm_density = -1.0
-	check(SaveService.decode(invalid).error != OK, "invalid farm density rejected")
-	invalid = document.duplicate(true)
-	invalid.world.generation.start = [-1, 0]
-	check(SaveService.decode(invalid).error != OK, "out of bounds generation start rejected")
+	check(TerrainGenerationProfile.valid_metadata(first.generation_info, first.map_size), "current metadata validates")
+	for key in ["max_ruins", "mud_density", "island_density", "farm_density"]:
+		var invalid = first.generation_info.duplicate(true)
+		invalid.profile[key] = -1.0
+		check(not TerrainGenerationProfile.valid_metadata(invalid, first.map_size), "invalid profile setting rejected: " + key)
 	for seed_value in [1, 42, 12345, 99]:
 		var world = WorldData.new(256, seed_value)
 		var started = Time.get_ticks_msec()
@@ -350,8 +319,6 @@ func _check_farm_fixtures() -> void:
 			blocked.world.set_cell(x, y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR)
 	untouched = blocked.world.snapshot()
 	check(FarmsPass.new().generate(blocked.world, blocked.context).sites.is_empty() and blocked.world.snapshot() == untouched, "infeasible farms leave no orphan paths or partial fences")
-	var saved = SaveService.decode(JSON.parse_string(JSON.stringify(SaveService.encode(first.world))))
-	check(saved.error == OK and saved.world.snapshot() == first.world.snapshot(), "farm soil, crop stages and fences survive saves")
 	var generator = TerrainGenerator.new()
 	var decorated = WorldData.new(256, 42)
 	var undecorated = WorldData.new(256, 42)

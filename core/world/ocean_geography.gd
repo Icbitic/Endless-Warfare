@@ -44,7 +44,7 @@ static func valid(value: Variant, size: int) -> bool:
 		if not arch.get("island_groups") is Array or arch.island_groups.size() < 2 or arch.island_groups.size() > 4:
 			return false
 		for member in arch.island_groups:
-			if not SaveService.integer(member, 0, groups.size() - 1) or seen_groups.has(int(member)):
+			if not DataChecks.integer(member, 0, groups.size() - 1) or seen_groups.has(int(member)):
 				return false
 			seen_groups[int(member)] = index
 	if seen_groups.size() != groups.size():
@@ -53,17 +53,17 @@ static func valid(value: Variant, size: int) -> bool:
 		var group: Variant = groups[index]
 		if not group is Dictionary or group.size() != 6 or group.get("id") != index or not _valid_rect(group.get("bounds"), size):
 			return false
-		if group.get("archipelago") != seen_groups[index] or not SaveService.pair(group.get("start"), 0, size - 1, true):
+		if group.get("archipelago") != seen_groups[index] or not DataChecks.pair(group.get("start"), 0, size - 1, true):
 			return false
 		var bounds = _restore_rect(group.bounds)
 		if not _restore_rect(arches[seen_groups[index]].bounds).encloses(bounds) or not bounds.has_point(Vector2i(group.start[0], group.start[1])):
 			return false
 		if not group.get("islands") is Array or group.islands.is_empty() or group.islands.size() > MAX_ISLANDS:
 			return false
-		if not SaveService.integer(group.get("main_island"), 0, islands.size() - 1) or group.main_island not in group.islands:
+		if not DataChecks.integer(group.get("main_island"), 0, islands.size() - 1) or group.main_island not in group.islands:
 			return false
 		for member in group.islands:
-			if not SaveService.integer(member, 0, islands.size() - 1) or seen_islands.has(int(member)):
+			if not DataChecks.integer(member, 0, islands.size() - 1) or seen_islands.has(int(member)):
 				return false
 			seen_islands[int(member)] = index
 	if seen_islands.size() != islands.size():
@@ -74,7 +74,7 @@ static func valid(value: Variant, size: int) -> bool:
 		if not island is Dictionary or island.size() != 4 or island.get("id") != index or island.get("island_group") != seen_islands[index] or not _valid_rect(island.get("bounds"), size):
 			return false
 		var bounds = _restore_rect(island.bounds)
-		if not _restore_rect(groups[seen_islands[index]].bounds).encloses(bounds) or not SaveService.integer(island.get("cells"), 1, bounds.get_area()):
+		if not _restore_rect(groups[seen_islands[index]].bounds).encloses(bounds) or not DataChecks.integer(island.get("cells"), 1, bounds.get_area()):
 			return false
 		total += int(island.cells)
 	return total <= size * size
@@ -95,7 +95,7 @@ static func _valid_rect(value: Variant, size: int) -> bool:
 	if not value is Array or value.size() != 4:
 		return false
 	for number in value:
-		if not SaveService.integer(number, 0, size):
+		if not DataChecks.integer(number, 0, size):
 			return false
 	return value[2] > 0 and value[3] > 0 and value[0] + value[2] <= size and value[1] + value[3] <= size
 

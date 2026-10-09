@@ -22,3 +22,6 @@ data_*/
 .DS_Store
 builds/
 __pycache__/
+
+bin/
+.cluster/

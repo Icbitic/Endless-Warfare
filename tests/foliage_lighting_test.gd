@@ -39,23 +39,19 @@ func differences(first: Image, second: Image, rect: Rect2i) -> int:
 	return count
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var args = OS.get_cmdline_user_args()
 	directory = args[0] if not args.is_empty() else "user://foliage-pixels"
 	DirAccess.make_dir_recursive_absolute(directory)
-	var registry = ContentRegistry.new()
-	check(registry.patch_tile("fixture", "core:black_wall", {"rendering": {"shadow_height": 3}}) == OK, "content mods can set caster height")
-	check(registry.register_tile("fixture", {"id": "fixture:bad", "layer": 0, "visual": {"base": "core:land"}, "rendering": {"grass_density": 4}}) == ERR_INVALID_DATA, "unbounded grass density is rejected")
-	check(registry.freeze([], {}) == OK, "rendering metadata freezes")
+	var registry = ContentCatalog.new()
 	var world = WorldData.new(64, 29, registry)
 	world.notifications_enabled = false
 	for y in range(5, 59):
 		for x in range(5, 59):
 			world.set_cell(x, y, 0, WorldTypes.Tile.LAND)
 	for x in range(12, 26):
-		world.set_cell(x, 19, WorldTypes.Layer.WALL, WorldTypes.Tile.BLACK_WALL)
+		world.set_cell(x, 19, WorldTypes.Layer.WALL, WorldTypes.Tile.WALL)
 	for y in range(10, 50):
-		world.set_cell(10, y, WorldTypes.Layer.WALL, WorldTypes.Tile.BLACK_WALL)
+		world.set_cell(10, y, WorldTypes.Layer.WALL, WorldTypes.Tile.WALL)
 	for y in range(26, 38):
 		for x in range(28, 36):
 			world.set_cell(x, y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR)
@@ -136,7 +132,7 @@ func _run() -> void:
 			var cell = coords * 32 + Vector2i(floori(point.x / 8), floori(point.z / FoliageChunkBuilder.GROUND_SCALE / 8))
 			check(world.get_cell(cell.x, cell.y, 0) == WorldTypes.Tile.LAND and world.get_cell(cell.x, cell.y, 1) < 0 and world.get_cell(cell.x, cell.y, 2) < 0 and world.get_cell(cell.x, cell.y, 4) < 0, "grass roots stay off water, paths, floors and walls")
 	var old_shadow = await capture(0.0, 1)
-	world.set_cell(31, 29, WorldTypes.Layer.WALL, WorldTypes.Tile.BLACK_WALL)
+	world.set_cell(31, 29, WorldTypes.Layer.WALL, WorldTypes.Tile.WALL)
 	await settle()
 	check(differences(old_shadow, await capture(0.0, 1), Rect2i(32 * 8 + 16, 28 * 8 + 16, 16, 24)) > 0, "a caster edit updates shadows across a chunk seam without rebuilding receiver meshes")
 	renderer.wind_strength = 1.0

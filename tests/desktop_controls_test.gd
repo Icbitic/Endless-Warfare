@@ -73,16 +73,15 @@ func primary_modifier() -> int:
 	return KEY_MASK_META if OS.has_feature("macos") else KEY_MASK_CTRL
 
 func make_game(path: String):
-	root.get_node("Settings").saven_path = path
-	root.get_node("Settings").save_before_quit = false
 	game = load("res://Main.tscn").instantiate()
 	game.auto_start = false
-	game.mod_roots.clear()
 	root.add_child(game)
 	current_scene = game
 	var world := WorldData.new(256, 17, game.session.content)
+	world.generation_info = {"start": [128, 128]}
 	WorldCommands.place_tile(world, Vector2i(128, 128), WorldTypes.Tile.LAND)
-	check(game.session.replace_world(world, 23) == OK, "fixture world is configured")
+	game.session.world = world
+	game.session.world_replaced.emit(world)
 	game.session.set_physics_process(false)
 	game.camera.set_process(false)
 
@@ -97,7 +96,7 @@ func _run():
 	var path := "user://desktop-controls-" + str(OS.get_process_id())
 	make_game(path)
 	# Test close routing without ending this process; actual exit is tested below
-	# in child processes using the production Main callback and private saves.
+	# in child processes using the production Main callback.
 	game.desktop_shortcuts.close_requested.disconnect(game.request_close)
 	game.desktop_shortcuts.close_requested.connect(func(): closes += 1)
 	game.desktop_shortcuts.save_requested.connect(func(): saves += 1)
@@ -113,10 +112,7 @@ func _run():
 	check(game.camera.position.is_zero_approx(), "close shortcuts do not move the camera")
 	key(KEY_S, true, primary_modifier())
 	key(KEY_S, false)
-	await game.persistence.wait_idle()
-	check(saves == 1 and FileAccess.file_exists(path.path_join(SaveService.FILE_NAME)), "primary+S reaches production saving")
-	var saved := SaveService.load_game(path, game.session.content)
-	check(saved.error == OK and saved.tick == 23, "keyboard save retains authoritative state")
+	check(saves == 1, "primary+S is handled without moving the camera")
 	key(KEY_F, true, KEY_MASK_META | KEY_MASK_CTRL)
 	key(KEY_F, false)
 	key(KEY_F11)
@@ -138,7 +134,6 @@ func _run():
 	key(KEY_W, true, primary_modifier())
 	key(KEY_W, false)
 	check(saves == 2 and closes == 3 and console.input_line.text == before_text, "save/close work with console focus without inserting text")
-	await game.persistence.wait_idle()
 	console.toggle_console()
 
 	# Navigation gestures and Control-click (macOS secondary click) must not edit.
@@ -148,17 +143,14 @@ func _run():
 	click()
 	drag(Vector2(40, 20))
 	click(false)
-	game.session.step()
 	check(game.session.world.revision == revision and game.camera.position.is_equal_approx(Vector2(-20, -10)), "plain click-drag pans without painting an active editor tool")
 	game.camera.restore_view(Vector2.ZERO, Vector2(2, 2))
 	click(true, KEY_MASK_CTRL)
 	click(false)
-	game.session.step()
 	check(game.session.world.revision == revision, "macOS Control-click never paints")
 	click()
 	click(false)
-	game.session.step()
-	check(game.session.world.revision > revision, "ordinary left-click still reaches the editor")
+	check(game.session.world.revision == revision, "a disconnected client cannot modify authoritative terrain")
 	game.map.is_pen_down = false
 	var overlay := CanvasLayer.new()
 	root.add_child(overlay)
@@ -173,45 +165,34 @@ func _run():
 	check(game.camera.position.is_zero_approx(), "dragging a UI control does not pan the world")
 	overlay.queue_free()
 
-	for mode in ["primary-w", "primary-q", "window", "remote", "inflight"]:
+	for mode in ["primary-w", "primary-q", "window"]:
 		var output: Array = []
 		var child_path: String = path + "-" + mode
 		var exit_code := OS.execute(OS.get_executable_path(), ["--path", ProjectSettings.globalize_path("res://"), "--headless", "--script", "res://tests/desktop_controls_test.gd", "--", "--close-probe", child_path, mode], output, true)
 		var log_text := "\n".join(output)
 		check(exit_code == 0 and "DESKTOP_CLOSE: PASS" in log_text and not "ERROR:" in log_text, "production close process " + mode + ": " + log_text)
-		var result := SaveService.load_game(child_path, game.session.content)
-		check(result.error == OK and result.world.world_seed == 17 and result.tick == (24 if mode == "inflight" else 23), "close autosave and retained remote-world policy: " + mode)
-		ModFixture.remove_tree(child_path)
-	ModFixture.remove_tree(path)
 	print("DESKTOP_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
 
 func _close_probe(path: String, mode: String):
 	make_game(path)
-	root.get_node("Settings").save_before_quit = true
-	if mode == "remote":
-		check(game.save_game() == OK, "local save before joining")
-		check(game.session.replace_world(WorldData.new(256, 18, game.session.content), 0, true) == OK, "retained remote world")
-	if mode == "inflight":
-		game.save_game_async()
-		game.session.tick = 24
-		game.session.world.set_cell(127, 128, 0, WorldTypes.Tile.LAND)
 	if mode == "window":
 		game.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	else:
 		key(KEY_Q if mode == "primary-q" else KEY_W, true, primary_modifier())
 	check(game._closing and game.camera.position.is_zero_approx(), "actual close callback runs without camera movement")
 	print("DESKTOP_CLOSE: ", "PASS" if failures == 0 else "FAIL", " ", mode)
-	# Let the production close coroutine finish the active write, capture the
-	# latest state, commit it and then terminate this process.
+	# The production callback disconnects and terminates the client.
 	if failures > 0:
 		quit(1)
 
 func _native_probe(path: String):
 	make_game(path)
 	root.title = "Endless Warfare - macOS controls check"
-	root.get_node("Settings").save_before_quit = true
-	check(await game.session.new_world(256, 12345) == OK, "native fixture generation")
+	var generated = WorldData.new(256, 12345)
+	check(TerrainGenerator.new().generate(generated) == OK, "native fixture generation")
+	game.session.world = generated
+	game.session.world_replaced.emit(generated)
 	game.camera.set_process(true)
 	native_trace = NativeInputTrace.new()
 	native_trace.camera = game.camera
@@ -219,7 +200,6 @@ func _native_probe(path: String):
 	game.add_child(native_trace)
 	native_report = path.path_join("controls.json")
 	DirAccess.make_dir_recursive_absolute(path)
-	game.game_saved.connect(_write_native_report)
 	game.desktop_shortcuts.fullscreen_requested.connect(func(): call_deferred("_write_native_report"))
 	_write_native_report()
 	print("DESKTOP_NATIVE_READY: ", native_report)

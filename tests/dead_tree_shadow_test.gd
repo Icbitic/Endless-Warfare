@@ -68,7 +68,6 @@ func connected_shadow_reach(image: Image, foot: Vector2i, rect: Rect2i) -> float
 
 # Receiver-only contact checks catch detached shadows hidden by sprite pixels.
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	if DisplayServer.get_name() == "headless":
 		push_error("Dead-tree contact checks require a native renderer")
 		quit(1)
@@ -76,10 +75,7 @@ func _run() -> void:
 	var args = OS.get_cmdline_user_args()
 	directory = args[0] if not args.is_empty() else "user://dead-tree-shadows"
 	DirAccess.make_dir_recursive_absolute(directory)
-	var registry = ContentRegistry.new()
-	check(registry.register_tile("fixture", {"id": "fixture:dead_tree", "layer": 5, "visual": {"base": "core:dead_tree"}, "rendering": {"shadow_height": 9}}) == OK, "mod dead trees inherit contact at a different height")
-	check(registry.register_tile("fixture", {"id": "fixture:quiet_tree", "layer": 5, "visual": {"base": "core:dead_tree"}, "rendering": {"shadow_shape": "none"}}) == OK, "mods can disable dead-tree shadows")
-	check(registry.freeze([], {}) == OK, "registry frozen")
+	var registry = ContentCatalog.new()
 	var world = WorldData.new(64, 29, registry)
 	world.notifications_enabled = false
 	for y in range(4, 60):
@@ -91,11 +87,9 @@ func _run() -> void:
 	var sites = [["floor", Vector2i(22, 22), WorldTypes.Tile.DEAD_TREE],
 		["mud-seam", Vector2i(32, 32), WorldTypes.Tile.DEAD_TREE],
 		["grass", Vector2i(14, 44), WorldTypes.Tile.DEAD_TREE],
-		["mod-mud", Vector2i(46, 18), registry.resolve("fixture:dead_tree")]]
+		["mud-interior", Vector2i(46, 18), WorldTypes.Tile.DEAD_TREE]]
 	for site in sites:
 		world.set_cell(site[1].x, site[1].y, WorldTypes.Layer.PLANT, site[2])
-	var quiet = Vector2i(46, 46)
-	world.set_cell(quiet.x, quiet.y, WorldTypes.Layer.PLANT, registry.resolve("fixture:quiet_tree"))
 	world.notifications_enabled = true
 	var saved = world.snapshot()
 	viewport = SubViewport.new()
@@ -123,7 +117,6 @@ func _run() -> void:
 			var reach = connected_shadow_reach(shadow, foot, sample_at(site[1]))
 			print("DEAD_TREE_CONTACT surface=", site[0], " sun=", slope, " foot_pixels=", pixels, " reach=", reach)
 			check(pixels > 0 and reach > 4.0, "dead-tree shadow connects its opaque foot to branches on " + site[0])
-		check(coverage(shadow, sample_at(quiet)) == 0, "disabled profile adds no root shadow")
 		renderer._foliage_pass.sun.shadow_enabled = false
 		var clear = await capture(0.0, 1)
 		for site in sites:

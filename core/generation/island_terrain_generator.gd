@@ -3,10 +3,9 @@ extends RefCounted
 
 # Complete land features own their coast, inland pools and decoration context.
 # They know nothing about region residency, worker scheduling or the LRU.
-static func generate(recipe: Dictionary, seed_value: int, settings: TerrainGenerationProfile, content: ContentRegistry, arch: Dictionary = {}) -> Dictionary:
+static func generate(recipe: Dictionary, seed_value: int, settings: TerrainGenerationProfile, content: ContentCatalog, arch: Dictionary = {}) -> Dictionary:
 	if arch.is_empty():
 		arch = OceanAtlas.archipelago(recipe.address, seed_value, settings.ocean_density, settings.ocean_island_scale)
-	var elevation = OceanElevation.new(seed_value, [arch], settings.ocean_coast_complexity)
 	var source = WorldData.new(recipe.bounds.size.x, recipe.seed, content)
 	var profile = settings.copy()
 	profile.river_probability = 0.0
@@ -19,13 +18,9 @@ static func generate(recipe: Dictionary, seed_value: int, settings: TerrainGener
 	var context = TerrainGenerationContext.new(source, profile)
 	if not recipe.habitable:
 		context.clearing_radius = 0
-	var heights = PackedFloat32Array()
-	heights.resize(context.land.size())
-	for y in range(context.size):
-		for x in range(context.size):
-			var cell = y * context.size + x
-			heights[cell] = elevation.height(recipe.bounds.position + Vector2i(x, y), recipe)
-			context.land[cell] = int(heights[cell] > 0.0)
+	var heights = TerrainKernel.new().island_grid(recipe, seed_value, [arch], settings.ocean_coast_complexity)
+	for cell in range(heights.size()):
+		context.land[cell] = int(heights[cell] > 0.0)
 	context.island_sites.append({"center": context.center, "bounds": Rect2i(0, 0, context.size, context.size), "cells": context.land.count(1)})
 	LandscapePass.new().complete(context)
 	# Every named uplift identifies one connected landmass. Suppress accidental

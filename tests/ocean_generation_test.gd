@@ -11,7 +11,6 @@ func check(condition: bool, message: String) -> void:
 		push_error("OCEAN: " + message)
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var first = _generate(512, 12345)
 	var repeated = _generate(512, 12345)
 	check(first.snapshot() == repeated.snapshot(), "same seed reproduces every ocean cell and geography record")
@@ -31,14 +30,10 @@ func _run() -> void:
 	profile.ocean_density = 2.0
 	_generate(512, 2147483647, profile)
 	_check_layout_scale()
-	_check_persistence(first)
-	_check_untrusted(first)
 	var compact_profile = TerrainGenerationProfile.new()
 	compact_profile.ocean_density = 0.0
 	var compact = WorldData.new(512, 42)
 	check(TerrainGenerator.new().generate(compact, compact_profile) == OK, "compact layout remains an explicit profile option")
-	var restored = SaveService.decode(SaveService.encode(compact))
-	check(restored.error == OK and restored.world.snapshot() == compact.snapshot(), "current compact maps round trip without regeneration")
 	print("OCEAN_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
 
@@ -122,39 +117,6 @@ func _check_channels(world: WorldData, owners: PackedInt32Array) -> void:
 			elif owners[index] != owners[cell] and distance[index] + distance[cell] <= BridgeCrossings.MAX_WATER_CELLS:
 				separated = false
 	check(separated, "distinct island_groups have no bridgeable water crossing, including via satellite chains")
-
-func _check_persistence(world: WorldData) -> void:
-	var document = SaveService.encode(world)
-	var restored = SaveService.decode(JSON.parse_string(JSON.stringify(document)))
-	check(restored.error == OK and restored.world.snapshot() == world.snapshot(), "ocean cells and complete hierarchy survive a JSON round trip")
-	var directory = "user://ocean-test-" + str(OS.get_process_id())
-	check(SaveService.save_game(directory, world, {}, 23) == OK, "SQLite commits ocean geography with the terrain")
-	var loaded = SaveService.load_game(directory)
-	check(loaded.error == OK and loaded.tick == 23 and loaded.world.snapshot() == world.snapshot(), "SQLite restores all geography and cells without regeneration")
-	ModFixture.remove_tree(directory)
-
-func _check_untrusted(world: WorldData) -> void:
-	var original = SaveService.encode(world)
-	for field in ["ocean_density", "geography"]:
-		var missing = original.duplicate(true)
-		if field == "ocean_density":
-			missing.world.generation.profile.erase(field)
-		else:
-			missing.world.generation.erase(field)
-		check(SaveService.decode(missing).error != OK, "current ocean metadata requires " + field)
-	for invalid in [-1.0, 2.1, NAN, "ocean"]:
-		var document = original.duplicate(true)
-		document.world.generation.profile.ocean_density = invalid
-		check(SaveService.decode(document).error != OK, "invalid ocean settings rejected")
-	var bad = original.duplicate(true)
-	bad.world.generation.geography.island_groups[0].main_island = 999999
-	check(SaveService.decode(bad).error != OK, "invalid island reference rejected")
-	bad = original.duplicate(true)
-	bad.world.generation.geography.archipelagos[0].island_groups.append(0)
-	check(SaveService.decode(bad).error != OK, "duplicate island group membership rejected")
-	bad = original.duplicate(true)
-	bad.world.generation.geography.islands[0].bounds[0] = world.map_size
-	check(SaveService.decode(bad).error != OK, "out-of-bounds geography rejected")
 
 func _terrain(world: WorldData) -> Array:
 	return world.snapshot().chunks.map(func(chunk): return chunk.terrain)

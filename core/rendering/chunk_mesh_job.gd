@@ -28,7 +28,7 @@ func build() -> void:
 	var ground_builder = MeshBuilder.new(visuals.texture_size)
 	var plant_builder = MeshBuilder.new(visuals.texture_size)
 	_build_terrain(ground_builder, origin)
-	for layer in range(WorldTypes.Layer.PLANT):
+	for layer in range(WorldTypes.Layer.PATH, WorldTypes.Layer.PLANT):
 		for y in range(SIZE):
 			for x in range(SIZE):
 				var pos = origin + Vector2i(x, y)
@@ -38,8 +38,6 @@ func build() -> void:
 				var mask = 0
 				var tile = cells[layer][index]
 				if not visuals.has_tile(tile) or visuals.is_bridge(tile):
-					continue
-				if layer == WorldTypes.Layer.TERRAIN and visuals.uses_terrain_corners(tile):
 					continue
 				if visuals.tile_connects(tile):
 					var bit = 0
@@ -116,7 +114,7 @@ func _build_fallback_wall_shadows(builder: MeshBuilder, origin: Vector2i) -> voi
 				builder.quad(Rect2(x * 8, y * 8, 8, 8), visuals.region(5, source, 0, pos), Vector4(0, 0, 0, 8))
 
 func _build_plants(builder: MeshBuilder, origin: Vector2i) -> void:
-	# Animated crowns and tall mod sprites can overhang their owning cell. Every
+	# Animated crowns and tall sprites can overhang their owning cell. Every
 	# chunk draws its clipped share from the same immutable neighboring snapshot.
 	# This keeps seams independent of cache installation / node drawing order.
 	var bounds = Rect2(Vector2.ZERO, Vector2(snapshot.chunk_rect(coords).size * WorldTypes.CELL_SIZE))

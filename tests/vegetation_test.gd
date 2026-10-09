@@ -12,7 +12,6 @@ func check(condition: bool, message: String):
 		push_error("VEGETATION: " + message)
 
 func _run():
-	root.get_node("Settings").save_before_quit = false
 	_check_habitat()
 	_check_density()
 	_check_eligibility()
@@ -118,7 +117,7 @@ func _check_eligibility():
 			elif x < 72:
 				world.set_cell(x, y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR)
 			else:
-				world.set_cell(x, y, WorldTypes.Layer.WALL, WorldTypes.Tile.BLACK_WALL)
+				world.set_cell(x, y, WorldTypes.Layer.WALL, WorldTypes.Tile.WALL)
 	VegetationPass.new().generate(world, context)
 	var forbidden = 0
 	for y in range(context.size):

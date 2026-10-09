@@ -39,7 +39,6 @@ func _viewport() -> SubViewport:
 	return view
 
 func _run():
-	root.get_node("Settings").save_before_quit = false
 	if DisplayServer.get_name() == "headless":
 		push_error("Terrain pixel checks require a graphical renderer")
 		quit(1)
@@ -178,7 +177,7 @@ func _mud_fixture() -> WorldData:
 		for x in range(22, 55):
 			world.set_cell(x, y, 0, WorldTypes.Tile.MUD if x < 40 else WorldTypes.Tile.LAND)
 			if (x in [22, 52] or y in [120, 127]) and x <= 52 and Vector2i(x, y) not in [Vector2i(52, 123), Vector2i(28, 120)]:
-				world.set_cell(x, y, WorldTypes.Layer.FENCE, WorldTypes.Tile.WOODDEN_FENCE)
+				world.set_cell(x, y, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
 	for crop_index in range(3):
 		var y = [121, 124, 126][crop_index]
 		for x in range(25, 50):
@@ -242,7 +241,7 @@ func _check_path_atlas(atlas: Image) -> void:
 	var original: Image = load("res://asset/Tiles.png").get_image()
 	var grass_color = original.get_pixel(0, 0)
 	var paths: TileSet = load("res://tilesets/path.tres")
-	for tile in range(WorldTypes.Tile.DIRT_ROAD, WorldTypes.Tile.MUD_ROAD + 1):
+	for tile in range(WorldTypes.Tile.DIRT_ROAD, WorldTypes.Tile.DIRT_ROAD + 1):
 		var source: TileSetAtlasSource = paths.get_source(TileCatalog.source_for(tile))
 		var regions = {source.get_tile_texture_region(source.get_meta("icon")): true}
 		for choices in source.get_meta("variants").values():
@@ -357,7 +356,7 @@ func _reference(world: WorldData, atlas: Image) -> Image:
 					var source = Rect2i(renderer._visuals.tile_region(tile, layer, mask, Vector2i(x, y)))
 					image.blend_rect(atlas, source, Vector2i(x, y) * 8)
 					overlays[1 if layer == WorldTypes.Layer.FLOOR else 3].blit_rect(atlas, source, Vector2i(x, y) * 8)
-				elif tile == WorldTypes.Tile.WOODDEN_FENCE:
+				elif tile == WorldTypes.Tile.FENCE:
 					var mask = 16
 					for entry in [[Vector2i.UP, 2], [Vector2i.LEFT, 8], [Vector2i.RIGHT, 32], [Vector2i.DOWN, 128]]:
 						if world.get_cell(x + entry[0].x, y + entry[0].y, layer) == tile:

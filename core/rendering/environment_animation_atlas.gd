@@ -41,7 +41,7 @@ static func compile(base: Image, terrain: Array[Rect2], crops: Array) -> Diction
 		x += size.x
 		row_height = maxi(row_height, size.y)
 	var height = y + row_height
-	# A mod atlas already at the texture budget keeps its static art usable.
+	# Enforce the texture budget while keeping the base atlas usable.
 	if height > 4096:
 		return {"image": base, "lookup": {}}
 	var atlas = Image.create(width, height, false, Image.FORMAT_RGBA8)

@@ -4,7 +4,7 @@ The active atlas and foliage strips remove baked ground-cast shadows so the
 directional light can cast the shadows of trees, fences and other objects once.
 Painted shading inside leaves, trunks, fence wood and other opaque artwork stays
 unchanged. Atlas coordinates, dimensions, TileSets, IDs, poses and the palette
-are preserved. Custom mod artwork is unaffected.
+are preserved.
 
 Byte-identical originals are committed in
 [`asset/originals/before-dynamic-shadows/`](../asset/originals/before-dynamic-shadows/).
@@ -20,7 +20,7 @@ shadow RGBA values and removal counts:
 Only grey cast-shadow texels with RGBA `(28,28,28,179)`, `(28,28,28,215)`,
 `(28,28,28,249)` and the faint bush speck `(44,43,44,6)` become transparent.
 All other texels, including other translucent artwork, are identical to the
-backups. The build is scoped to the three core files; it never filters mod art.
+backups. The build is scoped to the three core files.
 
 Rebuild or verify the active assets from the immutable backups:
 
@@ -39,9 +39,7 @@ baked ground shadows no longer become extruded caster geometry.
 To restore original imagery, copy each backup to the active path recorded in the
 manifest and reimport the project. The backup files themselves remain untouched.
 
-Backups have a `.gdignore` and are excluded by every export preset. The packed
-mod test confirms that the backup manifest does not ship. Native and exported
-rendering tests cover object/cloud shadow coverage and exact cleaned tree pixels.
+Backups have a `.gdignore` and are excluded by every export preset. Native rendering tests cover object/cloud shadow coverage and exact cleaned tree pixels.
 The optional 2D fallback uses the cleaned artwork without dynamic cast shadows.
 
 ## Visual edit provenance

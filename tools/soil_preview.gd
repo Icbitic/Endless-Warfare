@@ -7,7 +7,6 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	if DisplayServer.get_name() == "headless":
 		push_error("Soil previews require a native renderer")
 		quit(1)
@@ -18,7 +17,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(directory)
 	var profile = TerrainGenerationProfile.new()
 	var arch = OceanAtlas.archipelago(Vector2i.ZERO, seed_value)
-	var source = OceanTerrain.generate_island(arch.islands[0], seed_value, profile, ContentRegistry.built_in(), arch)
+	var source = OceanTerrain.generate_island(arch.islands[0], seed_value, profile, ContentCatalog.built_in(), arch)
 	if source.error != OK:
 		quit(1)
 		return

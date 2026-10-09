@@ -5,12 +5,11 @@ extends RefCounted
 const DEFINITIONS = [
 	["LAND", 0, 0], ["WATER", 0, 1],
 	["DIRT_ROAD", 1, 0], ["STONE_ROAD", 1, 1],
-	["CEMENT_ROAD", 1, 2], ["MUD_ROAD", 1, 3],
+	["CEMENT_ROAD", 1, 2],
 	["CLEAN_FLOOR", 2, 0], ["CRACKED_FLOOR", 2, 1], ["CRACKED_FLOOR2", 2, 2],
-	["WOODDEN_FENCE", 3, 0], ["BLACK_WALL", 4, 0],
+	["FENCE", 3, 0], ["WALL", 4, 0],
 	["TREE", 5, 0], ["DEAD_TREE", 5, 1], ["BUSH", 5, 2],
-	# Ground reuses the original mud art from the path atlas. The old path ID
-	# remains readable; gameplay layers need not match artwork atlas groups.
+	# Natural mud reuses the original artwork from the path atlas.
 	["MUD", 0, 3, WorldTypes.Layer.PATH],
 	# Dedicated overlay uses the original bridge sprites, not terrain painting.
 	["BRIDGE", 1, -1],

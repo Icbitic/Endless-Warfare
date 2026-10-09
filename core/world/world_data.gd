@@ -6,13 +6,12 @@ signal cells_changed(positions: Array[Vector2i])
 signal edits_changed(records: Array)
 signal region_loaded(coords: Vector2i)
 signal region_unloaded(coords: Vector2i)
+signal chunk_changed(coords: Vector2i)
 
 var map_size: int
 var world_seed: int
 var generation_info: Dictionary = {}
-var content: ContentRegistry
-var mod_state = ModStateStore.new()
-var claims = IslandClaims.new()
+var content: ContentCatalog
 var revision: int = 0
 var chunks: Dictionary[Vector2i, WorldChunkData] = {}
 var notifications_enabled: bool = true
@@ -34,7 +33,7 @@ func clip_area(area: Rect2i) -> Rect2i:
 	return area.intersection(Rect2i(-limit, -limit, limit * 2 + 1, limit * 2 + 1)) if is_ocean() else area.intersection(Rect2i(0, 0, map_size, map_size))
 
 func valid_position(value: Variant) -> bool:
-	return SaveService.pair(value, -WorldTypes.OCEAN_COORD_LIMIT if is_ocean() else 0,
+	return DataChecks.pair(value, -WorldTypes.OCEAN_COORD_LIMIT if is_ocean() else 0,
 		WorldTypes.OCEAN_COORD_LIMIT if is_ocean() else map_size - 1, true)
 
 func is_area_loaded(area: Rect2i) -> bool:
@@ -43,11 +42,11 @@ func is_area_loaded(area: Rect2i) -> bool:
 	area = clip_area(area)
 	if not area.has_area():
 		return true
-	var first = ProceduralTerrain.region_at(area.position)
-	var last = ProceduralTerrain.region_at(area.end - Vector2i.ONE)
+	var first = chunk_at(area.position)
+	var last = chunk_at(area.end - Vector2i.ONE)
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
-			if not regions.has(Vector2i(x, y)):
+			if not chunks.has(Vector2i(x, y)):
 				return false
 	return true
 
@@ -116,10 +115,36 @@ func unload_region(coords: Vector2i) -> void:
 	regions.erase(coords)
 	region_unloaded.emit(coords)
 
-func _init(size: int = 256, seed_value: int = 1, registry: ContentRegistry = null):
+func install_chunk(coords: Vector2i, chunk: WorldChunkData) -> void:
+	chunks[coords] = chunk
+	var region = ProceduralTerrain.region_at(coords * WorldTypes.CHUNK_SIZE)
+	if not regions.has(region):
+		regions[region] = {"chunks": [], "geography": {}}
+	if not regions[region].chunks.has(coords):
+		regions[region].chunks.append(coords)
+	revision += 1
+	chunk_changed.emit(coords)
+
+func unload_chunk(coords: Vector2i) -> void:
+	if not chunks.has(coords):
+		return
+	chunks.erase(coords)
+	var region = ProceduralTerrain.region_at(coords * WorldTypes.CHUNK_SIZE)
+	if regions.has(region):
+		regions[region].chunks.erase(coords)
+		if regions[region].chunks.is_empty():
+			regions.erase(region)
+	# Clients retain only the subscribed working set, never a world save.
+	for address in _region_edits.get(region, {}).keys():
+		if chunk_at(Vector2i(address.x, address.y)) == coords:
+			_terrain_edits.erase(address)
+			_region_edits[region].erase(address)
+	chunk_changed.emit(coords)
+
+func _init(size: int = 256, seed_value: int = 1, registry: ContentCatalog = null):
 	map_size = 0 if size == 0 else clampi(size, 1, WorldTypes.MAX_WORLD_SIZE)
 	world_seed = seed_value
-	content = registry if registry else ContentRegistry.built_in()
+	content = registry if registry else ContentCatalog.built_in()
 
 func contains(pos: Vector2i) -> bool:
 	if is_ocean():
@@ -175,7 +200,7 @@ func set_cell(x: int, y: int, layer: int, tile: int) -> Error:
 		chunks[coords] = WorldChunkData.new()
 	if chunks.has(coords):
 		chunks[coords].set_cell(pos - coords * WorldTypes.CHUNK_SIZE, layer, tile)
-		if is_procedural() and not regions[ProceduralTerrain.region_at(pos)].chunks.has(coords):
+		if is_procedural() and regions.has(ProceduralTerrain.region_at(pos)) and not regions[ProceduralTerrain.region_at(pos)].chunks.has(coords):
 			regions[ProceduralTerrain.region_at(pos)].chunks.append(coords)
 	revision += 1
 	if notifications_enabled:
@@ -233,8 +258,6 @@ func snapshot() -> Dictionary:
 	for coords in coordinates:
 		records.append(chunks[coords].snapshot(coords))
 	var result = {"size": map_size, "seed": world_seed, "chunks": records}
-	if is_ocean():
-		result.claims = claims.snapshot()
 	if is_procedural():
 		result.chunks = []
 		result.edits = edit_snapshot()

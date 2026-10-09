@@ -143,6 +143,7 @@ func bind_world(value: WorldData) -> void:
 		world.cells_changed.disconnect(_on_cells_changed)
 		world.region_loaded.disconnect(_on_region_changed)
 		world.region_unloaded.disconnect(_on_region_changed)
+		world.chunk_changed.disconnect(_on_chunk_changed)
 	_epoch += 1
 	world = value
 	_foliage_pass.camera_relative = world.is_ocean()
@@ -156,6 +157,7 @@ func bind_world(value: WorldData) -> void:
 	world.cells_changed.connect(_on_cells_changed)
 	world.region_loaded.connect(_on_region_changed)
 	world.region_unloaded.connect(_on_region_changed)
+	world.chunk_changed.connect(_on_chunk_changed)
 	for entry in _cache.values():
 		entry.ground.queue_free()
 		entry.plants.queue_free()
@@ -219,6 +221,12 @@ func visible_cell_rect() -> Rect2i:
 	var last = (inverse * get_viewport_rect().size) / WorldTypes.CELL_SIZE
 	return Rect2i(cell_origin + Vector2i(first.floor()), Vector2i((last - first).ceil()))
 
+func streaming_cell_rect() -> Rect2i:
+	# Request the same prefetch footprint that mesh workers consume. The stream
+	# adds its one-chunk neighbour halo before admitting network requests.
+	_update_visible_chunks()
+	return Rect2i(_last_rect.position * WorldTypes.CHUNK_SIZE, _last_rect.size * WorldTypes.CHUNK_SIZE)
+
 func set_origin(value: Vector2i) -> void:
 	cell_origin = value
 	_set_environment_parameter("presentation_origin", Vector2(posmod(value.x, 8192) * WorldTypes.CELL_SIZE, posmod(value.y, 8192) * WorldTypes.CELL_SIZE))
@@ -252,7 +260,7 @@ func _update_visible_chunks() -> void:
 		start = WorldData.chunk_at(rect.position)
 		end = WorldData.chunk_at(rect.end - Vector2i.ONE)
 		chunk_rect = Rect2i(start, end - start + Vector2i.ONE)
-		if chunk_rect.get_area() <= max_cached_chunks:
+		if chunk_rect.get_area() <= max_cached_chunks and chunk_rect.grow(1).get_area() <= TerrainStream.MAX_CHUNKS:
 			break
 	if chunk_rect == _last_rect:
 		return
@@ -364,6 +372,19 @@ func _evict() -> void:
 		_cache[oldest].plants.queue_free()
 		_foliage_pass.remove_chunk(oldest)
 		_cache.erase(oldest)
+	for coords in _versions.keys():
+		if not _cache.has(coords) and not _desired.has(coords) and not _jobs.has(coords):
+			_versions.erase(coords)
+
+func _on_chunk_changed(coords: Vector2i) -> void:
+	# A received snapshot invalidates its own mesh and the neighbouring halo,
+	# rather than rebuilding an entire 512-cell generation region per packet.
+	for y in range(coords.y - 1, coords.y + 2):
+		for x in range(coords.x - 1, coords.x + 2):
+			var affected = Vector2i(x, y)
+			_versions[affected] = _versions.get(affected, 0) + 1
+			if _cache.has(affected) and not world.is_area_loaded(world.chunk_rect(affected).grow(WorldTypes.CHUNK_SIZE)):
+				_set_visible(affected, false)
 
 func _on_cells_changed(positions: Array[Vector2i]) -> void:
 	var changed: Dictionary[Vector2i, bool] = {}

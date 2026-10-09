@@ -25,7 +25,6 @@ func settle() -> void:
 	check(false, "beach streaming settles")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	if DisplayServer.get_name() == "headless":
 		push_error("Beach pixel checks require a graphical renderer")
 		quit(1)
@@ -116,7 +115,7 @@ func _check_receivers() -> void:
 	for point in [Vector2i(26, 26), Vector2i(36, 26)]:
 		world.set_cell(point.x, point.y, WorldTypes.Layer.PLANT, WorldTypes.Tile.TREE)
 	for x in range(25, 41):
-		world.set_cell(x, 36, WorldTypes.Layer.FENCE, WorldTypes.Tile.WOODDEN_FENCE)
+		world.set_cell(x, 36, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
 	renderer.scale = Vector2.ONE * 2.0
 	renderer.position = Vector2(12, 12)
 	renderer.volumetric_foliage = true

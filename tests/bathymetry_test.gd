@@ -11,9 +11,8 @@ func check(condition: bool, message: String) -> void:
 		push_error("BATHYMETRY: " + message)
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var profile = TerrainGenerationProfile.new()
-	var content = ContentRegistry.built_in()
+	var content = ContentCatalog.built_in()
 	var low = INF
 	var high = -INF
 	var max_step = 0.0

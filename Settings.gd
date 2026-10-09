@@ -1,31 +1,19 @@
 extends Node
 
-var version: String = "0.3.0"
-var map_size: int = 0
-var world_seed: int = 12345
-var saven_path: String = "user://test_saven"
-var save_before_quit: bool = true
-var autosave_interval_seconds: int = 300
-var save_retention: int = SaveDatabase.DEFAULT_RETENTION
+var version = "0.4.0"
+var server_address = "127.0.0.1"
+var server_port = 24567
+var server_tls = false
+var server_ca = ""
 
-func _ready() -> void:
-	var file = FileAccess.open("res://settings.json", FileAccess.READ)
-	if not file:
-		push_warning("Unable to load settings.json; using defaults.")
-		return
-	var data: Variant = JSON.parse_string(file.get_as_text())
-	if not data is Dictionary:
-		push_warning("Invalid settings.json; using defaults.")
-		return
-	if data.get("map_size") == 0 or SaveService.integer(data.get("map_size"), 16, WorldTypes.MAX_WORLD_SIZE):
-		map_size = int(data.map_size)
-	if SaveService.integer(data.get("world_seed"), 0, 2147483647):
-		world_seed = int(data.world_seed)
-	if data.get("saven_path") is String and data.saven_path.begins_with("user://"):
-		saven_path = data.saven_path
-	if data.get("save_before_quit") is bool:
-		save_before_quit = data.save_before_quit
-	if SaveService.integer(data.get("autosave_interval_seconds"), 0, 3600):
-		autosave_interval_seconds = int(data.autosave_interval_seconds)
-	if SaveService.integer(data.get("save_retention"), 2, SaveDatabase.MAX_RETENTION):
-		save_retention = int(data.save_retention)
+func _ready():
+	var value: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://settings.json"))
+	if value is Dictionary:
+		if value.get("server_address") is String:
+			server_address = value.server_address
+		if DataChecks.integer(value.get("server_port"), 1024, 65535):
+			server_port = int(value.server_port)
+		if value.get("server_tls") is bool:
+			server_tls = value.server_tls
+		if value.get("server_ca") is String:
+			server_ca = value.server_ca

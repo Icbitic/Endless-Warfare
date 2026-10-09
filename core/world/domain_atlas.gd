@@ -1,0 +1,87 @@
+class_name DomainAtlas
+extends RefCounted
+
+# Geography fixes domain IDs permanently. Placement and epoch are stored in SQL.
+const OCEAN_BLOCK_CHUNKS = 32
+const CACHE_LIMIT = 32
+var seed_value: int
+var profile: TerrainGenerationProfile
+var _arches: Dictionary = {}
+var _order: Array[Vector2i] = []
+
+func _init(seed_number: int = 12345, settings: TerrainGenerationProfile = null):
+	seed_value = seed_number
+	profile = settings if settings else TerrainGenerationProfile.new()
+
+func archipelago(address: Vector2i) -> Dictionary:
+	if not _arches.has(address):
+		_arches[address] = OceanAtlas.archipelago(address, seed_value, profile.ocean_density, profile.ocean_island_scale)
+		_order.append(address)
+		if _order.size() > CACHE_LIMIT:
+			_arches.erase(_order.pop_front())
+	return _arches[address]
+
+func domain_for_chunk(coords: Vector2i) -> String:
+	var center = coords * 32 + Vector2i.ONE * 16
+	var address = OceanAtlas.address_at(center)
+	for y in range(address.y - 1, address.y + 2):
+		for x in range(address.x - 1, address.x + 2):
+			var arch = archipelago(Vector2i(x, y))
+			if arch.is_empty() or Vector2(center - arch.center).length() > OceanAtlas.REACH + 23.0:
+				continue
+			var nearest = ""
+			var distance = INF
+			for island in arch.islands:
+				# Reserving the complete bounds makes ownership independent of
+				# later soil, beach, pond and ruin generation.
+				if OceanAtlas._chunk_footprint(island.bounds).has_point(coords):
+					return "island:" + island.id
+				var d = Vector2(center - island.center).length() - island.radius * 0.65
+				if d < distance or d == distance and island.id < nearest:
+					distance = d
+					nearest = island.id
+			if not nearest.is_empty():
+				return "island:" + nearest
+	var block = Vector2i(WorldTypes.floor_div(coords.x, OCEAN_BLOCK_CHUNKS), WorldTypes.floor_div(coords.y, OCEAN_BLOCK_CHUNKS))
+	return "ocean:%d:%d" % [block.x, block.y]
+
+func candidates() -> Array:
+	var result = []
+	# Expand a deterministic planning area. Small islands remain unclaimed.
+	for ring in range(3):
+		for y in range(-ring, ring + 1):
+			for x in range(-ring, ring + 1):
+				if maxi(absi(x), absi(y)) != ring:
+					continue
+				var arch = archipelago(Vector2i(x, y))
+				for island in arch.get("islands", []):
+					if island.habitable:
+						result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": arch.id})
+	return result
+
+func candidate_page(page: int) -> Array:
+	var result = []
+	# A bounded window in a deterministic square spiral. PostgreSQL persists
+	# the exhausted-page cursor, so gateways do not rescan all previous claims.
+	for index in range(page * 16, (page + 1) * 16):
+		var address = _spiral_address(index)
+		if maxi(absi(address.x), absi(address.y)) * OceanAtlas.CELL_SPAN > WorldTypes.OCEAN_COORD_LIMIT - OceanAtlas.CELL_SPAN:
+			continue
+		for island in archipelago(address).get("islands", []):
+			if island.habitable:
+				result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": island.archipelago})
+	return result
+
+static func _spiral_address(index: int) -> Vector2i:
+	if index == 0:
+		return Vector2i.ZERO
+	var ring = ceili((sqrt(float(index + 1)) - 1.0) * 0.5)
+	var side = ring * 2
+	var step = (side + 1) * (side + 1) - 1 - index
+	if step < side:
+		return Vector2i(ring - step, -ring)
+	if step < side * 2:
+		return Vector2i(-ring, -ring + step - side)
+	if step < side * 3:
+		return Vector2i(-ring + step - side * 2, ring)
+	return Vector2i(ring, ring - step + side * 3)

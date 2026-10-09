@@ -38,7 +38,6 @@ func make_renderer(parent: SubViewport, spatial: bool, world: WorldData) -> Worl
 	return result
 
 func _run():
-	root.get_node("Settings").save_before_quit = false
 	if DisplayServer.get_name() == "headless":
 		push_error("Camera pixel checks require a graphical renderer")
 		quit(1)

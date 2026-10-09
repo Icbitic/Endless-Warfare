@@ -26,7 +26,7 @@ func _ready() -> void:
 	register_command("history", _print_history, "Show command history.")
 	register_command("version", func(): write_line(Engine.get_version_info().string), "Show engine version.")
 	register_command("fps_max", _fps_limit, "Limit frame rate; zero removes the limit.", [["fps", TYPE_INT]])
-	register_command("quit", _quit, "Save and quit the game.")
+	register_command("quit", _quit, "Disconnect and quit the game.")
 	write_line("Endless Warfare | Godot " + Engine.get_version_info().string)
 	write_line("Type help or commands. Ctrl + backtick toggles this console.")
 

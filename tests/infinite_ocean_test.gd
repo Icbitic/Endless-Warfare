@@ -1,7 +1,6 @@
 extends SceneTree
 
 var failures = 0
-var session: GameSession
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -12,28 +11,20 @@ func check(condition: bool, message: String) -> void:
 		push_error("INFINITE_OCEAN: " + message)
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	Engine.max_fps = 120
 	var started = Time.get_ticks_msec()
 	_check_atlas()
-	session = GameSession.new()
-	root.add_child(session)
-	session.set_physics_process(false)
-	session.terrain_stream.set_process(false)
-	check(await session.new_world(0, 12345) == OK, "unbounded world starts")
-	var world = session.world
-	if not world:
-		quit(1)
-		return
-	check(world.is_ocean() and world.is_procedural() and world.regions.size() == 1, "startup materializes one region")
-	var home = world.claims.home(session.local_player_id())
+	var profile = TerrainGenerationProfile.new()
+	var domain_atlas = DomainAtlas.new(12345, profile)
+	var home: Dictionary = domain_atlas.candidates()[0]
 	var start = Vector2i(home.center[0], home.center[1])
+	var world = WorldData.new(0, 12345)
+	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(), "start": home.center, "streaming": ProceduralTerrain.descriptor()}
+	world.install_region(ProceduralTerrain.region_at(start), ProceduralTerrain.generate_region(ProceduralTerrain.region_at(start), 0, 12345, profile, world.content))
 	check(world.is_walkable(start), "home has a clear usable interior")
 	check(world.contains(Vector2i(-800000000, 900000000)), "world accepts distant signed coordinates")
 	check(WorldData.chunk_at(Vector2i(-1, -33)) == Vector2i(-1, -2), "chunk addressing floors negative integers")
 	check(ProceduralTerrain.region_at(Vector2i(-513, -1)) == Vector2i(-2, -1), "region addressing floors negative integers")
-	_check_claims(world)
-	var profile = TerrainGenerationProfile.from_dictionary(world.generation_info.profile)
 	var recipe = OceanAtlas.recipe_for(home.island, world.world_seed)
 	var source = OceanTerrain.generate_island(recipe, world.world_seed, profile, world.content)
 	check(source.error == OK and source.report.land_cells >= 3000, "home is a substantial connected landmass")
@@ -51,7 +42,6 @@ func _run() -> void:
 	check(world.chunks.is_empty() and world.get_cell(far.x, far.y, 0) == WorldTypes.Tile.LAND, "unloading retains distant sparse edits")
 	world.install_region(region, original)
 	check(world.get_cell(start.x, start.y, 2) == WorldTypes.Tile.CLEAN_FLOOR, "home edits survive regeneration")
-	_check_saves(world)
 	_check_seam(world, recipe, source, profile)
 	_check_camera()
 	_check_navigation()
@@ -118,7 +108,7 @@ func _check_coast_variants() -> void:
 	var indented = 0
 	for number in [1, 42, 12345, 7777, 934095, 8675309]:
 		var arch = OceanAtlas.archipelago(Vector2i.ZERO, number)
-		var source = OceanTerrain.generate_island(arch.islands[0], number, TerrainGenerationProfile.new(), session.content)
+		var source = OceanTerrain.generate_island(arch.islands[0], number, TerrainGenerationProfile.new(), ContentCatalog.built_in())
 		check(source.error == OK and source.report.islands.size() == 1 and source.report.land_cells >= 2000, "varied home islands remain useful connected landmasses")
 		var world: WorldData = source.world
 		var boundary = PackedVector2Array()
@@ -143,20 +133,6 @@ func _check_coast_variants() -> void:
 		print("INFINITE_COAST_SAMPLE: seed=", number, "; land=", source.report.land_cells, "; concavity=", concavity, "; perimeter=", perimeter)
 	check(indented >= 4, "most islands have substantial bays and peninsulas instead of convex blobs")
 
-func _check_claims(world: WorldData) -> void:
-	var second = "second-player".sha256_text()
-	check(session.assign_home(second) == OK, "host assigns another home")
-	var original = world.claims.home(second)
-	check(session.assign_home(second) == OK and world.claims.home(second) == original, "returning player keeps the same island")
-	check(original.island != world.claims.home(session.local_player_id()).island, "players have different home islands")
-	for record in world.claims.snapshot():
-		check(OceanAtlas.recipe_for(record.island, world.world_seed).habitable, "small islands are never automatically claimed")
-	session.peer_players[2] = second
-	var other = Vector2i(original.center[0], original.center[1])
-	check(session.validate_command({"type": "place_tile", "position": original.center, "tile": WorldTypes.Tile.CLEAN_FLOOR}, 1) == ERR_UNAUTHORIZED, "host gameplay commands respect another player's territory")
-	check(session.validate_command({"type": "place_tile", "position": original.center, "tile": WorldTypes.Tile.CLEAN_FLOOR}, 2) == OK, "owner can edit their home")
-	check(world.contains(other), "claims use valid signed world coordinates")
-
 func _check_shape(source: Dictionary, recipe: Dictionary) -> void:
 	var low = INF
 	var high = -INF
@@ -170,43 +146,6 @@ func _check_shape(source: Dictionary, recipe: Dictionary) -> void:
 	var shape: Rect2i = source.report.islands[0].bounds
 	check(shape.position.x > 0 and shape.position.y > 0 and shape.end.x < recipe.bounds.size.x and shape.end.y < recipe.bounds.size.y, "feature support never crops the coastline")
 	print("INFINITE_HOME_SAMPLE: cells=", positive, "; elevation=", low, "..", high, "; bounds=", shape)
-
-func _check_saves(world: WorldData) -> void:
-	var camera = {"position": [0.25, -0.5], "zoom": [2.0, 2.0], "origin": [-750000000, 314159264]}
-	var document = SaveService.encode(world, camera, 123)
-	var restored = SaveService.decode(JSON.parse_string(JSON.stringify(document)))
-	check(restored.error == OK and restored.world.snapshot() == world.snapshot() and restored.camera == camera, "JSON restores claims, far edits, and camera origin")
-	var directory = "user://infinite-ocean-test-" + str(OS.get_process_id())
-	check(SaveService.save_game(directory, world, camera, 123) == OK, "SQLite saves the unbounded world")
-	var loaded = SaveService.load_game(directory)
-	check(loaded.error == OK and loaded.world.snapshot() == world.snapshot(), "SQLite restores claims and edits without baseline chunks")
-	ModFixture.remove_tree(directory)
-	var bad = document.duplicate(true)
-	bad.world.claims.append(bad.world.claims[0].duplicate())
-	check(SaveService.decode(bad).error != OK, "duplicate claims rejected")
-	bad = document.duplicate(true)
-	bad.world.claims[0].island = "0:0/9999999"
-	check(SaveService.decode(bad).error != OK, "nonexistent claims rejected")
-	var bounded = WorldData.new(1024, 42)
-	bounded.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": TerrainGenerationProfile.new().snapshot(), "start": [512, 512], "streaming": ProceduralTerrain.descriptor()}
-	check(SaveService.decode(SaveService.encode(bounded)).error == OK, "current finite streamed worlds use the same document format")
-	for field in ["version", "streaming"]:
-		bad = document.duplicate(true)
-		if field == "version":
-			bad.world.generation.version = TerrainGenerationProfile.VERSION - 1
-		else:
-			bad.world.generation.streaming.version = ProceduralTerrain.VERSION - 1
-		check(SaveService.decode(bad).error == ERR_UNAVAILABLE, "unsupported procedural versions fail before regeneration")
-
-	var invalid_settings = {"ocean_island_scale": 0.0, "ocean_coast_complexity": 2.0}
-	for setting in invalid_settings:
-		bad = document.duplicate(true)
-		bad.world.generation.profile.erase(setting)
-		check(SaveService.decode(bad).error == ERR_FILE_CORRUPT, "current oceans require every geography setting")
-		bad = document.duplicate(true)
-		bad.world.generation.profile[setting] = invalid_settings[setting]
-		check(SaveService.decode(bad).error != OK, "invalid geography settings fail before generation")
-
 
 func _check_seam(world: WorldData, recipe: Dictionary, source: Dictionary, profile: TerrainGenerationProfile) -> void:
 	var start: Vector2i = recipe.center

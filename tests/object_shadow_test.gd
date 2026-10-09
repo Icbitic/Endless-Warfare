@@ -83,19 +83,10 @@ func connected_shadow_reach(image: Image, foot: Vector2i, rect: Rect2i) -> float
 	return reach
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var args = OS.get_cmdline_user_args()
 	directory = args[0] if not args.is_empty() else "user://object-shadows"
 	DirAccess.make_dir_recursive_absolute(directory)
-	var registry = ContentRegistry.new()
-	check(registry.register_tile("fixture", {"id": "fixture:shrub", "layer": 5, "visual": {"base": "core:bush"}}) == OK, "mods may inherit the spatial shrub")
-	check(registry.register_tile("fixture", {"id": "fixture:quiet_shrub", "layer": 5, "visual": {"base": "core:bush"}, "rendering": {"shadow_shape": "none"}}) == OK, "mods may disable a shrub's cast shadow")
-	check(registry.register_tile("fixture", {"id": "fixture:tree", "layer": 5, "visual": {"base": "core:tree"}, "rendering": {"shadow_height": 10}}) == OK, "mod trees inherit grounded shadows at their configured height")
-	check(registry.register_tile("fixture", {"id": "fixture:quiet_tree", "layer": 5, "visual": {"base": "core:tree"}, "rendering": {"shadow_shape": "none"}}) == OK, "mods may disable a tree's complete cast shadow")
-	check(registry.patch_tile("fixture", "core:woodden_fence", {"rendering": {"shadow_height": 3, "shadow_shape": "footprint"}}) == OK, "fences accept bounded shadow profiles")
-	check(registry.patch_tile("fixture", "core:woodden_fence", {"rendering": {"shadow_height": 25}}) == ERR_INVALID_DATA, "fence shadow heights remain bounded")
-	check(registry.register_tile("fixture", {"id": "fixture:invalid", "layer": 0, "visual": {"base": "core:land"}, "rendering": {"shadow_shape": "sprite"}}) == ERR_INVALID_DATA, "terrain cannot request object silhouettes")
-	check(registry.freeze([], {}) == OK, "profiles freeze")
+	var registry = ContentCatalog.new()
 	var world = WorldData.new(64, 29, registry)
 	world.notifications_enabled = false
 	for y in range(4, 60):
@@ -103,18 +94,14 @@ func _run() -> void:
 			world.set_cell(x, y, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.LAND)
 			world.set_cell(x, y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR)
 	var sites = [
-		["fence", Vector2i(10, 10), WorldTypes.Tile.WOODDEN_FENCE],
+		["fence", Vector2i(10, 10), WorldTypes.Tile.FENCE],
 		["dead tree", Vector2i(24, 10), WorldTypes.Tile.DEAD_TREE],
 		["young crops", Vector2i(38, 10), WorldTypes.Tile.YOUNG_CROPS],
 		["ripe crops", Vector2i(10, 26), WorldTypes.Tile.RIPE_CROPS],
-		["wall", Vector2i(24, 26), WorldTypes.Tile.BLACK_WALL],
+		["wall", Vector2i(24, 26), WorldTypes.Tile.WALL],
 		["living tree", Vector2i(38, 26), WorldTypes.Tile.TREE],
 		["bush", Vector2i(10, 42), WorldTypes.Tile.BUSH],
-		["mod shrub", Vector2i(24, 42), registry.resolve("fixture:shrub")],
-		["no shadow", Vector2i(38, 42), registry.resolve("fixture:quiet_shrub")],
 		["tree on grass", Vector2i(50, 42), WorldTypes.Tile.TREE],
-		["mod tree", Vector2i(50, 26), registry.resolve("fixture:tree")],
-		["no shadow tree", Vector2i(50, 10), registry.resolve("fixture:quiet_tree")],
 	]
 	for y in range(37, 49):
 		for x in range(46, 56):
@@ -151,10 +138,10 @@ func _run() -> void:
 			var pixels = coverage(shadow, rect)
 			print("OBJECT_COVERAGE ", site[0], " sun=", slope, " pixels=", pixels)
 			check(coverage(baseline, rect) == 0, "unshadowed receiver is clear for " + site[0])
-			check(pixels == 0 if site[0].begins_with("no shadow") else pixels > 2, "shadow coverage follows the object's profile for " + site[0])
+			check(pixels > 2, "shadow coverage follows the object's profile for " + site[0])
 		renderer.wind_strength = 1.0
 		var wind_shadow = await capture(5.0, 1)
-		for tree in [Vector2i(38, 26), Vector2i(50, 42), Vector2i(50, 26)]:
+		for tree in [Vector2i(38, 26), Vector2i(50, 42)]:
 			var foot = tree * 8 + Vector2i(16, 16) + Vector2i(4, 7)
 			var contact = Rect2i(foot - Vector2i.ONE, Vector2i(2, 2))
 			var reach = connected_shadow_reach(shadow, foot, sample_at(tree))
@@ -195,7 +182,7 @@ func _run() -> void:
 	check(first.get_data() == (await capture(0.0)).get_data(), "shrubs and shadows retain their positions after rebuilds")
 	# An edit near a chunk boundary updates both fence connectivity and shadows.
 	for x in range(31, 34):
-		world.set_cell(x, 49, WorldTypes.Layer.FENCE, WorldTypes.Tile.WOODDEN_FENCE)
+		world.set_cell(x, 49, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
 	await settle()
 	foreground_visible(false)
 	var seam = await capture(0.0, 1)

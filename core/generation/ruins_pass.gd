@@ -93,7 +93,7 @@ func _stamp(world: WorldData, blueprint: Dictionary, area: Rect2i, rotation: int
 			match mark:
 				"#":
 					if not damage.walls.has(local):
-						world.set_cell(pos.x, pos.y, WorldTypes.Layer.WALL, WorldTypes.Tile.BLACK_WALL)
+						world.set_cell(pos.x, pos.y, WorldTypes.Layer.WALL, WorldTypes.Tile.WALL)
 				".", "+":
 					if mark == "+" or not damage.floors.has(local):
 						# Mostly intact floors keep rooms readable; damage is occasional wear.
@@ -104,7 +104,7 @@ func _stamp(world: WorldData, blueprint: Dictionary, area: Rect2i, rotation: int
 						world.set_cell(pos.x, pos.y, WorldTypes.Layer.FLOOR, tile)
 				"=":
 					if not damage.fences.has(local):
-						world.set_cell(pos.x, pos.y, WorldTypes.Layer.FENCE, WorldTypes.Tile.WOODDEN_FENCE)
+						world.set_cell(pos.x, pos.y, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
 				":":
 					# Keep the centerline connected; wear comes from the road artwork.
 					world.set_cell(pos.x, pos.y, WorldTypes.Layer.PATH, path_tile)

@@ -16,10 +16,10 @@ static func region_rect(coords: Vector2i, size: int) -> Rect2i:
 	var bounds = Rect2i(coords * REGION_SIZE, Vector2i.ONE * REGION_SIZE)
 	return bounds if size == 0 else bounds.intersection(Rect2i(0, 0, size, size))
 
-static func descriptor(registry: ContentRegistry = null) -> Dictionary:
-	return {"version": VERSION, "region_size": REGION_SIZE, "rules_hash": rules_hash(registry if registry else ContentRegistry.built_in())}
+static func descriptor(registry: ContentCatalog = null) -> Dictionary:
+	return {"version": VERSION, "region_size": REGION_SIZE, "rules_hash": rules_hash(registry if registry else ContentCatalog.built_in())}
 
-static func rules_hash(registry: ContentRegistry) -> String:
+static func rules_hash(registry: ContentCatalog) -> String:
 	# A procedural baseline is valid only with the same generation rules.
 	# Artwork and display-name updates do not alter the baseline.
 	var rules = []
@@ -38,7 +38,7 @@ static func valid_descriptor(value: Variant, size: int, generator_version: int) 
 	var hash_value: Variant = value.get("rules_hash")
 	return hash_value is String and hash_value.length() == 64 and hash_value.is_valid_hex_number(false)
 
-static func generate_region(coords: Vector2i, size: int, seed_value: int, profile: TerrainGenerationProfile, content: ContentRegistry) -> Dictionary:
+static func generate_region(coords: Vector2i, size: int, seed_value: int, profile: TerrainGenerationProfile, content: ContentCatalog) -> Dictionary:
 	if size == 0:
 		return OCEAN_TERRAIN.generate_region(coords, seed_value, profile, content)
 	return FiniteTerrain.generate_region(coords, size, seed_value, profile, content)

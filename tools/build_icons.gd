@@ -9,7 +9,6 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	root.get_node("Settings").save_before_quit = false
 	var source = Image.load_from_file(ProjectSettings.globalize_path(SOURCE))
 	if source == null:
 		push_error("Missing icon source artwork")
