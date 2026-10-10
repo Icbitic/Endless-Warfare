@@ -245,8 +245,8 @@ PackedFloat32Array TerrainKernel::island_grid(Dictionary recipe, int64_t seed, A
     for (int y = 0; y < bounds.size.y; ++y)
         for (int x = 0; x < bounds.size.x; ++x) {
             Vector2i p = bounds.position + Vector2i(x, y);
-            double height = field.sample(p, complexity);
-            out[y * bounds.size.x + x] = field.feature(p) != code ? std::min(height, -1.0) : height;
+            auto surface = field.surface(p, complexity);
+            out[y * bounds.size.x + x] = surface.feature != code ? std::min(surface.height, -1.0) : surface.height;
         }
     return result;
 }

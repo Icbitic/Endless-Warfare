@@ -8,40 +8,48 @@ func generate(world: WorldData, context: TerrainGenerationContext, heights: Pack
 	if context.profile.beach_density == 0.0 or not world.content.flag(WorldTypes.Tile.SAND, "supports_objects"):
 		return counts
 	assert(heights.size() == context.land.size(), "Beaches require the finished depth field")
-	# One continuous width field defines coast-attached strands. Overlapping
-	# discs join nearby stretches and round their ends without altering land.
-	# There are no nearest-source partitions or a second repair/trim pass.
+	# One continuous width field defines coast-attached strands. Their radius
+	# also tapers BEFORE a raised headland, so clipped discs cannot leave sand
+	# patches behind a steep bank. Generation never changes the land outline.
 	var ocean = context.ocean_water()
 	var habitat = context.habitat()
 	var stretches = context.noise(27, 96.0, 2)
 	var width = context.noise(28, 32.0)
 	var threshold = 0.02 - (context.profile.beach_density - 1.0) * 0.18
-	var seeds = PackedInt32Array()
-	var widths = PackedFloat32Array()
-	var gentle_coast = PackedByteArray()
-	gentle_coast.resize(context.land.size())
+	var candidates = PackedInt32Array()
+	var radii = PackedFloat32Array()
+	var headlands = PackedByteArray()
+	headlands.resize(context.land.size())
 	for cell in context.shores:
 		if habitat.coast_distance[cell] != 0:
 			continue
 		var pos = Vector2i(cell % context.size, cell / context.size)
 		var normal = ShoreProfile.outward(context.land, context.size, cell)
 		var survey = ShoreProfile.survey(context.land, heights, PackedByteArray(), context.size, cell, normal, 1.0)
-		gentle_coast[cell] = int(ShoreProfile.edge(survey) == ShoreProfile.Edge.GENTLE)
+		if ShoreProfile.edge(survey) != ShoreProfile.Edge.GENTLE or context.reserved(pos, 4) or _near_pool(pos, context, ocean):
+			headlands[cell] = 1
+			continue
 		var suitability = smoothstep(threshold - 0.08, threshold + 0.12, stretches.get_noise_2dv(pos))
 		var shelter = TerrainHabitat._shelter(pos, context, ocean)
 		suitability *= ShoreProfile.beach_suitability(survey) * lerpf(0.8, 1.0, shelter)
 		var breadth = clampf(3.5 + width.get_noise_2dv(pos) * 4.0 + shelter * 1.5, 2.0, REACH)
 		var radius = (breadth - 0.5) * suitability
 		if radius >= 1.5:
-			seeds.append(cell)
+			candidates.append(cell)
+			radii.append(radius)
+	var kernel = TerrainKernel.new()
+	var clearance = kernel.distance_grid(Vector2i.ONE * context.size, headlands, ceili((REACH + 0.5) / 0.75))
+	var seeds = PackedInt32Array()
+	var widths = PackedFloat32Array()
+	for index in range(candidates.size()):
+		var radius = minf(radii[index], clearance[candidates[index]] * 0.75 - 0.5)
+		if radius >= 1.5:
+			seeds.append(candidates[index])
 			widths.append(radius)
-	var beach = TerrainKernel.new().shore_band(Vector2i.ONE * context.size, context.land, seeds, widths)
+	var beach = kernel.shore_band(Vector2i.ONE * context.size, context.land, seeds, widths)
 	assert(beach.size() == context.land.size(), "Native beach band failed")
 	for cell in range(beach.size()):
 		if beach[cell] == 0 or habitat.coast_distance[cell] >= REACH:
-			continue
-		# A disc from a neighbouring beach cannot flatten a raised headland.
-		if habitat.coast_distance[cell] == 0 and gentle_coast[cell] == 0:
 			continue
 		var pos = Vector2i(cell % context.size, cell / context.size)
 		# Freshwater keeps its own soil banks, even where a lake nears the sea.

@@ -2,6 +2,7 @@ extends SceneTree
 
 const GROUND = [WorldTypes.Tile.WATER, WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND]
 var failures = 0
+var pool_cells = 0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -16,6 +17,7 @@ func _run() -> void:
 	for seed_value in [1, 42, 12345, 99]:
 		beach_cells += _check_generation(seed_value)
 	check(beach_cells > 500, "production geography includes substantial beaches while permitting steep islands without sand")
+	check(pool_cells > 100, "production beach checks also cover enclosed freshwater banks")
 	_check_coherent_strands()
 	_check_bathymetry()
 	_check_profile()
@@ -47,6 +49,13 @@ func _check_generation(seed_value: int) -> int:
 	var supports = true
 	var pool_banks = true
 	var gentle_beaches = true
+	var headland_buffer = true
+	var raised = PackedByteArray()
+	raised.resize(context.land.size())
+	for cell in context.shores:
+		if habitat.coast_distance[cell] == 0:
+			var sample = ShoreProfile.survey(context.land, generated.heights, PackedByteArray(), context.size, cell, ShoreProfile.outward(context.land, context.size, cell), 1.0)
+			raised[cell] = int(ShoreProfile.edge(sample) == ShoreProfile.Edge.STEEP)
 	for y in range(context.size):
 		for x in range(context.size):
 			var tile = world.get_cell(x, y, 0)
@@ -63,6 +72,10 @@ func _check_generation(seed_value: int) -> int:
 				continue
 			sand += 1
 			var cell = y * context.size + x
+			for offset in TerrainGenerationContext.NEIGHBORS:
+				var next = Vector2i(x, y) + offset
+				if world.contains(next):
+					headland_buffer = headland_buffer and raised[next.y * context.size + next.x] == 0
 			if habitat.coast_distance[cell] == 0:
 				var sample = ShoreProfile.survey(context.land, generated.heights, PackedByteArray(), context.size, cell, ShoreProfile.outward(context.land, context.size, cell), 1.0)
 				gentle_beaches = gentle_beaches and ShoreProfile.edge(sample) == ShoreProfile.Edge.GENTLE
@@ -80,7 +93,9 @@ func _check_generation(seed_value: int) -> int:
 	check(sand < context.size * context.size * 0.08, "beaches remain a sparse part of the world")
 	check(same_geography and coast_only, "beaches preserve islands and remain within six cells of ocean water")
 	check(gentle_beaches, "every ocean-facing beach agrees with the shared gentle-bank geometry")
-	check(pools > 0 and pool_banks, "enclosed pools retain their original muddy/grass banks")
+	check(headland_buffer, "beach widths taper before raised headlands instead of leaving sand behind clipped coastal cells")
+	check(pool_banks, "enclosed pools retain their original muddy/grass banks")
+	pool_cells += pools
 	check(clear_lower and plants <= sand * 0.02 and supports, "lower sand stays clear; upper beaches have sparse vegetation and supports construction")
 	print("BEACHES_GENERATION: seed=", seed_value, "; sand=", sand, "; ms=", generated.report.timings_ms.beaches_ms)
 	return sand

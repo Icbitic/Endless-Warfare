@@ -6,19 +6,7 @@ func complete(context: TerrainGenerationContext) -> void:
 	context.protect_start()
 	_pools(context)
 	context.protect_start()
-	_ocean_margin(context)
 	context.find_islands()
-
-func _ocean_margin(context: TerrainGenerationContext) -> void:
-	# Keep this invariant after smoothing, pools and the protected clearing.
-	var size = context.size
-	var margin = context.profile.ocean_margin(size)
-	for y in range(size):
-		var edge_row = y < margin or y >= size - margin
-		for x in range(size if edge_row else margin):
-			context.land[y * size + x] = 0
-			if not edge_row:
-				context.land[y * size + size - 1 - x] = 0
 
 func _smooth(context: TerrainGenerationContext) -> void:
 	context.land = TerrainKernel.new().smooth_land(Vector2i.ONE * context.size, context.land)

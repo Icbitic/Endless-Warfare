@@ -64,6 +64,7 @@ func _run() -> void:
 	_check_native_grids()
 	_check_elevation_curves()
 	_check_coast_detail()
+	_check_warped_identity()
 	_check_native_geometry()
 	_check_coastal_profiles()
 	_check_final_domain_depth()
@@ -125,7 +126,7 @@ func _check_coast_detail() -> void:
 	# coastline detail must remain visible on steep banks, without cutting the
 	# finished land mask or depending on the grid query's origin/order.
 	var spans = []
-	for gradient in [0.7, 4.0, 12.0]:
+	for gradient in [0.7, 4.0, 12.0, 128.0]:
 		var heights = PackedFloat32Array()
 		var features = PackedInt32Array()
 		for y in range(9):
@@ -150,6 +151,45 @@ func _check_coast_detail() -> void:
 		check(high - low >= 3 and low >= 31 and high <= 48, "fine shoreline bends remain visible and bounded on both gentle and steep slopes")
 		spans.append(high - low)
 	print("COAST_DETAIL: contour_spans=", spans)
+
+func _check_warped_identity() -> void:
+	# Put sea level just before a coarse identity boundary. Detail must bend
+	# across that line, with the SAME height and island ID on both sides. The
+	# old height perturbation cut every outward bend at the empty apron.
+	var kernel = TerrainKernel.new()
+	for axis in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		var heights = PackedFloat32Array()
+		var features = PackedInt32Array()
+		for y in range(17):
+			for x in range(17):
+				var coordinate = x if axis.x else y
+				var sea_level = 47.5 if axis.x + axis.y > 0 else 32.5
+				var height = (sea_level - coordinate * 16.0) * (axis.x + axis.y)
+				heights.append(height)
+				features.append(1 if height > 0.0 else 0)
+		var local = Rect2i(24, 24, 201, 201)
+		var reference = PackedFloat32Array()
+		for origin in [Vector2i.ZERO, Vector2i(-999999904, 999999648)]:
+			var arch = {"seed": 42, "field_origin": origin, "field_size": Vector2i(17, 17),
+				"center": origin + Vector2i(128, 128), "reach": 4096, "elevation": heights, "field_features": features}
+			var bounds = Rect2i(origin + local.position, local.size)
+			var regional = kernel.elevation_grid(bounds.position, bounds.size, 42, [arch])
+			var island = kernel.island_grid({"bounds": bounds, "code": 1}, 42, [arch], 1.0)
+			var identities = kernel.feature_grid(bounds.position, bounds.size, [arch])
+			var crossed = 0
+			var intact = true
+			for index in range(regional.size()):
+				if regional[index] <= 0.0:
+					continue
+				intact = intact and regional[index] == island[index] and identities[index] == 1
+				var coordinate = (index % local.size.x + local.position.x) if axis.x else (index / local.size.x + local.position.y)
+				if (coordinate >= 48 if axis.x + axis.y > 0 else coordinate <= 32):
+					crossed += 1
+			check(intact and crossed > 0, "all coast orientations cross coarse identity aprons without clipping or losing their island")
+			if reference.is_empty():
+				reference = regional
+			else:
+				check(regional == reference, "warped coasts retain tile precision at distant signed world coordinates")
 
 func _context(source: Dictionary, profile: TerrainGenerationProfile) -> TerrainGenerationContext:
 	var context = TerrainGenerationContext.new(source.world.map_size, source.world.world_seed, profile)

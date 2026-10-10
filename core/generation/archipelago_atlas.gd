@@ -33,24 +33,7 @@ static func reservation_at(arch: Dictionary, chunk: Vector2i) -> int:
 		return 0
 	return arch.chunk_domains[local.y * size.x + local.x]
 
-# Terrain identity follows the shared elevation lattice, never domain borders.
+# Terrain identity follows the shared warped elevation, never domain borders.
 # Batched sampling uses TerrainKernel.feature_grid; this is for sparse lookups.
 static func landform_at(arch: Dictionary, point: Vector2i) -> int:
-	var local: Vector2i = point - arch.field_origin
-	var size: Vector2i = arch.field_size
-	if local.x < 0 or local.y < 0 or local.x >= (size.x - 1) * WorldEnvironmentSampler.GRID or local.y >= (size.y - 1) * WorldEnvironmentSampler.GRID:
-		return 0
-	var x = local.x / WorldEnvironmentSampler.GRID
-	var y = local.y / WorldEnvironmentSampler.GRID
-	var tx = float(local.x % WorldEnvironmentSampler.GRID) / WorldEnvironmentSampler.GRID
-	var ty = float(local.y % WorldEnvironmentSampler.GRID) / WorldEnvironmentSampler.GRID
-	var strongest = 0.0
-	var code = 0
-	for dy in range(2):
-		for dx in range(2):
-			var index = (y + dy) * size.x + x + dx
-			var weight = (tx if dx else 1 - tx) * (ty if dy else 1 - ty) * maxf(0.0, arch.elevation[index])
-			if arch.field_features[index] != 0 and weight > strongest:
-				strongest = weight
-				code = arch.field_features[index]
-	return code
+	return TerrainKernel.new().feature_grid(point, Vector2i.ONE, [arch])[0]

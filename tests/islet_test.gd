@@ -24,7 +24,10 @@ func _run() -> void:
 				occupied[chunk] = island.domain_code
 			var geometry = IslandGeometry.generate(island, number, profile, arch)
 			for cell in geometry.context.shores:
-				var point: Vector2i = island.bounds.position + Vector2i(cell % geometry.context.size, cell / geometry.context.size)
+				var local = Vector2i(cell % geometry.context.size, cell / geometry.context.size)
+				check(local.x >= 32 and local.y >= 32 and local.x < geometry.context.size - 32 and local.y < geometry.context.size - 32,
+					"complete coast deformation fits inside a natural water border without rectangular cropping")
+				var point: Vector2i = island.bounds.position + local
 				check(ArchipelagoAtlas.reservation_at(arch, WorldData.chunk_at(point)) == island.domain_code, "complete finished coasts fit their reservation without trimming")
 		# A complete empty chunk separates even conservative major footprints.
 		for chunk in occupied:

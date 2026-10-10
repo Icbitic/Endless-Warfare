@@ -333,15 +333,16 @@ double OceanField::at(int64_t x, int64_t y) {
     background_cache.emplace(key, v);
     return v;
 }
-int OceanField::feature(Vector2i cell) const {
+int OceanField::identity(Vector2i cell, Vector2 offset) const {
     for (auto &region : regions) {
         Vector2i local = cell - region.origin;
-        if (local.x < 0 || local.y < 0 || local.x >= (region.size.x - 1) * grid_step || local.y >= (region.size.y - 1) * grid_step)
+        double u = double(local.x) + offset.x, v = double(local.y) + offset.y;
+        if (u < 0 || v < 0 || u >= (region.size.x - 1) * grid_step || v >= (region.size.y - 1) * grid_step)
             continue;
-        int x = local.x / grid_step, y = local.y / grid_step;
+        int x = int(u) / grid_step, y = int(v) / grid_step;
         // Attribute the interpolation apron to its strongest positive corner.
         // Islets can share chunks, so terrain identity is independent of domains.
-        double tx = double(local.x % grid_step) / grid_step, ty = double(local.y % grid_step) / grid_step;
+        double tx = u / grid_step - x, ty = v / grid_step - y;
         double strongest = 0;
         int feature = 0;
         for (int dy = 0; dy < 2; ++dy)
@@ -357,43 +358,69 @@ int OceanField::feature(Vector2i cell) const {
     }
     return 0;
 }
-double OceanField::sample(Vector2i cell, double complexity) {
+double OceanField::interpolate(Vector2i cell, Vector2 offset, Vector2 *gradient) {
     auto x = floor_div(cell.x, grid_step), y = floor_div(cell.y, grid_step);
-    double tx = double(cell.x - x * grid_step) / grid_step, ty = double(cell.y - y * grid_step) / grid_step;
+    // Keep global addresses integral. Adding a float warp to a billion-tile
+    // world coordinate would otherwise erase its sub-chunk precision.
+    double u = double(cell.x - x * grid_step) + offset.x;
+    double v = double(cell.y - y * grid_step) + offset.y;
+    auto ox = int64_t(std::floor(u / grid_step)), oy = int64_t(std::floor(v / grid_step));
+    x += ox; y += oy;
+    double tx = (u - ox * grid_step) / grid_step, ty = (v - oy * grid_step) / grid_step;
     Vector2i key(x, y);
     if (!patch_valid || patch_cell != key) {
-        for (int row = 0; row < 4; ++row)
-            patch[row] = curve(at(x - 1, y + row - 1), at(x, y + row - 1),
-                               at(x + 1, y + row - 1), at(x + 2, y + row - 1));
+        double low = std::numeric_limits<double>::infinity(), high = -low;
+        for (int row = 0; row < 4; ++row) {
+            std::array<double, 4> values;
+            for (int column = 0; column < 4; ++column) {
+                values[column] = at(x + column - 1, y + row - 1);
+                low = std::min(low, values[column]); high = std::max(high, values[column]);
+            }
+            patch[row] = curve(values[0], values[1], values[2], values[3]);
+        }
+        patch_coastal = low <= 0 && high > 0;
         patch_cell = key;
         patch_valid = true;
     }
     auto column = curve(evaluate(patch[0], tx), evaluate(patch[1], tx),
                         evaluate(patch[2], tx), evaluate(patch[3], tx));
-    double value = evaluate(column, ty);
-    // Coast detail is a bounded horizontal displacement, expressed through
-    // the local height gradient. A fixed seven-unit perturbation disappeared
-    // on steep coasts, leaving straight lattice-shaped banks and square bays.
-    // The same field continues below water; no post-generation edge cropping.
-    if (complexity > 0 && std::abs(value) < 64) {
-        double dx = mix(derivative(patch[1], tx), derivative(patch[2], tx), ty) / grid_step;
-        double dy = derivative(column, ty) / grid_step;
-        double grade = std::max(.7, std::hypot(dx, dy));
-        double distance = std::abs(value) / grade;
-        if (distance < 10)
+    if (gradient)
+        *gradient = Vector2(mix(derivative(patch[1], tx), derivative(patch[2], tx), ty) / grid_step,
+                            derivative(column, ty) / grid_step);
+    return evaluate(column, ty);
+}
+OceanField::Surface OceanField::surface(Vector2i cell, double complexity) {
+    Vector2 gradient, offset;
+    double value = interpolate(cell, Vector2(), &gradient);
+    // Resample the landscape at a curved coordinate, rather than offsetting
+    // its height with an estimated slope. Elevation AND island identity move
+    // together across lattice lines, so there is no rectangular apron clip.
+    // Two scales keep a broad bend from cancelling the underlying contour
+    // into a long flat run. The displacement is bounded to twelve tiles per
+    // axis; reservations cover it before any island is accepted.
+    if (complexity > 0 && patch_coastal) {
+        double distance = std::abs(value) / std::max(.7, double(gradient.length()));
+        if (distance < 22)
             for (auto &region : regions) {
                 Vector2i p = cell - region.origin;
                 if (p.x >= 0 && p.y >= 0 && p.x < (region.size.x - 1) * grid_step && p.y < (region.size.y - 1) * grid_step) {
                     Vector2 local(cell - region.center);
-                    value += region.detail->get_noise_2dv(local) * grade * 9 * complexity *
-                             (1 - smooth(3, 10, distance)) * (1 - smooth(24, 64, std::abs(value)));
-                    if (value > 0 && feature(cell) == 0)
-                        value = -.5;
+                    double strength = 12 * complexity * (1 - smooth(10, 22, distance));
+                    Vector2 broad(region.detail->get_noise_2dv(local),
+                                  region.detail->get_noise_2dv(local + Vector2(371, -817)));
+                    Vector2 fine(region.detail->get_noise_2dv(local * 2.6 + Vector2(113, -59)),
+                                 region.detail->get_noise_2dv(local * 2.6 + Vector2(-257, 197)));
+                    offset = (broad * .7 + fine * .3) * strength;
+                    value = interpolate(cell, offset);
                     break;
                 }
             }
     }
-    return value;
+    return {value, identity(cell, offset)};
+}
+int OceanField::feature(Vector2i cell) { return surface(cell).feature; }
+double OceanField::sample(Vector2i cell, double complexity) {
+    return surface(cell, complexity).height;
 }
 } // namespace ew::geography
 
@@ -463,10 +490,11 @@ Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, 
         std::unordered_set<int> chunk_set;
         for (int cell : queue) {
             Vector2i p = origin + Vector2i(cell % size.x, cell / size.x) * grid_step;
-            // Interpolation and fine coastline noise stay within this apron.
+            // Interpolation, the bounded coordinate warp and smoothing stay
+            // within this apron, even when a contour crosses a lattice cell.
             // The reservation follows the actual coast, including concave bays.
-            Vector2i first(floor_div(p.x - 16, 32), floor_div(p.y - 16, 32));
-            Vector2i last(floor_div(p.x + 16, 32), floor_div(p.y + 16, 32));
+            Vector2i first(floor_div(p.x - 32, 32), floor_div(p.y - 32, 32));
+            Vector2i last(floor_div(p.x + 32, 32), floor_div(p.y + 32, 32));
             for (int y = first.y; y <= last.y; ++y)
                 for (int x = first.x; x <= last.x; ++x) {
                     Vector2i local = Vector2i(x, y) - chunk_origin;

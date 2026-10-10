@@ -49,7 +49,7 @@ func _run():
 		_check_road_report(world, report)
 		_check_farms(world, report)
 		_check_start(world)
-		_check_ocean_margin(world)
+		_check_sampling_border(world)
 		_check_world(world, report)
 		print("GENERATION_SAMPLE: seed=", seed_value, "; island=", fixture.recipe.id, "; land=", report.land_cells, "; ruins=", report.ruins.size(), "; farms=", report.farms.sites.size())
 	print("GENERATION_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
@@ -378,8 +378,10 @@ func _check_start(world: WorldData) -> void:
 		for x in range(center.x - half, center.x + half + 1):
 			check(world.is_walkable(Vector2i(x, y)) and world.is_clear(x, y), "reserved start stays dry and clear")
 
-func _check_ocean_margin(world: WorldData) -> void:
-	var margin = TerrainGenerationProfile.new().ocean_margin(world.map_size)
+func _check_sampling_border(world: WorldData) -> void:
+	# Recipes include water outside the entire bounded coast deformation.
+	# Landscape finishing must not cut islands to a rectangular margin.
+	var margin = WorldTypes.CHUNK_SIZE
 	var clear = true
 	for y in range(world.map_size):
 		for x in range(world.map_size):

@@ -3,7 +3,7 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 38
+const VERSION = 39
 const DEFAULTS = {
 	"pond_density": 1.0,
 	"mud_density": 1.0, "farm_density": 1.0,
@@ -40,10 +40,6 @@ func copy() -> TerrainGenerationProfile:
 
 func clearing_radius(size: int) -> int:
 	return mini(starting_clearance, maxi(2, size / 6))
-
-func ocean_margin(size: int) -> int:
-	# A visible water ring is part of generation, rather than a render crop.
-	return maxi(2, ceili(size * 0.05))
 
 static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 	if not value is Dictionary:
