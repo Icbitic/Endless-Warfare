@@ -2,6 +2,7 @@ class_name WorldEnvironmentSampler
 extends RefCounted
 
 const GRID = 16
+const SAMPLE_MARGIN = GRID * 2 # Four-point elevation interpolation stencil.
 
 # Shared batch composition for streamed terrain, domain bathymetry and charts.
 # Origin is the first sample; size counts samples, stride is in world tiles.

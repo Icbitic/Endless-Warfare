@@ -54,7 +54,7 @@ func _run() -> void:
 	# distant addresses. Query ordering must not introduce seams or stale fields.
 	for base in [Vector2i(-513, -513), Vector2i(-750000000, 314159264), Vector2i(999999400, -999999900)]:
 		var area = Rect2i(base, Vector2i(32, 32))
-		var first = OceanElevation.new(12345, ArchipelagoAtlas.query(area.grow(16), 12345))
+		var first = OceanElevation.new(12345, ArchipelagoAtlas.query(area.grow(WorldEnvironmentSampler.SAMPLE_MARGIN), 12345))
 		var second = OceanElevation.new(12345, ArchipelagoAtlas.query(area.grow(512), 12345))
 		for offset in range(32):
 			var point = base + Vector2i(offset, 15)
@@ -62,10 +62,61 @@ func _run() -> void:
 	check(low < -1200.0 and high - low > 300.0, "open ocean has substantial, varied deep basins")
 	check(max_step < 32.0, "deep-ocean gradients remain smooth between samples")
 	_check_native_grids()
+	_check_elevation_curves()
 	_check_native_geometry()
 	_check_final_domain_depth()
 	print("BATHYMETRY_RESULT: ", "PASS" if failures == 0 else "FAIL", "; basin_range=", low, "..", high, "; max_step_per_16_cells=", max_step)
 	quit(0 if failures == 0 else 1)
+
+func _check_elevation_curves() -> void:
+	# Unequal slopes expose coarse-grid kinks without noise or shore finishing.
+	# All heights exceed the fine-detail band; inspect the real shared sampler.
+	var knots = PackedFloat32Array([80, 95, 180, 160, 360, 430, 390, 600, 650])
+	var heights = PackedFloat32Array()
+	var features = PackedInt32Array()
+	for y in range(9):
+		for x in range(9):
+			heights.append(knots[x] + knots[y] * 0.5)
+			features.append(1)
+	var origin = Vector2i(-96, -128)
+	var arch = {"seed": 1, "field_origin": origin, "field_size": Vector2i(9, 9),
+		"center": Vector2i.ZERO, "reach": 4096, "elevation": heights, "field_features": features}
+	var kernel = TerrainKernel.new()
+	var max_kink = 0.0
+	for axis in [Vector2i.RIGHT, Vector2i.DOWN]:
+		for knot in range(2, 7):
+			var point = origin + (axis * knot + Vector2i(axis.y, axis.x) * 3) * 16
+			var row = kernel.elevation_grid(point - axis * 3, Vector2i(7, 1) if axis.x else Vector2i(1, 7), 1, [arch])
+			# Third-order one-sided derivatives are exact for a cubic segment.
+			var left = (11.0 * row[3] - 18.0 * row[2] + 9.0 * row[1] - 2.0 * row[0]) / 6.0
+			var right = (-11.0 * row[3] + 18.0 * row[4] - 9.0 * row[5] + 2.0 * row[6]) / 6.0
+			max_kink = maxf(max_kink, absf(left - right))
+	check(max_kink < 0.002, "elevation gradients join continuously across coarse grid lines on both axes")
+	var sampled = kernel.elevation_grid(origin, Vector2i(113, 113), 1, [arch])
+	var bounded = true
+	var exact = true
+	for y in range(113):
+		for x in range(113):
+			var cell = (y / 16) * 9 + x / 16
+			var low = minf(minf(heights[cell], heights[cell + 1]), minf(heights[cell + 9], heights[cell + 10]))
+			var high = maxf(maxf(heights[cell], heights[cell + 1]), maxf(heights[cell + 9], heights[cell + 10]))
+			var value = sampled[y * 113 + x]
+			bounded = bounded and value >= low - 0.0001 and value <= high + 0.0001
+			if x % 16 == 0 and y % 16 == 0:
+				exact = exact and value == heights[cell]
+	check(bounded and exact, "curved elevation preserves lattice heights and never overshoots its enclosing samples")
+	# A submerged interval flanked by high peaks must remain water. Unbounded
+	# cubic interpolation can invent land here, breaking island reservations.
+	for y in range(9):
+		for x in range(9):
+			heights[y * 9 + x] = -80.0 if x in [3, 4] else 400.0
+	arch.elevation = heights
+	var channel = kernel.elevation_grid(origin + Vector2i(48, 48), Vector2i(17, 1), 1, [arch])
+	var submerged = true
+	for value in channel:
+		submerged = submerged and value <= -79.999
+	check(submerged, "curving the depth field cannot raise a submerged channel into a phantom island")
+	print("ELEVATION_CURVES: max_grid_gradient_jump=", max_kink)
 
 func _context(source: Dictionary, profile: TerrainGenerationProfile) -> TerrainGenerationContext:
 	var context = TerrainGenerationContext.new(source.world.map_size, source.world.world_seed, profile)

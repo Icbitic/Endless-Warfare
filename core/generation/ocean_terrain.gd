@@ -38,7 +38,7 @@ static func generate_island(recipe: Dictionary, seed_value: int, settings: Terra
 
 static func generate_region(coords: Vector2i, seed_value: int, profile: TerrainGenerationProfile, content: ContentCatalog) -> Dictionary:
 	var bounds = ProceduralTerrain.region_rect(coords)
-	var regions = WorldRegions.query(bounds.grow(WorldEnvironmentSampler.GRID), seed_value, profile)
+	var regions = WorldRegions.query(bounds.grow(WorldEnvironmentSampler.SAMPLE_MARGIN), seed_value, profile)
 	var environment = WorldEnvironmentSampler.sample(bounds.position, bounds.size, seed_value, profile, regions)
 	var result = {"error": OK, "chunks": TerrainRegionAssembler.from_heights(bounds, environment.heights), "geography": {"landforms": []}}
 	for entry in environment.landforms:

@@ -1,6 +1,6 @@
 # Terrain generation
 
-The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **32**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
+The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **33**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
 
 ## Geographic hierarchy
 
@@ -43,6 +43,17 @@ Regional recipe containers and finished geometry containers are recursively read
 Geometry keys include every input that changes finishing, while decoration-only settings do not invalidate geometry. Stage seed namespaces remain independent. Cache residency, thread scheduling and query order cannot change the generated world. Provider registration is built-in code; there is no mod or compatibility registry.
 
 ## Landscape and decoration
+
+The native elevation sampler uses bounded monotone Hermite curves over the
+regional 16-tile lattice. Shared tangents remove the abrupt slope changes of
+straight interpolation, giving shore contours smoother coves and headlands.
+The coarse interpolation stays within its four enclosing heights and preserves
+lattice samples exactly, so curving a submerged channel cannot invent an island.
+The sampler retains only one patch of four horizontal cubic coefficients and
+reuses it during dense scans. Region queries include the two-sample stencil
+margin. The curved field is sampled before land masking and coastal-depth
+finishing, so streamed terrain, domain bathymetry and charts receive the same
+coast.
 
 The island pipeline uses independent stage seeds and a strict `TerrainGenerationProfile`:
 

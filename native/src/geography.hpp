@@ -4,6 +4,7 @@
 #include <godot_cpp/variant/packed_float32_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
+#include <array>
 #include <unordered_map>
 #include <vector>
 
@@ -22,6 +23,11 @@ class OceanField {
     int64_t seed;
     std::vector<Region> regions;
     std::unordered_map<uint64_t, double> background_cache;
+    // One bounded interpolation patch per sampler. Dense scans reuse its four
+    // horizontal cubics for sixteen cells; no global interpolation cache.
+    godot::Vector2i patch_cell;
+    bool patch_valid = false;
+    std::array<std::array<double, 4>, 4> patch;
     double at(int64_t x, int64_t y);
 
   public:

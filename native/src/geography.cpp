@@ -15,6 +15,19 @@ double smooth(double a, double b, double v) {
     double t = std::clamp((v - a) / (b - a), 0.0, 1.0);
     return t * t * (3 - 2 * t);
 }
+// Uniform-grid monotone Hermite interpolation. Harmonic tangents agree on
+// both sides of a knot and preserve the central interval's range. Unlike an
+// unrestricted cubic, this cannot raise new land in a wholly submerged patch.
+std::array<double, 4> curve(double a, double b, double c, double d) {
+    auto tangent = [](double left, double right) {
+        return left * right > 0 ? 2 * left * right / (left + right) : 0.0;
+    };
+    double span = c - b, start = tangent(b - a, span), end = tangent(span, d - c);
+    return {b, start, 3 * span - 2 * start - end, start + end - 2 * span};
+}
+double evaluate(const std::array<double, 4> &c, double t) {
+    return c[0] + t * (c[1] + t * (c[2] + t * c[3]));
+}
 int64_t floor_div(int64_t a, int64_t b) { return a / b - (a < 0 && a % b != 0); }
 uint32_t hash(int64_t x, int64_t y, int64_t salt) {
     uint64_t v = uint64_t(x) * 73856093ULL ^ uint64_t(y) * 19349663ULL ^ uint64_t(salt) * 83492791ULL;
@@ -344,7 +357,16 @@ int OceanField::feature(Vector2i cell) const {
 double OceanField::sample(Vector2i cell, double complexity) {
     auto x = floor_div(cell.x, grid_step), y = floor_div(cell.y, grid_step);
     double tx = double(cell.x - x * grid_step) / grid_step, ty = double(cell.y - y * grid_step) / grid_step;
-    double value = mix(mix(at(x, y), at(x + 1, y), tx), mix(at(x, y + 1), at(x + 1, y + 1), tx), ty);
+    Vector2i key(x, y);
+    if (!patch_valid || patch_cell != key) {
+        for (int row = 0; row < 4; ++row)
+            patch[row] = curve(at(x - 1, y + row - 1), at(x, y + row - 1),
+                               at(x + 1, y + row - 1), at(x + 2, y + row - 1));
+        patch_cell = key;
+        patch_valid = true;
+    }
+    double value = evaluate(curve(evaluate(patch[0], tx), evaluate(patch[1], tx),
+                                  evaluate(patch[2], tx), evaluate(patch[3], tx)), ty);
     if (complexity > 0 && value > -30 && value < 50)
         for (auto &region : regions) {
             Vector2i p = cell - region.origin;
