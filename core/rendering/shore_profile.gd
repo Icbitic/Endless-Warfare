@@ -19,25 +19,32 @@ static func classify(land: PackedByteArray, height: PackedFloat32Array, known: P
 	var tangent = Vector2(-outward.y, outward.x)
 	var near_depth = 0.0
 	var grade = 0.0
-	var rise = 0.0
+	var bank_drop = 0.0
 	var count = 0
 	for shift in [-3.0, 0.0, 3.0]:
 		var coast = anchor + tangent * shift
-		var near = Vector2i((coast + outward * 2.0).round())
-		var far = Vector2i((coast + outward * SURVEY).round())
-		var inland = Vector2i((coast - outward * 1.0).round())
+		# Survey cell centres on both sides of the waterline. Whole offsets
+		# from its half-cell anchor otherwise round opposite coast directions
+		# into different rows, sometimes sampling higher ground inland.
+		var near = Vector2i((coast + outward * 1.5).round())
+		var far = Vector2i((coast + outward * (SURVEY - 0.5)).round())
+		var inland = Vector2i((coast - outward * 0.5).round())
+		var waterline = Vector2i((coast + outward * 0.5).round())
 		var a = near.y * width + near.x
 		var b = far.y * width + far.x
 		var c = inland.y * width + inland.x
-		if known[a] == 0 or known[b] == 0 or known[c] == 0 or land[a] != 0 or land[b] != 0 or land[c] == 0:
+		var d = waterline.y * width + waterline.x
+		if known[a] == 0 or known[b] == 0 or known[c] == 0 or known[d] == 0:
+			continue
+		if land[a] != 0 or land[b] != 0 or land[c] == 0 or land[d] != 0:
 			continue
 		var depth = maxf(0.0, -height[a])
 		near_depth += depth
 		grade += maxf(0.0, (-height[b] - depth) / (SURVEY - 2.0))
-		rise += maxf(0.0, height[c])
+		bank_drop += maxf(0.0, height[c] - height[d])
 		count += 1
 	if count == 0:
 		return fallback
-	# A shallow seabed cannot flatten a raised grassy or muddy cliff.
-	var low_land = rise / count < 2.4
-	return Edge.GENTLE if low_land and near_depth / count < 4.0 and grade / count < 1.1 else Edge.STEEP
+	# The drop at the waterline describes the bank, not the hill behind it.
+	# A shallow shelf still cannot flatten an abrupt grassy or muddy cliff.
+	return Edge.GENTLE if bank_drop / count < 3.0 and near_depth / count < 4.0 and grade / count < 1.1 else Edge.STEEP

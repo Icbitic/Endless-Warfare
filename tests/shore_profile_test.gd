@@ -12,6 +12,7 @@ func check(condition: bool, message: String) -> void:
 
 func _run() -> void:
 	_check_surveys()
+	_check_waterline_drop()
 	_check_atlas()
 	print("SHORE_PROFILE_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
@@ -42,6 +43,38 @@ func _check_surveys() -> void:
 				check(first.profiles[33 * 34 + x] == second.profiles[34 + x], "shared profile halo agrees across a chunk seam")
 			check(first.surface.size() + first.coast.size() == 9248 and first.profiles.size() == 1156, "profiles have fixed worker memory and add no GPU field")
 			check(world.snapshot() == before, "edge planning cannot mutate authoritative terrain")
+
+func _check_waterline_drop() -> void:
+	# A gentle grass/mud lip can rise into a hill behind the shore. Rotating
+	# that coastline must not change it into a cliff by rounding a survey onto
+	# the next inland row. An actual ledge over shallow water stays raised.
+	var kernel = TerrainKernel.new()
+	for material in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD]:
+		for outward in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			for ledge in [false, true]:
+				var world = WorldData.new(64, 42)
+				for cy in range(2):
+					for cx in range(2):
+						var chunk = WorldChunkData.new()
+						chunk.elevation.resize(1024)
+						for y in range(32):
+							for x in range(32):
+								var pos = Vector2i(cx * 32 + x, cy * 32 + y)
+								var distance = Vector2(outward).dot(Vector2(pos) - Vector2.ONE * 31.5)
+								var index = y * 32 + x
+								chunk.terrain[index] = material if distance < 0 else WorldTypes.Tile.WATER
+								if distance < 0:
+									chunk.elevation[index] = 8.0 if ledge else 1.8 + (-distance - 0.5) * 1.4
+								else:
+									chunk.elevation[index] = -(0.6 + (distance - 0.5) * 0.3)
+						world.chunks[Vector2i(cx, cy)] = chunk
+				var point = Vector2i(31, 31) + Vector2i(maxi(0, -outward.x), maxi(0, -outward.y))
+				var coords = WorldData.chunk_at(point)
+				var local = point - coords * 32 + Vector2i.ONE
+				var fields = WaterSurfaceBuilder.build(world.capture_region(coords), coords, kernel)
+				var expected = ShoreProfile.Edge.STEEP if ledge else ShoreProfile.Edge.GENTLE
+				check(fields.profiles[local.y * 34 + local.x] == expected,
+					"waterline drop determines grass/mud banks in every direction (%s, ledge=%s)" % [outward, ledge])
 
 func _check_atlas() -> void:
 	var start = Time.get_ticks_msec()

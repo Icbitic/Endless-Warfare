@@ -10,7 +10,9 @@ corners. Terrain material and bank height are separate choices:
 | Sand | Beach, exposed grain and retained wetness | Never generated or compiled |
 
 `ShoreProfile` surveys the shared elevation field on mesh workers. Grass and mud
-need a low landward bank, shallow nearshore water and a gentle seabed gradient.
+need a small drop at the waterline, shallow nearshore water and a gentle seabed
+gradient. Surveys align to the land and water cell centres, so opposite coast
+directions agree and a hillside behind a gentle lip cannot turn it into a cliff.
 Three surveys along the coast average small local variations. Missing elevation
 uses the authored raised grass/mud bank; sand is always gentle. The bounded survey
 fits inside the existing 17-cell snapshot halo and changes no authoritative data.
@@ -129,7 +131,8 @@ residency and build order cannot restart its animation.
 
 ## Validation and art review
 
-`shore_profile_test` checks slope-based profile selection, always-gentle sand,
+`shore_profile_test` checks slope-based profile selection in all four coast
+directions, raised ledges above shallow shelves, always-gentle sand,
 shared borders, bounded memory, all 1,296 tile silhouettes and receiver masks.
 `water_test` covers basin identity, immutable snapshots, depth, slope and exposure.
 `water_render_test` checks motion, reflections, beach coverage, wetness retention,
