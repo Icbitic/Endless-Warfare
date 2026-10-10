@@ -8,7 +8,7 @@ const MAX_SITE_DISTANCE = 384.0
 const GATE_ATTEMPTS = 4
 
 func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary:
-	var counts = {"trails": 0, "cells": 0, "connections": [], "bridges": [], "search_cells": 0}
+	var counts = {"trails": 0, "cells": 0, "connections": [], "search_cells": 0}
 	if context.ruins.size() < 2:
 		return counts
 	var gates: Array[Array] = []
@@ -34,9 +34,6 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 				bounds = bounds.expand(pos)
 			counts.connections.append({"from": pair.a, "to": pair.b, "start": choice.first.position,
 				"end": choice.second.position, "length": route.size() - 1, "cells": added, "bounds": bounds})
-			for span in planner.last_bridges:
-				if not counts.bridges.any(func(existing): return existing.start == span.start and existing.end == span.end or existing.start == span.end and existing.end == span.start):
-					counts.bridges.append(span.duplicate(true))
 			counts.trails += 1
 			counts.cells += added
 			parents[_root(parents, pair.b)] = _root(parents, pair.a)

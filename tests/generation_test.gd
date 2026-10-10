@@ -47,7 +47,6 @@ func _run():
 		check(report.islands.size() == 1 and report.land_cells > 6500, "a production domain island is one useful connected landmass")
 		check(_enclosed_pools(world) >= report.ponds, "pools remain enclosed water bodies")
 		_check_road_report(world, report)
-		_check_bridges(world, report.paths)
 		_check_farms(world, report)
 		_check_start(world)
 		_check_ocean_margin(world)
@@ -226,7 +225,7 @@ func _check_road_networks() -> void:
 		var before = _terrain(fixture.world)
 		var counts = RuinPathsPass.new().generate(fixture.world, fixture.context)
 		check(counts.trails == 1 and counts.cells > 36, "distant entrances connect in every orientation instead of arbitrary short extensions")
-		check(before == _terrain(fixture.world), "roads and bridges never repaint the geography")
+		check(before == _terrain(fixture.world), "roads never repaint the geography")
 		check(fixture.world.has_cell(starts[index].x + direction.x, starts[index].y + direction.y, 1), "a route leaves along its entrance tangent")
 		_check_road_report(fixture.world, {"ruins": fixture.context.ruins, "paths": counts})
 	var single = _road_fixture([{"position": Vector2i(40, 40), "direction": Vector2i.RIGHT}])
@@ -239,27 +238,24 @@ func _check_road_networks() -> void:
 	_check_road_report(three.world, {"ruins": three.context.ruins, "paths": network})
 	var pond = _road_fixture([{"position": Vector2i(30, 40), "direction": Vector2i.RIGHT}, {"position": Vector2i(150, 60), "direction": Vector2i.LEFT}], [Rect2i(70, 25, 20, 55)])
 	var detour = RuinPathsPass.new().generate(pond.world, pond.context)
-	check(detour.trails == 1 and detour.search_cells > 0 and detour.bridges.is_empty(), "bounded land routing reaches the same destination around a pond")
+	check(detour.trails == 1 and detour.search_cells > 0, "bounded land routing reaches the same destination around a pond")
 	_check_road_report(pond.world, {"ruins": pond.context.ruins, "paths": detour})
 	var wide = _road_fixture([{"position": Vector2i(40, 40), "direction": Vector2i.RIGHT}, {"position": Vector2i(150, 40), "direction": Vector2i.LEFT}], [Rect2i(84, 0, 24, 192)])
 	untouched = wide.world.snapshot()
 	var rejected = RuinPathsPass.new().generate(wide.world, wide.context)
-	check(rejected.trails == 0 and rejected.bridges.is_empty() and wide.world.snapshot() == untouched, "an unbridgeable channel leaves no partial approach roads or bridge stubs")
+	check(rejected.trails == 0 and wide.world.snapshot() == untouched, "a water channel leaves no partial approach roads")
 	for vertical in [false, true]:
 		var exits = [{"position": Vector2i(40, 40), "direction": Vector2i.DOWN if vertical else Vector2i.RIGHT}, {"position": Vector2i(40, 150) if vertical else Vector2i(150, 40), "direction": Vector2i.UP if vertical else Vector2i.LEFT}]
 		var water: Array[Rect2i] = [Rect2i(0, 84, 192, 6) if vertical else Rect2i(84, 0, 6, 192)]
 		var narrow = _road_fixture(exits, water)
-		var before = _terrain(narrow.world)
-		var linked = RuinPathsPass.new().generate(narrow.world, narrow.context)
-		check(linked.trails == 1 and linked.bridges.size() == 1, "islands connect with one straight bridge in either orientation")
-		check(before == _terrain(narrow.world), "bridge decks preserve their water cells")
-		_check_bridges(narrow.world, linked)
-		_check_road_report(narrow.world, {"ruins": narrow.context.ruins, "paths": linked})
+		untouched = narrow.world.snapshot()
+		var disconnected = RuinPathsPass.new().generate(narrow.world, narrow.context)
+		check(disconnected.trails == 0 and disconnected.cells == 0 and disconnected.search_cells == 0, "separate islands are rejected before route search, even across narrow channels")
+		check(narrow.world.snapshot() == untouched, "separate islands gain no generated decks or approach stubs")
 	var chain = _road_fixture([{"position": Vector2i(40, 40), "direction": Vector2i.RIGHT}, {"position": Vector2i(150, 40), "direction": Vector2i.LEFT}], [Rect2i(72, 0, 6, 192), Rect2i(112, 0, 6, 192)])
-	var linked = RuinPathsPass.new().generate(chain.world, chain.context)
-	check(linked.trails == 1 and linked.bridges.size() == 2, "one road can cross an intermediate island using two complete bridges")
-	_check_bridges(chain.world, linked)
-	_check_road_report(chain.world, {"ruins": chain.context.ruins, "paths": linked})
+	untouched = chain.world.snapshot()
+	var disconnected = RuinPathsPass.new().generate(chain.world, chain.context)
+	check(disconnected.trails == 0 and chain.world.snapshot() == untouched, "intermediate islands never cause automatic bridge chains")
 
 func _check_farm_fixtures() -> void:
 	var exits = [{"position": Vector2i(35, 45), "direction": Vector2i.RIGHT}]
@@ -360,7 +356,7 @@ func _check_road_report(world: WorldData, report: Dictionary) -> void:
 				if not visited.has(next) and world.has_cell(next.x, next.y, WorldTypes.Layer.PATH):
 					visited[next] = true
 					queue.append(next)
-		check(visited.has(connection.end), "reported endpoints are connected by painted road cells, including bridge decks")
+		check(visited.has(connection.end), "reported endpoints are connected by painted land paths")
 	for coords in world.chunks:
 		for local in world.chunks[coords].objects:
 			if local.z != WorldTypes.Layer.PATH:
@@ -373,17 +369,6 @@ func _check_road_report(world: WorldData, report: Dictionary) -> void:
 				neighbors += int(world.has_cell(pos.x + offset.x, pos.y + offset.y, 1))
 			check(neighbors >= 2, "outdoor roads have no loose ends in empty land")
 			check(not (world.has_cell(pos.x + 1, pos.y, 1) and world.has_cell(pos.x, pos.y + 1, 1) and world.has_cell(pos.x + 1, pos.y + 1, 1)), "roads and junctions never widen to a two-by-two patch")
-
-func _check_bridges(world: WorldData, paths: Dictionary) -> void:
-	for span in paths.bridges:
-		check(span.water_cells >= 1 and span.water_cells <= BridgeCrossings.MAX_WATER_CELLS, "bridge water spans are bounded")
-		check(world.get_cell(span.start.x, span.start.y, 0) != WorldTypes.Tile.WATER and world.get_cell(span.end.x, span.end.y, 0) != WorldTypes.Tile.WATER, "both bridge abutments are on land")
-		var length = abs(span.end.x - span.start.x) + abs(span.end.y - span.start.y)
-		for index in range(length + 1):
-			var pos: Vector2i = span.start + span.direction * index
-			check(world.get_cell(pos.x, pos.y, 1) == WorldTypes.Tile.BRIDGE and world.is_walkable(pos), "every bridge section is a continuous walkable deck")
-			if index > 0 and index < length:
-				check(world.get_cell(pos.x, pos.y, 0) == WorldTypes.Tile.WATER, "the bridge crosses water in a straight line")
 
 func _check_start(world: WorldData) -> void:
 	var center = Vector2i(world.generation_info.start[0], world.generation_info.start[1])
@@ -431,7 +416,7 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 	var reachable_land = 0
 	for value in reached:
 		reachable_land += value
-	check(reachable_land >= report.mainland_cells * 0.9, "the starting island remains accessible; linked islands add reachable land")
+	check(reachable_land >= report.mainland_cells * 0.9, "the starting island remains accessible")
 	check(mud_count == report.soil.mud_cells and mud_count > land_count * 0.01 and mud_count < land_count * 0.3, "wet patches provide variety while grass remains dominant")
 	check(report.ruins.size() >= 1 and report.ruins.size() <= maxi(3, report.land_cells / 10000), "default ruins stay sparse")
 	for a in range(report.ruins.size()):
@@ -442,7 +427,8 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 	for coords in world.chunks:
 		for local in world.chunks[coords].objects:
 			var pos = coords * WorldTypes.CHUNK_SIZE + Vector2i(local.x, local.y)
-			check(world.get_cell(pos.x, pos.y, 0) in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND] or (local.z == WorldTypes.Layer.PATH and world.chunks[coords].objects[local] == WorldTypes.Tile.BRIDGE), "only bridge decks may occupy water")
+			check(world.get_cell(pos.x, pos.y, 0) in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND], "generated objects stay on land")
+			check(world.chunks[coords].objects[local] != WorldTypes.Tile.BRIDGE, "terrain generation never places bridge tiles")
 			if local.z == WorldTypes.Layer.PATH:
 				check(reached[pos.y * size + pos.x] != 0 and pos.distance_squared_to(center) > path_clearance * path_clearance, "ruin paths are accessible and keep the starting area clear")
 				check(not (world.has_cell(pos.x + 1, pos.y, WorldTypes.Layer.PATH) and world.has_cell(pos.x, pos.y + 1, WorldTypes.Layer.PATH) and world.has_cell(pos.x + 1, pos.y + 1, WorldTypes.Layer.PATH)), "ruin paths remain one cell wide through bends")

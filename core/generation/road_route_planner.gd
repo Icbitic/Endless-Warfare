@@ -1,21 +1,19 @@
 class_name RoadRoutePlanner
 extends RefCounted
 
-# Worker-owned planner. Fixed geography offers land routes and surveyed bridge
-# spans; all pieces must succeed before a connection changes any world cells.
-const ENTRANCE_RUN = BridgeCrossings.LANDING_RUN
+# Worker-owned land routing. Complete routes must succeed before painting;
+# separate islands never create a crossing or partial approach roads.
+const ENTRANCE_RUN = 3
 const MAX_ROUTE_LENGTH = 768
 const MAX_SEARCH_CELLS = 262144
 const TOTAL_SEARCH_CELLS = 6 * 1024 * 1024
 var search_cells: int = 0
-var last_bridges: Array[Dictionary] = []
 var _world: WorldData
 var _context: TerrainGenerationContext
 var _blocked: Dictionary[Vector2i, bool] = {}
 var _roads: Dictionary[Vector2i, bool] = {}
 var _ground: Dictionary[int, bool] = {}
 var _noise: FastNoiseLite
-var _crossings: BridgeCrossings
 
 func _init(world: WorldData, context: TerrainGenerationContext):
 	_world = world
@@ -35,7 +33,6 @@ func _init(world: WorldData, context: TerrainGenerationContext):
 				_roads[pos] = true
 			else:
 				_blocked[pos] = true
-	_crossings = BridgeCrossings.new(world, context)
 
 func reserve(area: Rect2i) -> void:
 	# Later settlement features can reserve complete footprints after painting.
@@ -44,50 +41,16 @@ func reserve(area: Rect2i) -> void:
 			_blocked[Vector2i(x, y)] = true
 
 func plan_connection(first: Dictionary, second: Dictionary) -> Array[Vector2i]:
-	last_bridges.clear()
-	if _context.island_at(first.position) == _context.island_at(second.position):
-		return _land_route(first, second)
-	for chain in _crossings.chains(first.position, second.position):
-		var route: Array[Vector2i] = []
-		var bridge_cells: Dictionary[Vector2i, bool] = {}
-		var previous = first
-		var complete = true
-		for span in chain:
-			var approach = _land_route(previous, {"position": span.start, "direction": -span.direction})
-			if approach.is_empty():
-				complete = false
-				break
-			_append(route, approach)
-			var length = _manhattan(span.end - span.start)
-			for index in range(length + 1):
-				var pos: Vector2i = span.start + span.direction * index
-				bridge_cells[pos] = true
-				if route[-1] != pos:
-					route.append(pos)
-			previous = {"position": span.end, "direction": span.direction}
-		if not complete:
-			continue
-		var approach = _land_route(previous, second)
-		if approach.is_empty():
-			continue
-		_append(route, approach)
-		if _valid(route, {first.position: true, second.position: true}, bridge_cells):
-			last_bridges.assign(chain)
-			return route
-	return []
+	var first_island = _context.island_at(first.position)
+	if first_island < 0 or first_island != _context.island_at(second.position):
+		return []
+	return _land_route(first, second)
 
 func paint(route: Array[Vector2i]) -> int:
-	var bridge_cells: Dictionary[Vector2i, bool] = {}
-	for span in last_bridges:
-		for index in range(_manhattan(span.end - span.start) + 1):
-			bridge_cells[span.start + span.direction * index] = true
 	var added = 0
 	for pos in route:
-		if bridge_cells.has(pos):
-			_world.set_cell(pos.x, pos.y, WorldTypes.Layer.PATH, WorldTypes.Tile.BRIDGE)
 		if not _roads.has(pos):
-			if not bridge_cells.has(pos):
-				_world.set_cell(pos.x, pos.y, WorldTypes.Layer.PATH, WorldTypes.Tile.DIRT_ROAD)
+			_world.set_cell(pos.x, pos.y, WorldTypes.Layer.PATH, WorldTypes.Tile.DIRT_ROAD)
 			_roads[pos] = true
 			added += 1
 	return added
@@ -100,7 +63,7 @@ func _land_route(first: Dictionary, second: Dictionary) -> Array[Vector2i]:
 	var to_port: Vector2i = end + second.direction * ENTRANCE_RUN
 	var best: Array[Vector2i] = []
 	var best_cost = INF
-	# Tangents follow the two doors or landings. Clear routes use a continuous
+	# Tangents follow the two doors. Clear routes use a continuous
 	# curve directly; constrained routes use a bounded cardinal A* search.
 	for fraction in [0.28, 0.45, 0.15]:
 		var handle = clampf(Vector2(from_port).distance_to(Vector2(to_port)) * fraction, 6.0, 36.0)
@@ -127,11 +90,9 @@ func _land_route(first: Dictionary, second: Dictionary) -> Array[Vector2i]:
 			return route
 	return []
 
-func _allowed(pos: Vector2i, gates: Dictionary = {}, spans: Dictionary = {}) -> bool:
+func _allowed(pos: Vector2i, gates: Dictionary = {}) -> bool:
 	if not _world.contains(pos) or _context.reserved(pos, 8) or (_blocked.has(pos) and not gates.has(pos)):
 		return false
-	if spans.has(pos):
-		return _context.is_land(pos.x, pos.y) or _world.content.flag(_world.get_cell(pos.x, pos.y, 0), "supports_bridges")
 	if not _context.is_land(pos.x, pos.y) or not _ground.get(_world.get_cell(pos.x, pos.y, 0), false):
 		return false
 	if gates.has(pos):
@@ -141,13 +102,13 @@ func _allowed(pos: Vector2i, gates: Dictionary = {}, spans: Dictionary = {}) -> 
 			return false
 	return true
 
-func _valid(route: Array[Vector2i], gates: Dictionary, spans: Dictionary = {}) -> bool:
+func _valid(route: Array[Vector2i], gates: Dictionary) -> bool:
 	if route.size() < 2 or route.size() - 1 > MAX_ROUTE_LENGTH:
 		return false
 	var visited: Dictionary[Vector2i, bool] = {}
 	for index in range(route.size()):
 		var pos = route[index]
-		if visited.has(pos) or not _allowed(pos, gates, spans):
+		if visited.has(pos) or not _allowed(pos, gates):
 			return false
 		if index > 0 and _manhattan(pos - route[index - 1]) != 1:
 			return false

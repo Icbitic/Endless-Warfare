@@ -115,19 +115,6 @@ func _run():
 			if viewport.get_texture().get_image().save_png(directory.path_join("road-network-%d.png" % SEEDS[index])) != OK:
 				quit(1)
 				return
-		if not report.paths.bridges.is_empty():
-			var span: Dictionary = report.paths.bridges[0]
-			var center = (Vector2(span.start) + Vector2(span.end) + Vector2.ONE) * 0.5
-			renderer.scale = Vector2.ONE * 4.0
-			renderer.position = Vector2(viewport.size) * 0.5 - center * WorldTypes.CELL_SIZE * 4.0
-			label.text = "Seed %d — bridge between islands" % SEEDS[index]
-			if not await _wait_for_view(renderer):
-				quit(1)
-				return
-			RenderingServer.force_draw(false)
-			if viewport.get_texture().get_image().save_png(directory.path_join("bridge-detail-%d.png" % SEEDS[index])) != OK:
-				quit(1)
-				return
 		if not report.farms.sites.is_empty():
 			var farm: Dictionary = report.farms.sites[0]
 			var bounds: Rect2i = farm.bounds.merge(report.ruins[farm.site].bounds)

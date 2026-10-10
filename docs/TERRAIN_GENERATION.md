@@ -1,6 +1,6 @@
 # Terrain generation
 
-The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **36**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
+The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **37**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
 
 ## Geographic hierarchy
 
@@ -70,7 +70,7 @@ The island pipeline uses independent stage seeds and a strict `TerrainGeneration
 - Beaches use one `SAND` ground material. The shared finished depth field is surveyed up to twelve cells offshore along the coast normal: gentle shelves favour beaches and steep drop-offs retain their banks. Broad suitability and shelter fields set continuously varying widths; the native `shore_band` rasterizes the union of bounded, coast-attached discs. Overlap closes narrow grass interruptions, and ends taper into arcs without a repair/trim pass. Small isolated sand specks are excluded by a minimum seed radius. Pools retain an unsanded buffer, and the starting clearing remains protected. Materials never change the island's land/water mask. Wetness belongs to the water renderer, not a second terrain ID.
 - Vegetation uses broad forest patches and habitat eligibility. Grass, exposed beaches, wet banks and interior mud have different tree/bush densities; structure footprints and the starting clearing remain clear.
 - Sparse ruins use several room/courtyard families, mostly clean floors, damaged edges and purposeful entrances. Farms use bounded parcels, crop rows, fences, gates and access.
-- One-cell paths connect destinations through bounded routing. Bridges cross eligible local gaps. Infeasible links remain unpainted; paths are not random decorative scribbles.
+- One-cell paths connect destinations on the same connected landmass through bounded routing, detouring around pools. Separate islands are rejected before path search; generation never places bridges or partial approach roads. Bridge assets and manual placement remain available for future use. Infeasible links remain unpainted; paths are not random decorative scribbles.
 
 `TerrainGenerationContext`, `TerrainHabitat` and the decoration passes remain isolated GDScript worker code. The C++ kernel handles seabed/island heights, height-to-land masking, scan-order-independent eight-neighbor smoothing, connected-land height finishing, topology and coast-depth batches. Pool RNG and decoration remain isolated GDScript stages. Tests and previews use `tools/fixtures/island_fixture.gd` to select complete production islands. Small handcrafted buffers remain useful for isolated road, farm and renderer tests; they contain no alternate world-generation rules. Terrain meshes, foliage and shadows are presentation only.
 

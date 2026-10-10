@@ -44,7 +44,7 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 				if cultivation.beds.is_empty():
 					continue
 				var route = planner.plan_connection(choice.source, choice.gate)
-				if route.is_empty() or route.size() > MAX_ACCESS_LENGTH or not planner.last_bridges.is_empty():
+				if route.is_empty() or route.size() > MAX_ACCESS_LENGTH:
 					continue
 				if route.any(func(pos): return layout.mask.has(pos - area.position) and pos != choice.gate.position):
 					continue
