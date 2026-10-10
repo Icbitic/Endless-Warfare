@@ -1,7 +1,8 @@
 extends SceneTree
 
 # Art review of production-generated terrain and the production renderer.
-# Optional second argument: --still, to skip the eight-second frame sequence.
+# --still skips the frame sequence; --time=seconds chooses its first frame.
+# --coverage displays the production shoreline masks instead of surface color.
 const FPS = 24
 const DURATION = 8
 var renderers: Array[WorldRenderer] = []
@@ -17,6 +18,10 @@ func _run() -> void:
 	var args = OS.get_cmdline_user_args()
 	var directory = args[0] if not args.is_empty() else "user://water-preview"
 	var still_only = "--still" in args
+	var start_time = 0.0
+	for arg in args:
+		if arg.begins_with("--time="):
+			start_time = arg.trim_prefix("--time=").to_float()
 	DirAccess.make_dir_recursive_absolute(directory)
 	var fixture = IslandFixture.create(99)
 	var world: WorldData = fixture.world
@@ -33,7 +38,7 @@ func _run() -> void:
 	background.size = Vector2(canvas.size)
 	background.color = Color("19282e")
 	canvas.add_child(background)
-	_panel(canvas, Vector2(12, 52), world, focuses.coast, 3.0, "Ocean · shoals, foam & moving light")
+	_panel(canvas, Vector2(12, 52), world, focuses.coast, 3.0, "Ocean · pixel swash & submerged sand")
 	_panel(canvas, Vector2(652, 52), world, focuses.pond, 4.0, "Pond · quiet ripples & reflections")
 	var display = TextureRect.new()
 	display.texture = canvas.get_texture()
@@ -48,8 +53,11 @@ func _run() -> void:
 		push_error("Water preview did not finish streaming")
 		quit(1)
 		return
+	if "--coverage" in args:
+		for renderer in renderers:
+			renderer._set_environment_parameter("water_coverage_debug", true)
 	for frame in range(1 if still_only else FPS * DURATION):
-		var time = float(frame) / FPS
+		var time = start_time + float(frame) / FPS
 		for renderer in renderers:
 			renderer.set_animation_time(time)
 		# Reflections, terrain and the gallery are dependent viewport draws.

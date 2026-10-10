@@ -60,6 +60,8 @@ func _initialize() -> void:
 	check(absf(pow(pond[0] / 255.0, 2.0) * 128.0 - 2.0) < 0.15, "shallow depth uses the authoritative elevation")
 	check(absf(pow(sea[0] / 255.0, 2.0) * 128.0 - 64.0) < 0.6, "deep water preserves authoritative depth")
 	check(_texel(first, 6, 16)[1] < 128 and _texel(first, 2, 16)[1] > 128, "shore distance distinguishes inland and water")
+	check(absf((_texel(first, 6, 16)[1] / 255.0 - 0.5) * 224.0 + 4.0) < 0.5, "a bank-cell center lies half a cell inland from the shoreline")
+	check(_texel(first, 22, 30)[2] == 255 and _texel(first, 6, 16)[2] == 0, "nearest basin identity extends inland without turning ocean beaches into pond banks")
 	print("WATER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; three fields_ms=", (Time.get_ticks_usec() - started) / 1000.0)
 	quit(0 if failures == 0 else 1)
 

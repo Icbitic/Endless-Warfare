@@ -2,11 +2,12 @@
 
 Water uses the original coastline artwork with an animated presentation layer.
 Oceans have turquoise shallows, blue depths, broad swells, layered caustics and
-shore-following foam. Absorption changes color gently instead of drawing hard
-depth contours.
+short pixel crests. Depth, caustics and highlights use restrained discrete
+colour steps on the native world-pixel grid.
 Enclosed ponds use greener water, small ripples, a quiet bank and stronger
-reflections. Wet sand receives a narrow advancing wash; dry sand, floors and
-bridge artwork are protected by the compiled material mask.
+reflections. Waves cover the lower sand with a translucent water surface, then
+retreat to expose damp sand. Dry sand, floors and bridge artwork are protected
+by the compiled material mask.
 
 The surface layers follow
 [Jess::codes' layered water](https://github.com/jess-hammer/2d-pixel-water-shader-godot):
@@ -26,15 +27,18 @@ worker snapshots and `ChunkCodec` preserve it. A partly loaded pond retains its
 identity. Protocol version 3 requires this field; there is no old-format reader.
 
 `WaterSurfaceBuilder` consumes the snapshot on a mesh worker. Two bounded native
-distance transforms calculate distance to land and water. A 16-cell halo covers
-the full 14-cell reach. The 34×34 RGBA8 output holds square-root packed depth,
+distance transforms calculate distance to land and water. Where ponds occur,
+one additional transform extends nearest-basin identity onto neighboring banks.
+A 16-cell halo covers the full 14-cell reach. The 34×34 RGBA8 output holds square-root packed depth,
 signed shore distance, basin identity and water coverage. Its one-cell border
 agrees between adjacent chunks. Each field uses 4,624 bytes before GPU upload.
 The native helper is constructed on the scheduling thread; its stateless
 transforms run on the worker. Engine textures are created when installing a job.
 
-Shore distance approximates the cell coast. Authored dual-grid pixels still
-define the visible shoreline. Depth uses existing game units. Cosmetic motion
+Half a cell is removed from source-center distances on both sides, so shore
+distance measures from the coast rather than doubling its slope at the bank.
+Authored dual-grid pixels define the receded coastline; the moving water mask
+can extend over wet sand. Depth uses existing game units. Cosmetic motion
 never modifies terrain, domains, saves or network state. Construction cannot
 change coastlines, so basin identity remains valid throughout an island's life.
 
@@ -49,9 +53,16 @@ attenuates caustics, leaving deep water quiet. Low-contrast swells animate the
 body color without creating large flat terraces. Pond caustics are fainter,
 waves smaller and reflections stronger.
 
-Shore-distance phase moves narrow, broken foam fronts toward curved banks and
-bays. The wet-sand wash stays within a few native pixels of water. Both distance
-and texture sampling use the native world pixel grid. Time is continuous;
+One shore-distance coverage mask drives the ocean edge, submerged sand and
+reflections. Each six-second wave advances quickly and recedes more slowly,
+with broad spatial variation in phase and reach. Ocean run-up reaches up to
+7.5 native pixels; pond motion is capped at one. A delayed envelope leaves a
+wet band after water withdraws. Sand grain remains visible beneath the shallow
+sheet, which receives the same caustics, glints, shadows and object reflections
+as the rest of the surface. Short, broken one-pixel crests mark parts of the
+advancing edge; there are no repeated soft foam ribbons offshore. Caustic masks,
+their fading, swell brightness and highlights use discrete intensity levels.
+Both distance and texture sampling use the native world pixel grid. Time is continuous;
 pixel art does not require limiting playback to eight frames per second.
 Water has its own seamless 240-second cycle, while foliage retains its existing
 clock. This divides Godot's default 3,600-second shader clock rollover, so it
@@ -79,11 +90,15 @@ renderer supports reflections. The 2D fallback shares depth, waves and foam.
 restoring authored pixels. `water_reflections` disables only the extra pass.
 `environmental_animation = false` freezes water at rest while retaining styling.
 `set_animation_time(seconds)` gives deterministic captures.
+The `water_coverage_debug` shader parameter displays water coverage in red,
+residual wetness in green and the low-sand receiver mask in blue.
 
 `water_test.gd` checks basin classification, snapshot isolation, strict wire
 validation, depth precision and both chunk borders. `water_render_test.gd`
-checks adjacent-frame motion, ocean/pond differences, actual reflections, the
-long animation cycle, allocation bounds and stable pixels after rebuilding at
+checks actual beach coverage advancing and receding, trailing wet sand, binary
+pixel edges, dry-sand protection and identical masks in both render paths.
+It also checks adjacent-frame motion, ocean/pond differences, actual reflections,
+the long animation cycle, allocation bounds and stable pixels after rebuilding at
 several zooms. `ocean_render_test.gd`
 checks floating-origin and distant-world rendering. Atlas tests explicitly
 disable water effects. Run `python3 tools/validate.py --visual`; captures go to
@@ -92,7 +107,8 @@ disable water effects. Run `python3 tools/validate.py --visual`; captures go to
 For an art review on production-generated coastlines and ponds, run
 `godot --path . --resolution 1280x720 --script tools/water_preview.gd -- builds/water-preview`.
 This saves a gallery, individual stills and eight seconds of 24-fps PNG frames.
-Add `--still` after the output directory to skip the frame sequence. Encode the
+Add `--still` after the output directory to skip the frame sequence,
+`--time=1.5` to choose a starting time, or `--coverage` to inspect shore masks. Encode the
 frames with `ffmpeg -framerate 24 -i builds/water-preview/frame-%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p builds/water-preview/water.mp4`.
 Visual tests establish stability and isolation; the captured stills and animation
 are also reviewed for scale, contrast, repetition and the balance of detail.

@@ -136,7 +136,48 @@ func _check_sand_wash() -> void:
 				moving_wet += int(wet.has(color))
 				moving_dry += int(dry.has(color))
 	check(moving_wet > 20 and moving_dry == 0, "swash advances over wet sand while dry sand stays fixed")
+	# Inspect coverage independently of color: a tint-only treatment cannot pass
+	# this check. The actual production shader exposes its water/wet/bed masks.
+	renderer._set_environment_parameter("water_coverage_debug", true)
+	var covered = []
+	var masks: Array[Image] = []
+	var receded_wet = 0
+	var binary = true
+	for frame in range(12):
+		var mask = await capture(frame * 0.5)
+		masks.append(mask)
+		var count = 0
+		for y in range(30 * 8, 42 * 8):
+			for x in range(70 * 8, 84 * 8):
+				if not wet.has(authored.get_pixel(x, y).to_rgba32()):
+					continue
+				var pixel = mask.get_pixel(x, y)
+				binary = binary and (pixel.r < 0.01 or pixel.r > 0.99)
+				count += int(pixel.r > 0.99)
+				if frame > 0:
+					receded_wet += int(masks[frame - 1].get_pixel(x, y).r > 0.99 and pixel.r < 0.01 and pixel.g > 0.99)
+		covered.append(count)
+	check(binary, "shore coverage has crisp pixel edges rather than a blurred alpha fringe")
+	check(covered.max() - covered.min() > 100, "waves cover and uncover a measurable area of beach")
+	check(receded_wet > 20, "receding waves leave wet sand behind their moving edge")
+	masks[3].save_png(directory.path_join("shore-coverage.png"))
+	# Both renderers must use the same shoreline, including banks on chunk seams.
+	renderer.volumetric_foliage = false
+	await settle()
+	var fallback = await capture(1.5)
+	var mismatch = 0
+	for y in range(30 * 8, 42 * 8):
+		for x in range(70 * 8, 84 * 8):
+			if wet.has(authored.get_pixel(x, y).to_rgba32()):
+				mismatch += int(fallback.get_pixel(x, y) != masks[3].get_pixel(x, y))
+	check(mismatch == 0, "spatial and fallback renderers agree on every beach coverage pixel")
+	renderer._set_environment_parameter("water_coverage_debug", false)
+	renderer.volumetric_foliage = true
+	await settle()
+	(await capture(1.5)).save_png(directory.path_join("sand-submerged.png"))
+	(await capture(4.5)).save_png(directory.path_join("sand-receded.png"))
 	print("WATER_SAND: wet_changes=", moving_wet, "; dry_changes=", moving_dry)
+	print("WATER_COVERAGE: areas=", covered, "; receded_wet=", receded_wet, "; fallback_mismatches=", mismatch)
 
 func _check_rebase(world: WorldData) -> void:
 	# Reuse the known shoreline in an unbounded address space, so this compares
