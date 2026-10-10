@@ -163,6 +163,7 @@ func bind_world(value: WorldData) -> void:
 	_foliage_pass._last_rect = Rect2()
 	_set_environment_parameter("meadow_seed", float(world.world_seed & 65535))
 	_set_environment_parameter("mud_seed", float(world.world_seed & 65535))
+	_set_environment_parameter("water_seed", float(world.world_seed & 65535))
 	set_foliage_interactors([])
 	if _visuals == null or _visuals.registry_fingerprint != world.content.fingerprint():
 		_visuals = TileVisuals.new(world.content)
@@ -352,12 +353,14 @@ func _install(job: ChunkMeshJob) -> void:
 		_cache[coords] = entry
 	entry.ground.mesh = null if job.build_foliage else _make_mesh(job.ground)
 	entry.plants.mesh = null if job.build_foliage else _make_mesh(job.plants)
-	var water_texture = ImageTexture.create_from_image(Image.create_from_data(WaterSurfaceBuilder.FIELD_SIZE, WaterSurfaceBuilder.FIELD_SIZE, false, Image.FORMAT_RGBA8, job.water_field))
+	var water_texture = ImageTexture.create_from_image(Image.create_from_data(WaterSurfaceBuilder.FIELD_SIZE, WaterSurfaceBuilder.FIELD_SIZE, false, Image.FORMAT_RGBA8, job.water.surface))
+	var coast_texture = ImageTexture.create_from_image(Image.create_from_data(WaterSurfaceBuilder.FIELD_SIZE, WaterSurfaceBuilder.FIELD_SIZE, false, Image.FORMAT_RGBA8, job.water.coast))
 	var ground_material = _atlas_material.duplicate() as ShaderMaterial
 	ground_material.set_shader_parameter("water_field", water_texture)
+	ground_material.set_shader_parameter("water_coast", coast_texture)
 	entry.ground.material = ground_material
 	if not job.foliage.is_empty():
-		_foliage_pass.install(coords, job.ground_3d, job.foliage, job.plants_3d, job.reflections_3d, water_texture, job.cells[0].has(WorldTypes.Tile.WATER))
+		_foliage_pass.install(coords, job.ground_3d, job.foliage, job.plants_3d, job.reflections_3d, water_texture, coast_texture, job.cells[0].has(WorldTypes.Tile.WATER))
 	entry.grass_count = job.foliage.get("count", 0)
 	entry.version = job.version
 	entry.count = job.plant_count

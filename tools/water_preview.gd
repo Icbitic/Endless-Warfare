@@ -4,7 +4,7 @@ extends SceneTree
 # --still skips the frame sequence; --time=seconds chooses its first frame.
 # --coverage displays the production shoreline masks instead of surface color.
 const FPS = 24
-const DURATION = 12
+const DURATION = 24
 var renderers: Array[WorldRenderer] = []
 
 func _initialize() -> void:
@@ -24,10 +24,18 @@ func _run() -> void:
 			start_time = arg.trim_prefix("--time=").to_float()
 	DirAccess.make_dir_recursive_absolute(directory)
 	var fixture = IslandFixture.create(99)
-	var world: WorldData = fixture.world
-	var focuses = _focuses(world)
+	var focuses = _focuses(fixture.world)
 	if focuses.pond == Vector2i(-1, -1):
 		push_error("Water preview seed must contain an enclosed pond")
+		quit(1)
+		return
+	# Island decoration fixtures deliberately omit elevation. Review the actual
+	# streamed world so ocean colour and surf use production bathymetry, rather
+	# than a shore-distance depth estimate or the fixture's local coordinates.
+	for key in focuses:
+		focuses[key] += fixture.recipe.bounds.position
+	var world = _streamed_world(focuses)
+	if world == null:
 		quit(1)
 		return
 	var canvas = SubViewport.new()
@@ -38,8 +46,12 @@ func _run() -> void:
 	background.size = Vector2(canvas.size)
 	background.color = Color("19282e")
 	canvas.add_child(background)
-	_panel(canvas, Vector2(12, 52), world, focuses.coast, 3.0, "Ocean · rolling swells & breaking crests")
-	_panel(canvas, Vector2(652, 52), world, focuses.pond, 4.0, "Pond · quiet ripples & reflections")
+	var overview = "--overview" in args
+	_panel(canvas, Vector2(12, 52), world, focuses.coast, 0.65 if overview else 3.0, "Ocean · depth, wave sets & exposed shores")
+	_panel(canvas, Vector2(652, 52), world, focuses.pond, 1.25 if overview else 4.0, "Pond · sheltered water & reflections")
+	if "--no-clouds" in args:
+		for renderer in renderers:
+			renderer.cloud_shadows = false
 	var display = TextureRect.new()
 	display.texture = canvas.get_texture()
 	display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -74,6 +86,24 @@ func _run() -> void:
 			return
 	print("WATER_PREVIEW_RESULT: PASS; seed=99; coast=", focuses.coast, "; pond=", focuses.pond, "; ", ProjectSettings.globalize_path(directory))
 	quit()
+
+func _streamed_world(focuses: Dictionary) -> WorldData:
+	var world = WorldData.new(0, 99)
+	world.generation_info = {"streaming": ProceduralTerrain.descriptor()}
+	for focus: Vector2i in focuses.values():
+		var first = ProceduralTerrain.region_at(focus - Vector2i.ONE * 160)
+		var last = ProceduralTerrain.region_at(focus + Vector2i.ONE * 160)
+		for y in range(first.y, last.y + 1):
+			for x in range(first.x, last.x + 1):
+				var coords = Vector2i(x, y)
+				if world.regions.has(coords):
+					continue
+				var generated = ProceduralTerrain.generate_region(coords, 99, TerrainGenerationProfile.new(), world.content)
+				if generated.error != OK:
+					push_error("Water preview region generation failed")
+					return null
+				world.install_region(coords, generated)
+	return world
 
 func _panel(canvas: SubViewport, position: Vector2, world: WorldData, focus: Vector2i, zoom: float, title: String) -> void:
 	var view = SubViewport.new()

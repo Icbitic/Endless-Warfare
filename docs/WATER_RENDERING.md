@@ -1,22 +1,23 @@
 # Pixel water
 
 Water uses the original coastline artwork with an animated presentation layer.
-Oceans have turquoise shallows, blue depths, broad swells, layered caustics and
-curved, broken pixel crests. Depth, caustics and highlights use restrained discrete
-colour steps on the native world-pixel grid.
-Enclosed ponds use greener water, small ripples, a quiet bank and stronger
-reflections. Waves cover the lower sand with a translucent water surface, then
-retreat to expose damp sand. Dry sand, floors and bridge artwork are protected
-by the compiled material mask.
+Oceans have sandy turquoise shallows, cooler blue channels, broad swells, layered
+caustics and curved, broken pixel crests. Depth, nearby bank material and broad
+world-seeded clarity determine colour. Moving wave groups alternate with lulls;
+exposed shores receive more surf than sheltered lee coasts. Enclosed ponds use
+greener water, weaker ripples and stronger object reflections. Waves cover low
+sand, then retreat to expose a damp bank. Dry sand, floors and bridges are
+protected by the compiled material mask. Original terrain PNGs are unchanged.
 
-The surface layers follow
+The surface layers draw on
 [Jess::codes' layered water](https://github.com/jess-hammer/2d-pixel-water-shader-godot):
 distorted caustics, separate junction highlights, independent fading and
 counter-moving specular patterns. Two unchanged, MIT-licensed caustic masks
-from that project are included in `asset/water`, with attribution and its full
-license. Our shader integrates them with streamed depth, basin identity, sand
-wash and spatial reflections. Existing terrain PNGs are unchanged. The earlier
-ripple sheet is preserved but has no runtime dependency.
+are included in `asset/water`, with attribution and the full license. The
+published Godot shader uses one base water colour and does not render scene
+reflections. Our depth colours, coastal fields, wave groups, sand wash and
+mirrored-camera reflections are separate implementations. The earlier ripple
+sheet has no runtime dependency.
 
 ## Data and streaming
 
@@ -26,107 +27,137 @@ buffer alongside authoritative elevation. Region assembly, cached decoration,
 worker snapshots and `ChunkCodec` preserve it. A partly loaded pond retains its
 identity. Protocol version 3 requires this field; there is no old-format reader.
 
-`WaterSurfaceBuilder` consumes the snapshot on a mesh worker. Two bounded native
-distance transforms calculate distance to land and water. Where ponds occur,
-one additional transform extends nearest-basin identity onto neighboring banks.
-A 16-cell halo covers the full 14-cell reach. The 34×34 RGBA8 output holds square-root packed depth,
-signed shore distance, basin identity and water coverage. Its one-cell border
-agrees between adjacent chunks. Each field uses 4,624 bytes before GPU upload.
-The native helper is constructed on the scheduling thread; its stateless
-transforms run on the worker. Engine textures are created when installing a job.
+`WaterSurfaceBuilder` consumes an immutable snapshot on a mesh worker. Two
+bounded native distance transforms calculate distance to land and water. Where
+ponds occur, a third transform extends nearest-basin identity onto banks. A
+16-cell halo covers the full 14-cell reach. `WaterSurfaceBuilder.Fields` owns
+two 34×34 RGBA8 buffers:
+
+- Surface: square-root packed depth, signed shore distance, basin identity and
+  seabed slope (four game units per cell at full scale).
+- Coast: outward shoreline direction in two channels, local exposure and sandy
+  bank influence.
+
+Both shared borders agree between adjacent chunks. Together they use 9,248
+bytes per cached chunk before GPU upload. The native helper is constructed on
+the scheduling thread; its stateless transforms run on the worker. Engine
+textures are created only when installing a completed mesh job.
+
+Exposure combines outward coast direction with a three-ray upwind fan, sampled
+at increasing distances up to twelve cells. It measures local shelter under the
+current southwest prevailing swell; it is not global ocean fetch or dynamic
+weather. All samples fit inside the existing snapshot halo. A small neighborhood
+at the nearest bank determines sandy seabed influence. Seabed slope comes from
+the authoritative elevation gradient and is cached, avoiding extra neighboring
+depth samples in the shader each frame.
 
 Half a cell is removed from source-center distances on both sides, so shore
-distance measures from the coast rather than doubling its slope at the bank.
+distance measures from the coastline. Adjacent submerged depth extends onto
+banks: interpolation cannot invent a shallow shelf beside a deep cliff.
 Authored dual-grid pixels define the receded coastline; the moving water mask
-can extend over wet sand. Depth uses existing game units. Cosmetic motion
-never modifies terrain, domains, saves or network state. Construction cannot
-change coastlines, so basin identity remains valid throughout an island's life.
+extends over low sand. Depth uses existing game units. Cosmetic motion never
+changes terrain, domains, saves or network state. Construction cannot change
+coastlines, so basin identity remains valid throughout an island's life.
 
-## Waves and reflections
+## Surface, waves and reflections
 
 `water_surface.gdshaderinc` and `water_waves.gdshaderinc` are shared by the spatial
 pass and 2D fallback. The wave include owns motion; the surface include owns
-depth colour, caustics and reflected colour.
-One immutable 128×128 four-channel noise texture is compiled once and shared
-between renderers. Distorted caustic masks and junction highlights follow one
-flow; another moving field fades patches. Two independent, stretched specular
-fields travel in opposite directions and form sparse light ribbons. Depth
-attenuates caustics, leaving deep water quiet. Two unequal directional swells
-drive stepped body shading, sparse curved highlights and integer reflection
-distortion. Small glints gather on their raised faces. Pond caustics are fainter,
-waves smaller and reflections stronger.
+colour, caustics and reflected light. One immutable 128×128 four-channel noise
+texture is compiled once and shared between renderers. A world seed offsets all
+surface fields consistently. Broad clarity and bottom patches vary colour
+across coves and shelves; nearby sandy banks warm clear shallows. Depth absorbs
+this bottom colour and transitions through turquoise and blue to deeper water.
 
-Each six-second coastal wave approaches from 36 native pixels offshore,
-slows toward the shore, spreads over low sand and retreats more slowly. The
-same continuous front drives its breaking crest, translucent shoulder and sand
-coverage. Shore distance bends fronts around the coast, with a second broad
-bend preventing rigid contour tracing. Depth fades breaking between 8 and 18
-game units; deep cliffs and enclosed ponds do not receive surf rings. Long
-gaps break the cream crest into deliberate strokes above a three-tone aqua
-shoulder. Breakers dissolve on retreat rather than moving back offshore.
+Distorted caustic masks remain attached to the seabed while an independently
+moving field fades patches. Two counter-moving specular fields use an overlay
+blend before thresholding into sparse accents. Depth attenuates caustics.
+Three unequal directional waves carry five-tone face shading, curved highlights
+and integer reflection distortion. A larger moving envelope varies their shared
+energy, producing stronger sets and quieter intervals. Small glints gather on
+raised faces instead of covering the whole surface evenly. Pond energy,
+caustics and glints are much weaker, while object reflections are stronger.
 
-A thirty-second envelope varies wave reach across successive arrivals, with
-broad spatial variation in phase and strength. Ocean run-up reaches up to
-7.5 native pixels; pond motion is capped at one. A delayed envelope leaves
-wet sand after the water withdraws. Sand grain remains visible beneath the
-shallow sheet, which receives the same caustics, glints, shadows and object
-reflections as the rest of the surface. Caustic masks,
-their fading, swell brightness and highlights use discrete intensity levels.
-Both distance and texture sampling use the native world pixel grid. Time is continuous;
-pixel art does not require limiting playback to eight frames per second.
-Water has its own seamless 240-second cycle, while foliage retains its existing
-clock. This divides Godot's default 3,600-second shader clock rollover, so it
-does not cause a jump during long sessions. Unequal integer UV frequencies
-avoid conspicuous short repeats and meet at the floating-origin phase boundary.
+Coastal waves approach on an eight-second rhythm with world-space arrival
+offsets along the nearest shoreline. The same approaching front drives the
+breaking crest, translucent shoulder and sand coverage. Shore distance bends
+fronts around the coast; broad variation breaks rigid contour tracing. Exposure
+and the moving wave group control crest strength and continuity. Seabed slope
+narrows the incoming front and reduces run-up on steeper banks. Depth fades
+breaking between 7 and 18 game units and suppresses run-up into deep water.
+Deep cliffs and ponds do not receive ocean surf rings.
+
+Ocean run-up reaches up to 8.5 native pixels on gentle, exposed beaches; pond
+motion is capped at 0.7 pixels. Water retreats more slowly than it advances.
+A delayed envelope leaves wet sand behind. Sand grain remains visible beneath
+the shallow sheet, which receives the same caustics, glints, shadows and object
+reflections as the water. Colour and highlights use discrete intensity levels
+on native world pixels; animation time stays continuous. Pixel art does not
+require limiting playback to eight frames per second.
+
+Water closes a seamless 240-second cycle. This divides Godot's default
+3,600-second shader clock rollover. Integer spatial frequencies also meet at
+the 65,536-pixel floating-origin phase boundary. There are no per-chunk wave
+seeds, so residency and build order cannot restart the surface animation.
 
 `WaterReflectionPass` renders the shared 3D world through a camera mirrored
-across the water plane. Layers include tree/crop cards, spatial shrubs and
-reflected fence, wall and bridge geometry. Terrain, water, grass and cloud
-bodies are excluded, preventing recursion and noisy grass mirrors. The terrain
-shader flips the projection, applies a small integer ripple offset and blends
-water-tinted reflected colors only over water. Directional shadows reach water
-separately. Glints suggest sky light; there is no separately reflected sky.
+across the water plane. It includes tree/crop cards, spatial shrubs and reflected
+fence, wall and bridge geometry. Terrain, water, grass and cloud bodies are
+excluded. The terrain shader flips the projection, applies wave-driven integer
+distortion and blends water-tinted reflected colours only over covered water.
+Directional shadows reach water separately. Broad stylized sky colour follows
+wave orientation, including open water away from reflected objects. This is a
+cosmetic sky-light approximation, not a separately rendered sky or cloud-body
+reflection.
 
 One reflection viewport per renderer is capped at 1,024 pixels on either side.
 It renders at native world resolution within that budget, then uses integer
-downsampling for wider views. The pass stops when no visible chunk has water or
-reflections are disabled. Chunk meshes and materials use the bounded cache.
-Animation adds no nodes, mesh rebuilding or server work. The default spatial
-renderer supports reflections. The 2D fallback shares depth, waves and foam.
+downsampling for wider views. The pass stops when no visible chunk has water
+or reflections are disabled. Meshes, materials and fields use the bounded chunk
+cache. Animation adds no nodes, mesh rebuilding or server work. The 2D fallback
+shares surface colour, waves and shoreline coverage, without scene reflections.
 
 ## Controls and validation
 
-`WorldRenderer.water_effects` disables water recoloring, foam and reflections,
-restoring authored pixels. `water_reflections` disables only the extra pass.
+`WorldRenderer.water_effects` disables water recolouring, foam and reflections,
+restoring authored pixels. `water_reflections` disables the extra object pass.
 `environmental_animation = false` freezes water at rest while retaining styling.
-`set_animation_time(seconds)` gives deterministic captures.
-The `water_coverage_debug` shader parameter displays water coverage in red,
-residual wetness in green and the low-sand receiver mask in blue.
-`water_wave_debug` displays breaking-crest strength in red, the supporting
-shoulder in green and water coverage in blue. Both disable reflection blending.
+`set_animation_time(seconds)` gives deterministic captures. Shader debug modes
+all disable object reflections:
 
-`water_test.gd` checks basin classification, snapshot isolation, strict wire
-validation, depth precision and both chunk borders. `water_render_test.gd`
-checks actual beach coverage advancing and receding, trailing wet sand, binary
-pixel edges, dry-sand protection and identical masks in both render paths.
-It measures rendered crest movement toward the coast, checks that ponds and
-steep deep-water coasts have no breakers, and compares incoming wave pixels
-across chunk seams in both render paths.
-It also checks adjacent-frame motion, ocean/pond differences, actual reflections,
-the long animation cycle, allocation bounds and stable pixels after rebuilding at
-several zooms. `ocean_render_test.gd`
-checks floating-origin and distant-world rendering. Atlas tests explicitly
-disable water effects. Run `python3 tools/validate.py --visual`; captures go to
-`builds/validation`.
+- `water_coverage_debug`: coverage, residual wetness and low-sand receiver mask.
+- `water_wave_debug`: stepped breaking crest, supporting shoulder and coverage.
+- `water_coast_debug`: exposure, sandy bank influence and pond identity.
+- `water_energy_debug`: group energy, wave height and exposure.
 
-For an art review on production-generated coastlines and ponds, run
-`godot --path . --resolution 1280x720 --script tools/water_preview.gd -- builds/water-preview`.
-This saves a gallery, individual stills and twelve seconds of 24-fps PNG frames.
-Add `--still` after the output directory to skip the frame sequence,
-`--time=1.5` to choose a starting time, or `--coverage` to inspect shore masks. Encode the
-frames with `ffmpeg -framerate 24 -i builds/water-preview/frame-%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p builds/water-preview/water.mp4`.
-Visual tests establish stability and isolation; the captured stills and animation
-are also reviewed for scale, contrast, repetition and the balance of detail.
+`water_test.gd` checks classification, strict wire validation, snapshot isolation,
+both field borders, authoritative depth and slope, sandy banks and exposed/lee
+coasts. `water_render_test.gd` measures incoming crest movement, sand coverage,
+residual wetness, dry-sand protection and agreement between both render paths.
+It checks that ponds and deep cliffs have no ocean breakers, wave groups have
+lulls, water colours respond to depth, and ponds stay quieter and greener.
+It also checks adjacent-frame motion, reflections, cycle continuity, allocation
+bounds and stable pixels after rebuilding at several zooms and shifting origin.
+`ocean_render_test.gd` checks distant-world rendering and the original artwork
+with effects disabled. Run `python3 tools/validate.py --visual`.
 
-Water is client presentation. Ship wakes, buoyancy, tides and fluid simulation
-are not implemented.
+For art review, run:
+
+```
+godot --path . --resolution 1280x720 --script tools/water_preview.gd -- builds/water-preview
+```
+
+The tool selects a generated coast and pond, then loads actual storage regions
+at their world coordinates, including authoritative bathymetry. It saves a
+gallery and 24 seconds of 24-fps PNG frames. Add `--still` to skip the sequence,
+`--time=4.0` to choose its start, `--overview` for wider views, `--no-clouds` to
+isolate water from cloud shadows, or `--coverage` to inspect shoreline masks.
+Encode with:
+
+```
+ffmpeg -framerate 24 -i builds/water-preview/frame-%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p builds/water-preview/water.mp4
+```
+
+Review motion as well as stills for scale, contrast, repetition and the balance
+between detail and calm areas. Ship wakes, buoyancy, tides and fluid simulation
+are not implemented; this system is client presentation.

@@ -171,7 +171,7 @@ func set_sun(slope: Vector2) -> void:
 		for material in sprite_shadow_materials:
 			material.set_shader_parameter("shadow_right", right)
 
-func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array, reflected: Array, water_texture: Texture2D, has_water: bool) -> void:
+func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array, reflected: Array, water_texture: Texture2D, coast_texture: Texture2D, has_water: bool) -> void:
 	remove_chunk(coords)
 	var holder = Node3D.new()
 	holder.position = _chunk_position(coords)
@@ -180,6 +180,7 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array
 	terrain.mesh = _make_surface(ground)
 	var surface_material = terrain_material.duplicate() as ShaderMaterial
 	surface_material.set_shader_parameter("water_field", water_texture)
+	surface_material.set_shader_parameter("water_coast", coast_texture)
 	terrain.material_override = surface_material
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(terrain)

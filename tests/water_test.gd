@@ -44,15 +44,21 @@ func _initialize() -> void:
 	check(ChunkCodec.decode(ChunkCodec.encode(bad)) == null, "unknown basin identities are rejected at the network boundary")
 	var started = Time.get_ticks_usec()
 	var kernel = TerrainKernel.new()
-	var first = WaterSurfaceBuilder.build(copy, Vector2i.ZERO, kernel)
-	var right = WaterSurfaceBuilder.build(copy, Vector2i.RIGHT, kernel)
-	var down = WaterSurfaceBuilder.build(copy, Vector2i.DOWN, kernel)
+	var first_fields = WaterSurfaceBuilder.build(copy, Vector2i.ZERO, kernel)
+	var right_fields = WaterSurfaceBuilder.build(copy, Vector2i.RIGHT, kernel)
+	var down_fields = WaterSurfaceBuilder.build(copy, Vector2i.DOWN, kernel)
+	var first = first_fields.surface
+	var right = right_fields.surface
+	var down = down_fields.surface
 	check(first.size() == 34 * 34 * 4, "water fields have a fixed bounded allocation")
+	check(first_fields.coast.size() == first.size(), "coastal character uses one additional bounded RGBA field")
 	var same = true
 	for index in range(34):
 		for overlap in range(2):
 			same = same and _texel(first, 32 + overlap, index) == _texel(right, overlap, index)
 			same = same and _texel(first, index, 32 + overlap) == _texel(down, index, overlap)
+			same = same and _texel(first_fields.coast, 32 + overlap, index) == _texel(right_fields.coast, overlap, index)
+			same = same and _texel(first_fields.coast, index, 32 + overlap) == _texel(down_fields.coast, index, overlap)
 	check(same, "both shared borders agree across horizontal and vertical chunk seams")
 	var pond = _texel(first, 26, 29)
 	var sea = _texel(right, 25, 20)
@@ -62,7 +68,27 @@ func _initialize() -> void:
 	check(_texel(first, 6, 16)[1] < 128 and _texel(first, 2, 16)[1] > 128, "shore distance distinguishes inland and water")
 	check(absf((_texel(first, 6, 16)[1] / 255.0 - 0.5) * 224.0 + 4.0) < 0.5, "a bank-cell center lies half a cell inland from the shoreline")
 	check(_texel(first, 22, 30)[2] == 255 and _texel(first, 6, 16)[2] == 0, "nearest basin identity extends inland without turning ocean beaches into pond banks")
-	print("WATER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; three fields_ms=", (Time.get_ticks_usec() - started) / 1000.0)
+	var windward = _texel(right_fields.coast, 18, 20)
+	var leeward = _texel(first_fields.coast, 4, 20)
+	check(windward[2] > leeward[2] + 80, "open windward water has more wave exposure than land-sheltered lee water")
+	check(windward[0] > 240 and leeward[0] < 15, "coastal normals face outward on opposite sides of the island")
+	check(_texel(first_fields.coast, 26, 29)[2] == 0, "ponds never inherit ocean fetch")
+	var repeat = WaterSurfaceBuilder.build(copy.capture_region(Vector2i.ZERO), Vector2i.ZERO, kernel)
+	check(repeat.surface == first and repeat.coast == first_fields.coast, "worker snapshots produce identical water fields independent of build order")
+	for y in range(5, 26):
+		copy.set_cell(47, y, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.WET_SAND)
+	var sandy = WaterSurfaceBuilder.build(copy, Vector2i.RIGHT, kernel)
+	check(_texel(sandy.coast, 18, 20)[3] > windward[3], "nearby sandy banks warm the shallow seabed")
+	check(_texel(first, 6, 16)[0] > 170, "bank depth comes from adjacent water instead of inventing a zero-depth shelf")
+	for coords in copy.chunks:
+		var chunk: WorldChunkData = copy.chunks[coords]
+		for index in range(1024):
+			if chunk.terrain[index] == WorldTypes.Tile.WATER:
+				chunk.elevation[index] = -(coords.x * 32 + index % 32) * 0.85
+	var sloped = WaterSurfaceBuilder.build(copy, Vector2i.RIGHT, kernel)
+	check(_texel(sloped.surface, 25, 20)[3] > _texel(right, 25, 20)[3] + 30, "cached seabed slope distinguishes a gentle shelf from flat deep water")
+	print("WATER_COAST: windward=", windward, "; leeward=", leeward)
+	print("WATER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; six field_pairs_ms=", (Time.get_ticks_usec() - started) / 1000.0)
 	quit(0 if failures == 0 else 1)
 
 func _texel(data: PackedByteArray, x: int, y: int) -> PackedByteArray:

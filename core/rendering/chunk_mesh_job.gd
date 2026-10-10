@@ -16,7 +16,7 @@ var ground_3d: Array = []
 var plants_3d: Array = []
 var reflections_3d: Array = []
 var foliage: Dictionary = {}
-var water_field = PackedByteArray()
+var water: WaterSurfaceBuilder.Fields
 var build_foliage: bool = true
 var plant_count: int = 0
 var cells: Array[PackedInt32Array] = []
@@ -66,7 +66,7 @@ func build() -> void:
 		plants_3d = FoliageChunkBuilder.plant_arrays(plants, coords, visuals.texture_size)
 		reflections_3d = FoliageChunkBuilder.reflection_arrays(ground)
 		foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed)
-	water_field = WaterSurfaceBuilder.build(snapshot, coords, _water_kernel)
+	water = WaterSurfaceBuilder.build(snapshot, coords, _water_kernel)
 	snapshot = null
 
 func _flatten_layer(origin: Vector2i, layer: int) -> PackedInt32Array:

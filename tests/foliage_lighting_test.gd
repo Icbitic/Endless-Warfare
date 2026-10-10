@@ -25,8 +25,11 @@ func settle() -> void:
 func capture(time: float, debug: int = 0) -> Image:
 	renderer.set_animation_time(time)
 	renderer._set_environment_parameter("environment_debug", debug)
-	await process_frame
-	RenderingServer.force_draw(false)
+	# Reflections feed the terrain viewport. Camera/size changes need both
+	# dependent draws before an exact-pixel comparison, including under GPU load.
+	for frame in range(2):
+		await process_frame
+		RenderingServer.force_draw(false)
 	var image = viewport.get_texture().get_image()
 	image.convert(Image.FORMAT_RGBA8)
 	return image
@@ -144,7 +147,12 @@ func _run() -> void:
 		before = await capture(4.0)
 		renderer.refresh()
 		await settle()
-		check(before.get_data() == (await capture(4.0)).get_data(), "fractional zoom does not change blade positions or split shadows")
+		var after = await capture(4.0)
+		if before.get_data() != after.get_data():
+			before.save_png(directory.path_join("zoom-%.1f-before.png" % zoom))
+			after.save_png(directory.path_join("zoom-%.1f-after.png" % zoom))
+			print("FOLIAGE_ZOOM: ", zoom, "; changed=", differences(before, after, Rect2i(Vector2i.ZERO, viewport.size)))
+		check(before.get_data() == after.get_data(), "fractional zoom does not change blade positions or split shadows")
 	# The new terrain pass must preserve ordinary art and raised overlays.
 	renderer.scale = Vector2.ONE
 	renderer.position = Vector2(16, 16)

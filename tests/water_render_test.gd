@@ -106,6 +106,7 @@ func _run() -> void:
 	(await capture(1.25)).save_png(directory.path_join("shore-detail.png"))
 	await _check_sand_wash()
 	await _check_breakers(world)
+	await _check_wave_sets()
 	await _check_rebase(world)
 	print("WATER_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; reflected_pixels=", changed, "; ", directory)
 	quit(0 if failures == 0 else 1)
@@ -202,19 +203,36 @@ func _check_breakers(world: WorldData) -> void:
 	var pond = Rect2i(24 * 8, 23 * 8, 20 * 8, 10 * 8)
 	var centers: Array[float] = []
 	var weights: Array[float] = []
-	for time in [0.5, 1.0, 1.5]:
+	var inward_steps = 0
+	var longest_approach = 0
+	var sample_time = 0.0
+	var best_weight = 0.0
+	for frame in range(48):
+		var time = frame * 0.25
 		var image = await capture(time)
 		var crest = _crest(image, coast)
+		if not centers.is_empty() and crest.y > 8.0 and weights.back() > 8.0 and centers.back() > crest.x + 1.5:
+			inward_steps += 1
+		else:
+			inward_steps = 0
+		longest_approach = maxi(longest_approach, inward_steps)
+		if crest.y > best_weight:
+			best_weight = crest.y
+			sample_time = time
 		centers.append(crest.x)
 		weights.append(crest.y)
-		check(crest.y > 20.0, "incoming ocean wave has a measurable broken crest")
 		check(_crest(image, pond).y == 0.0, "sheltered ponds have no ocean breakers")
-		image.save_png(directory.path_join("breaker-%.1f.png" % time))
-	check(centers[0] > centers[1] + 3.0 and centers[1] > centers[2] + 3.0, "breaking crests travel toward the east-facing beach before run-up")
-	var spatial = await capture(1.0)
+		if frame % 8 == 0:
+			image.save_png(directory.path_join("breaker-%.1f.png" % time))
+	check(best_weight > 20.0, "incoming ocean wave has a measurable broken crest")
+	check(longest_approach >= 2, "breaking crests travel toward the east-facing beach before run-up")
+	var spatial = await capture(sample_time)
 	renderer.volumetric_foliage = false
 	await settle()
-	check(differences(spatial, await capture(1.0), coast) == 0, "both render paths agree on every incoming wave pixel across the chunk seam")
+	var fallback = await capture(sample_time)
+	fallback.save_png(directory.path_join("breaker-fallback.png"))
+	spatial.save_png(directory.path_join("breaker-spatial.png"))
+	check(differences(spatial, fallback, coast) == 0, "both render paths agree on every incoming wave pixel across the chunk seam")
 	renderer.volumetric_foliage = true
 	# A steep submerged coast must not manufacture a shallow-water surf ring.
 	var steep = fixture()
@@ -224,11 +242,44 @@ func _check_breakers(world: WorldData) -> void:
 				chunk.elevation[index] = -128.0
 	renderer.bind_world(steep)
 	await settle()
-	check(_crest(await capture(1.0), coast).y == 0.0, "depth suppresses breakers over a steep deep-water coast")
+	check(_crest(await capture(sample_time), coast).y == 0.0, "depth suppresses breakers over a steep deep-water coast")
 	renderer.bind_world(world)
 	await settle()
 	renderer._set_environment_parameter("water_wave_debug", false)
-	print("WATER_BREAKERS: centers=", centers, "; weights=", weights)
+	print("WATER_BREAKERS: longest_approach=", longest_approach, "; peak_weight=", best_weight, "; sample_time=", sample_time)
+
+func _mean(image: Image, area: Rect2i) -> Color:
+	var sum = Vector3.ZERO
+	var count = 0
+	for y in range(area.position.y, area.end.y, 4):
+		for x in range(area.position.x, area.end.x, 4):
+			var pixel = image.get_pixel(x, y)
+			sum += Vector3(pixel.r, pixel.g, pixel.b)
+			count += 1
+	sum /= count
+	return Color(sum.x, sum.y, sum.z)
+
+func _check_wave_sets() -> void:
+	var ocean = Rect2i(880, 48, 64, 496)
+	var pond = Rect2i(27 * 8, 26 * 8, 12 * 8, 8 * 8)
+	renderer._set_environment_parameter("water_energy_debug", true)
+	var energies: Array[float] = []
+	var pond_energy = 0.0
+	for frame in range(16):
+		var image = await capture(frame * 4.0)
+		energies.append(_mean(image, ocean).r)
+		pond_energy = maxf(pond_energy, _mean(image, pond).r)
+	check(energies.max() - energies.min() > 0.15, "open-ocean wave sets alternate between stronger groups and quieter lulls")
+	check(pond_energy < energies.min() * 0.25, "pond energy stays below even the calmest open-ocean wave set")
+	renderer._set_environment_parameter("water_energy_debug", false)
+	var image = await capture(0.0)
+	var shallow = _mean(image, Rect2i(81 * 8, 35 * 8, 3 * 8, 6 * 8))
+	var deep = _mean(image, Rect2i(113 * 8, 35 * 8, 4 * 8, 6 * 8))
+	var pond_color = _mean(image, pond)
+	check(shallow.g > deep.g + 0.08 and deep.b - deep.r > shallow.b - shallow.r + 0.035, "shallow turquoise and deeper blue water have distinct value and hue")
+	check(pond_color.g > pond_color.b + 0.03, "enclosed ponds retain a greener palette than ocean water")
+	print("WATER_SETS: energy_range=", energies.min(), "..", energies.max(), "; pond_max=", pond_energy)
+	print("WATER_COLORS: shallow=", shallow, "; deep=", deep, "; pond=", pond_color)
 
 func _check_rebase(world: WorldData) -> void:
 	# Reuse the known shoreline in an unbounded address space, so this compares
