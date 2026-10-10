@@ -12,10 +12,11 @@ uniform float water_seed = 0.0;
 uniform sampler2D water_field : filter_linear, repeat_disable;
 uniform sampler2D water_coast : filter_linear, repeat_disable;
 uniform sampler2D water_noise : filter_linear, repeat_enable;
-uniform sampler2D water_pattern : filter_nearest, repeat_enable;
 uniform sampler2D water_sand : source_color, filter_nearest, repeat_enable;
 
 #include "res://core/rendering/water_waves.gdshaderinc"
+#include "res://core/rendering/water_seabed.gdshaderinc"
+#include "res://core/rendering/water_patterns.gdshaderinc"
 
 vec2 water_field_uv(vec2 local_point) {
 	return ((floor(local_point) + vec2(0.5)) / 8.0 + vec2(1.0)) / 34.0;
@@ -27,25 +28,6 @@ float water_clock() {
 
 float water_steps(float value, float levels) {
 	return floor(clamp(value, 0.0, 1.0) * levels + 0.001) / levels;
-}
-
-vec3 water_palette(float level, float pond) {
-	float band = clamp(floor(level * 4.0) * 0.25, 0.0, 6.0);
-	vec3 sea = vec3(0.15, 0.29, 0.39);
-	vec3 pool = vec3(0.20, 0.29, 0.27);
-	sea = mix(sea, vec3(0.17, 0.34, 0.43), clamp(band, 0.0, 1.0));
-	pool = mix(pool, vec3(0.23, 0.32, 0.29), clamp(band, 0.0, 1.0));
-	sea = mix(sea, vec3(0.19, 0.40, 0.47), clamp(band - 1.0, 0.0, 1.0));
-	pool = mix(pool, vec3(0.27, 0.36, 0.32), clamp(band - 1.0, 0.0, 1.0));
-	sea = mix(sea, vec3(0.23, 0.47, 0.51), clamp(band - 2.0, 0.0, 1.0));
-	pool = mix(pool, vec3(0.30, 0.40, 0.35), clamp(band - 2.0, 0.0, 1.0));
-	sea = mix(sea, vec3(0.29, 0.54, 0.54), clamp(band - 3.0, 0.0, 1.0));
-	pool = mix(pool, vec3(0.33, 0.44, 0.38), clamp(band - 3.0, 0.0, 1.0));
-	sea = mix(sea, vec3(0.36, 0.60, 0.57), clamp(band - 4.0, 0.0, 1.0));
-	pool = mix(pool, vec3(0.37, 0.48, 0.41), clamp(band - 4.0, 0.0, 1.0));
-	sea = mix(sea, vec3(0.45, 0.65, 0.58), clamp(band - 5.0, 0.0, 1.0));
-	pool = mix(pool, vec3(0.42, 0.52, 0.43), clamp(band - 5.0, 0.0, 1.0));
-	return mix(sea, pool, pond);
 }
 
 vec3 water_surface(vec2 point, vec2 field_uv, vec3 ground, float receiver, float sand,
@@ -83,10 +65,8 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 ground, float receiver, float
 	vec3 dry = mix(ground, dry_sand, sand_material);
 	vec3 wet_tint = receiver > 1.5 && receiver < 2.5 ? vec3(0.69, 0.74, 0.77) : vec3(0.80, 0.85, 0.79);
 	wet_tint = mix(wet_tint, vec3(0.766, 0.806, 0.863), sand_material);
-	float bottom_patch = texture(water_noise, point / 1024.0 + seed).g;
-	float sediment = (1.0 - smoothstep(14.0, mix(32.0, 48.0, bottom_patch), depth))
-		* (1.0 - smoothstep(1.2, 3.8, seabed_slope)) * (1.0 - pond);
-	if (water_bed_debug) { return vec3(depth / 128.0, sediment, seabed_slope / 4.0); }
+	float bed = water_bed_material(point, field_uv);
+	if (water_bed_debug) { return vec3(1.0 - step(0.5, bed), step(0.5, bed) * (1.0 - step(1.5, bed)), step(1.5, bed)); }
 	// All beach pixels share one sand material and a gentle bank profile.
 	if (coverage < 0.5) {
 		if (low < 0.5) { return sand_bottom; }
@@ -95,41 +75,19 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 ground, float receiver, float
 	float sheet_depth = 0.08 + min(0.70, max(0.0, motion.edge) * 0.035);
 	float sheet = (1.0 - smoothstep(0.0, 4.0, max(0.0, shore)))
 		* (1.0 - smoothstep(4.0, 12.0, depth)) * (1.0 - pond);
-	depth = mix(depth, sheet_depth, sheet);
-
-	// Seven related colour anchors, quiet native-pixel mottles, and a small set of
-	// drawn ripple marks replace the glossy caustic mesh and full-screen facets.
-	float band = 6.3 - log2(1.0 + depth) * mix(0.90, 1.15, pond);
-	band += (water_steps(broad.g, 3.0) - 0.5) * 0.65;
-	vec3 body = water_palette(band, pond);
-	vec4 bottom = texture(water_pattern, grain);
-	vec3 substrate = mix(vec3(0.30, 0.40, 0.36), vec3(0.34, 0.43, 0.38), step(0.5, bottom_patch));
-	vec3 stone = mix(vec3(0.29, 0.43, 0.44), vec3(0.38, 0.49, 0.44), step(0.5, bottom.r));
-	substrate = mix(substrate, stone, step(0.20, bottom.r) * mix(0.40, 0.90, pond));
-	substrate = mix(substrate, sand_bottom, water_steps(sediment, 4.0));
+	// Paint optical thickness by rounded material tile, not by smooth depth
+	// contours. The continuous field above remains the input to wave physics.
+	// Only the four-pixel beach-sheet join thins the water over an exposed bank.
+	float optical_depth = bed < 0.5 ? 3.0 : (bed < 1.5 ? mix(12.0, 2.5, pond) : mix(40.0, 4.0, pond));
+	optical_depth = mix(optical_depth, sheet_depth, sheet);
+	float visible_bottom = exp2(-optical_depth * mix(0.16, 0.24, pond));
+	vec3 deep_color = mix(vec3(0.13, 0.29, 0.38), vec3(0.23, 0.35, 0.32), pond);
+	vec3 shallow_color = mix(vec3(0.25, 0.49, 0.52), vec3(0.32, 0.45, 0.37), pond);
+	vec3 body = mix(deep_color, shallow_color, visible_bottom);
+	vec3 substrate = water_bed_color(bed, dry_sand, pond);
 	substrate = mix(substrate, dry * wet_tint, low * (1.0 - step(0.0, shore)));
-	float visible_bottom = water_steps(exp2(-depth * mix(0.24, 0.17, pond)), 4.0);
-	vec3 color = mix(body, substrate, visible_bottom * mix(0.88, 0.72, pond));
-
-	vec2 drift = floor(vec2(t, -t) * (256.0 / 240.0) * mix(4.0, 1.0, pond));
-	vec4 ripple = texture(water_pattern, (floor(point) + vec2(0.5) + drift + floor(seed * 256.0) * vec2(37.0, 71.0)) / 256.0);
-	float shimmer = sin(TAU * (t / 8.0 + ripple.b));
-	float stroke = step(0.5, ripple.g) * step(0.25, shimmer);
-	float face = step(0.40, motion.height) * motion.energy;
-	float ripple_amount = stroke * mix(face * 0.75, 0.20, pond);
-	vec3 ripple_color = mix(water_palette(band + 1.0, pond), vec3(0.52, 0.70, 0.66), (1.0 - pond) * 0.45);
-	color = mix(color, ripple_color, ripple_amount);
-	float spark = stroke * step(0.98, ripple.b) * step(0.70, shimmer);
-	color = mix(color, vec3(0.73, 0.81, 0.73), spark * mix(0.45, 0.25, pond));
-	color = mix(color, water_palette(band - 1.0, pond), step(0.48, -motion.height) * (1.0 - pond) * 0.12);
-	color *= 1.0 - water_steps(motion.hollow, 3.0) * 0.10;
-	color = mix(color, vec3(0.48, 0.65, 0.61), water_steps(motion.face, 3.0) * 0.30);
-	float foam = step(0.045, motion.foam);
-	color = mix(color, vec3(0.57, 0.72, 0.65), foam * 0.40);
-	color = mix(color, vec3(0.79, 0.85, 0.74), step(0.36, motion.foam) * 0.78);
-	// Quantize final colour as well as shapes; no antialiasing, specular sheet,
-	// per-fragment caustic warp or smooth tonal haze survives the art pass.
-	color = floor(color * 48.0 + 0.5) / 48.0;
+	vec3 color = mix(body, substrate, visible_bottom * mix(0.88, 0.65, pond));
+	color = water_pattern_color(color, point, seed, t, pond, motion);
 	distortion = motion.distortion;
 	reflection_amount = mix(0.24, 0.36, pond) * (1.0 - motion.foam * 0.8);
 	return color;

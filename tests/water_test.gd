@@ -52,6 +52,7 @@ func _initialize() -> void:
 	var down = down_fields.surface
 	check(first.size() == 34 * 34 * 4, "water fields have a fixed bounded allocation")
 	check(first_fields.coast.size() == first.size(), "coastal character uses one additional bounded RGBA field")
+	check(first_fields.seabed.size() == 33 * 33, "rounded seabed keys have a fixed one-byte display-tile allocation")
 	var same = true
 	for index in range(34):
 		for overlap in range(2):
@@ -60,6 +61,10 @@ func _initialize() -> void:
 			same = same and _texel(first_fields.coast, 32 + overlap, index) == _texel(right_fields.coast, overlap, index)
 			same = same and _texel(first_fields.coast, index, 32 + overlap) == _texel(down_fields.coast, index, overlap)
 	check(same, "both shared borders agree across horizontal and vertical chunk seams")
+	for index in range(33):
+		same = same and first_fields.seabed[index * 33 + 32] == right_fields.seabed[index * 33]
+		same = same and first_fields.seabed[32 * 33 + index] == down_fields.seabed[index]
+	check(same, "rounded seabed tile keys share identical horizontal and vertical borders")
 	var pond = _texel(first, 26, 29)
 	var sea = _texel(right, 25, 20)
 	check(pond[2] == 255 and sea[2] == 0, "pond and ocean styling survives partial chunk residency")
@@ -74,10 +79,11 @@ func _initialize() -> void:
 	check(windward[0] > 240 and leeward[0] < 15, "coastal normals face outward on opposite sides of the island")
 	check(_texel(first_fields.coast, 26, 29)[2] == 0, "ponds never inherit ocean fetch")
 	var repeat = WaterSurfaceBuilder.build(copy.capture_region(Vector2i.ZERO), Vector2i.ZERO, kernel)
-	check(repeat.surface == first and repeat.coast == first_fields.coast, "worker snapshots produce identical water fields independent of build order")
+	check(repeat.surface == first and repeat.coast == first_fields.coast and repeat.seabed == first_fields.seabed, "worker snapshots produce identical water fields independent of build order")
 	for y in range(5, 26):
 		copy.set_cell(47, y, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.SAND)
 	var sandy = WaterSurfaceBuilder.build(copy, Vector2i.RIGHT, kernel)
+	check(sandy.seabed == right_fields.seabed, "changing dry bank materials cannot recolour submerged tile materials")
 	check(_texel(sandy.coast, 16, 20)[3] > 0 and _texel(sandy.coast, 18, 20)[3] == windward[3], "sand receivers stay local instead of projecting bank materials into the seabed")
 	check(_texel(sandy.coast, 16, 20)[2] > windward[2] * 0.8, "incoming exposure reaches the beach instead of being blocked by its own sand")
 	check(_texel(first, 6, 16)[0] > 170, "bank depth comes from adjacent water instead of inventing a zero-depth shelf")

@@ -130,7 +130,7 @@ func _set_environment_parameter(key: String, value: Variant) -> void:
 		_foliage_pass.set_parameter(key, value)
 
 func _set_animation_textures() -> void:
-	WaterVisuals.configure(_atlas_material, _visuals.water_noise)
+	WaterVisuals.configure(_atlas_material, _visuals.water_noise, _visuals.seabed_atlas)
 	_atlas_material.set_shader_parameter("water_color", _visuals.water_color)
 	_atlas_material.set_shader_parameter("terrain_surface_mask", _visuals.terrain_surface_mask)
 	if _foliage_pass:
@@ -355,12 +355,14 @@ func _install(job: ChunkMeshJob) -> void:
 	entry.plants.mesh = null if job.build_foliage else _make_mesh(job.plants)
 	var water_texture = ImageTexture.create_from_image(Image.create_from_data(WaterSurfaceBuilder.FIELD_SIZE, WaterSurfaceBuilder.FIELD_SIZE, false, Image.FORMAT_RGBA8, job.water.surface))
 	var coast_texture = ImageTexture.create_from_image(Image.create_from_data(WaterSurfaceBuilder.FIELD_SIZE, WaterSurfaceBuilder.FIELD_SIZE, false, Image.FORMAT_RGBA8, job.water.coast))
+	var seabed_texture = ImageTexture.create_from_image(Image.create_from_data(SeabedTiles.FIELD_SIZE, SeabedTiles.FIELD_SIZE, false, Image.FORMAT_R8, job.water.seabed))
 	var ground_material = _atlas_material.duplicate() as ShaderMaterial
 	ground_material.set_shader_parameter("water_field", water_texture)
 	ground_material.set_shader_parameter("water_coast", coast_texture)
+	ground_material.set_shader_parameter("water_seabed", seabed_texture)
 	entry.ground.material = ground_material
 	if not job.foliage.is_empty():
-		_foliage_pass.install(coords, job.ground_3d, job.foliage, job.plants_3d, job.reflections_3d, water_texture, coast_texture, job.cells[0].has(WorldTypes.Tile.WATER))
+		_foliage_pass.install(coords, job.ground_3d, job.foliage, job.plants_3d, job.reflections_3d, water_texture, coast_texture, seabed_texture, job.cells[0].has(WorldTypes.Tile.WATER))
 	entry.grass_count = job.foliage.get("count", 0)
 	entry.version = job.version
 	entry.count = job.plant_count

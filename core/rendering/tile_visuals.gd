@@ -30,6 +30,7 @@ var animation_regions: Dictionary = {}
 var foliage_halo = Vector2i.ONE
 var water_color: Color
 var water_noise: Texture2D
+var seabed_atlas: Texture2D
 var _render_profiles = PackedVector3Array()
 var _grass_masks: Dictionary = {}
 var terrain_surface_mask: Texture2D
@@ -131,6 +132,7 @@ func _compile_terrain(tiles: TileSet) -> void:
 			for atlas in variants[mask]:
 				rects.append(Rect2(land.get_tile_texture_region(atlas)))
 		_terrain_lookup.append(rects)
+	seabed_atlas = SeabedTiles.texture()
 
 func _compile_path_overlays() -> void:
 	# The authored roads include a flat grass backing. Remove only that color in

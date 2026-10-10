@@ -55,6 +55,7 @@ func _run() -> void:
 	renderer.cloud_shadows = false
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	viewport.add_child(renderer)
+	_check_texture_budget()
 	var world = fixture()
 	renderer.bind_world(world)
 	await settle()
@@ -115,6 +116,27 @@ func _run() -> void:
 	await _check_rebase(world)
 	print("WATER_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; reflected_pixels=", changed, "; ", directory)
 	quit(0 if failures == 0 else 1)
+
+func _check_texture_budget() -> void:
+	# Compatibility canvas reserves seven texture units plus the built-in atlas.
+	# Exceeding the remaining eight silently aliases terrain data on the target Mac.
+	var samplers = 0
+	for uniform in renderer._atlas_material.shader.get_shader_uniform_list():
+		samplers += int(uniform.type == TYPE_OBJECT)
+	check(samplers > 0 and samplers <= 8, "canvas water and terrain fit the target Mac's texture-unit budget")
+	var packed = WaterVisuals.pattern_texture().get_image()
+	var caustics = WaterVisuals.CAUSTICS.get_image()
+	var highlights = WaterVisuals.HIGHLIGHTS.get_image()
+	check(packed.get_format() == Image.FORMAT_RG8 and packed.get_size() == caustics.get_size(), "shared wave masks use a bounded two-channel texture")
+	caustics.convert(Image.FORMAT_RGBA8)
+	highlights.convert(Image.FORMAT_RGBA8)
+	var data = packed.get_data()
+	var base = caustics.get_data()
+	var bright = highlights.get_data()
+	var identical = true
+	for index in range(data.size() / 2):
+		identical = identical and data[index * 2] == base[index * 4 + 3] and data[index * 2 + 1] == bright[index * 4 + 3]
+	check(identical, "packing preserves every authored caustic and highlight mask byte")
 
 func _check_sand_wash() -> void:
 	renderer.scale = Vector2.ONE
@@ -647,7 +669,8 @@ func _check_seabed_field() -> void:
 	for y in range(area.position.y, area.end.y):
 		for x in range(area.position.x, area.end.x):
 			same = same and shallow.get_pixel(x, y) == reference
-	check(same and reference.g > 0.99 and reference.b < 0.01, "equal-depth shallows have one continuous sediment field across different banks, distance limits and chunk seams")
+	check(same and reference.r > 0.99 and reference.g < 0.01 and reference.b < 0.01, "a flat shallow channel stays sand across different banks, distance limits and chunk seams")
+	check(differences(shallow, await capture(17.5), area) == 0, "seabed tile geometry stays stationary beneath animated waves")
 	for chunk: WorldChunkData in world.chunks.values():
 		for index in range(1024):
 			if chunk.terrain[index] == WorldTypes.Tile.WATER:
@@ -660,16 +683,49 @@ func _check_seabed_field() -> void:
 	for chunk: WorldChunkData in world.chunks.values():
 		for index in range(1024):
 			if chunk.terrain[index] == WorldTypes.Tile.WATER:
-				chunk.elevation[index] = -32.0
+				chunk.elevation[index] = -48.0
 	renderer.bind_world(world)
 	await settle()
 	renderer._set_environment_parameter("water_bed_debug", true)
 	var deeper = await capture(0.0)
 	var mean = _mean(deeper, area)
-	check(mean.r > reference.r + 0.20 and mean.g < reference.g - 0.35, "depth changes both the seabed field and its sediment suitability without changing the coast")
+	check(mean.b > 0.99 and mean.r < 0.01, "deepening the same channel selects a discrete stone bed without changing the coast")
 	renderer._set_environment_parameter("water_bed_debug", false)
 	(await capture(10.0)).save_png(directory.path_join("channel-depth-water.png"))
-	print("WATER_SEDIMENT: shallow=", reference, "; deeper=", mean)
+	print("WATER_SEABED: shallow=", reference, "; deeper=", mean)
+	# A shallow rectangle crosses a four-chunk junction. Its material outline
+	# must have rounded tile corners and stay fixed underneath moving patterns.
+	var patch = Rect2i(88, 56, 16, 16)
+	for coords: Vector2i in world.chunks:
+		var chunk: WorldChunkData = world.chunks[coords]
+		for index in range(1024):
+			var cell = coords * 32 + Vector2i(index % 32, index / 32)
+			if patch.has_point(cell):
+				chunk.elevation[index] = -2.0
+	renderer.bind_world(world)
+	await settle()
+	renderer._set_environment_parameter("water_bed_debug", true)
+	var rounded = await capture(0.0)
+	rounded.save_png(directory.path_join("rounded-seabed.png"))
+	var bed_area = Rect2i((patch.position - Vector2i.ONE * 2) * 8, (patch.size + Vector2i.ONE * 4) * 8)
+	var discrete = true
+	for y in range(bed_area.position.y, bed_area.end.y):
+		for x in range(bed_area.position.x, bed_area.end.x):
+			var pixel = rounded.get_pixel(x, y)
+			discrete = discrete and pixel in [Color.RED, Color.BLUE]
+	var corner = patch.position * 8
+	check(discrete and rounded.get_pixelv(corner) == Color.BLUE and rounded.get_pixelv(corner + Vector2i(4, 0)) == Color.RED,
+		"rendered seabed uses discrete rounded blocks at a four-chunk junction, without a colour gradient")
+	check(differences(rounded, await capture(17.5), bed_area) == 0, "rounded seabed outlines stay fixed while waves animate")
+	renderer.volumetric_foliage = false
+	await settle()
+	check(differences(rounded, await capture(0.0), bed_area) == 0, "both render paths select identical rounded seabed pixels")
+	renderer.volumetric_foliage = true
+	await settle()
+	renderer.refresh()
+	await settle()
+	check(differences(rounded, await capture(0.0), bed_area) == 0, "rounded seabed pixels survive chunk rebuilding")
+	renderer._set_environment_parameter("water_bed_debug", false)
 
 func _check_large_pool() -> void:
 	# Reproduce the reported patchwork lake: a complete basin covers several

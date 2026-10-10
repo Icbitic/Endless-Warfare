@@ -43,28 +43,39 @@ matching sprite colour.
 
 ## Water style
 
-Ponds use muted green-grey water, quiet submerged pixel mottles, short intermittent
-ripples and object reflections. Oceans use a cooler blue palette, depth-dependent
-shallows, travelling wave sets and restrained two-tone breakers. The supplied
+Ponds use muted green-grey water, rounded silt/stone beds, quiet patterned
+ripples and object reflections. Oceans use a cooler blue palette, rounded sand
+and silt shallows, travelling wave sets and restrained two-tone breakers. The supplied
 pond screenshot guides the balance of calm water, underwater shapes and small
 highlights. Official [Eastward media](https://eastwardgame.com/media/) and
 [Sea of Stars](https://seaofstarsgame.co/) provide additional visual references;
 no reference artwork is copied into the game.
 
-`PixelWaterPattern` compiles one original 256×256 nearest-filtered texture:
-submerged mottles in red, broken ripple strokes in green and stroke phases in
-blue. `SandSurfaceTexture` supplies shared, stationary sand grain. Both textures
-are immutable and shared between worlds. The surface samples native integer
-world pixels; ripple movement advances in whole pixels. Seven related colour
-anchors use stepped intermediate shades and final RGB quantization. Glossy
-warped caustics and the former specular overlay are removed. The licensed Jess
-Hammer masks remain in the asset library but have no runtime dependency.
+`water_patterns.gdshaderinc` adapts the texture layering in
+[Jess Hammer's pixel water](https://github.com/jess-hammer/2d-pixel-water-shader-godot).
+The licensed caustic and highlight masks in `asset/water` are packed losslessly
+into one shared RG8 texture and bound in both render paths, with nearest sampling,
+whole-pixel distortion and intermittent highlights. This keeps the Compatibility
+canvas within eight custom texture samplers; its built-in atlas and seven
+engine-reserved slots fill the sixteen-slot budget on the target Mac.
+Opposing noise layers select sparse glints. Breaking/swash envelopes cut through
+these masks to produce foam fragments and a crisp lip. Broad shaded wave faces,
+blinking procedural dashes and posterized depth contours are removed. Wave
+timing and physical depth remain continuous beneath these drawn shapes.
 
-Depth and seabed slope determine underwater sediment independently of dry bank
-materials. Gentle shallow beds favour sand, while deeper or steeper beds expose
-darker substrate. Broad seeded fields vary the sediment depth range. Opposing
-banks therefore share one underwater field, with no nearest-bank material
-projection, chunk-based pond decision or rectangular colour cutoff.
+`SeabedTiles` selects sand, silt or stone per corner cell from depth, slope, basin
+identity and a seeded eight-cell lattice. Integer lattice coordinates retain
+precision in distant ocean regions. Selection does not read dry bank materials.
+Each four-corner combination addresses one of 81 eight-pixel tiles in a shared
+72×72 R8 atlas. Its sixteen flat rounded masks follow the terrain's half-cell
+display grid without importing shaded cliff faces. The shader selects material
+IDs with nearest sampling: there are no material gradients, blended outlines or
+depth-colour rings. Visual optical thickness follows the discrete tiles;
+continuous bathymetry still drives waves, shoaling and swash. The thin shore
+sheet joins this bed over four native pixels.
+`SandSurfaceTexture` supplies stationary grain on both dry and submerged sand;
+the other substrates use a quieter version of that grain. All presentation
+textures are immutable and shared; no terrain PNG is overwritten.
 
 ## Data and streaming
 
@@ -86,6 +97,12 @@ Two shared-border 34×34 RGBA8 fields use 9,248 bytes per cached chunk:
 - Coast: outward normal, local exposure and nearby sand coverage for seaward
   drawdown.
 
+A shared-border 33×33 R8 seabed field stores display-tile keys, adding 1,089 bytes
+per chunk (10,337 bytes total). Each byte represents four material corners, not
+a sampled or quantized simulation depth. Its one-tile overlap stitches rounded
+transitions across chunk seams. It is built once by the mesh worker and bound in
+both render paths when installing the job.
+
 A worker-only 1,156-byte profile buffer selects tiles and is discarded with the
 mesh job. It adds no per-chunk GPU texture. Textures are created when installing
 a completed job. Neighbouring chunks compute identical shared borders.
@@ -99,7 +116,8 @@ never changes terrain, domains, saves or network state.
 ## Motion, wetness and lighting
 
 The spatial shader and 2D fallback share `water_surface.gdshaderinc`,
-`water_waves.gdshaderinc` and `water_coast.gdshaderinc`. A shared 128×128 noise
+`water_seabed.gdshaderinc`, `water_patterns.gdshaderinc`, `water_waves.gdshaderinc`
+and `water_coast.gdshaderinc`. A shared 128×128 noise
 texture controls wave groups, coast variation and foam. There are no procedural
 noise loops or texture rebuilds per frame.
 
@@ -150,12 +168,17 @@ shared borders, bounded memory, all 1,296 tile silhouettes and receiver masks,
 including the absence of receivers on meadow grass. `beaches_test` verifies
 that shallow shelves below cliffs cannot become beaches.
 `water_test` covers basin identity, immutable snapshots, depth, slope and exposure.
+`seabed_test` checks all 81 discrete material combinations, every possible
+matching tile edge, rounded corner silhouettes, fixed allocation and seeded
+chunk seams at signed and distant coordinates.
 `water_render_test` checks motion, reflections, beach coverage, wetness retention,
-underwater continuity, large ponds and origin shifts. It also verifies raised
+stationary seabed geometry, material selection, large ponds and origin shifts. It also verifies raised
 faces and ordinary low-bank grass stay unchanged, exposed rims receive a small
 lap with bounded runup, and both rendering paths
 agree at a low/raised join across a four-chunk junction. Terrain, mud, beach and
 ocean pixel tests protect the existing artwork and fractional-zoom seams.
+The water pixel test also checks the canvas sampler budget and exact packed-mask
+bytes so additional effects cannot silently corrupt terrain sampling.
 
 Run `python3 tools/validate.py --visual`. For production-generated art review:
 
@@ -172,5 +195,6 @@ fields. Review motion as well as stills for contrast, repetition and calm areas.
 `water_reflections` stops the object pass. `environmental_animation = false`
 freezes motion, and `set_animation_time(seconds)` produces deterministic captures.
 Shader debug modes disable reflections and expose coverage/wetness/receivers,
-foam/faces, coast/exposure, wave energy, swash dynamics or seabed suitability.
+foam/faces, coast/exposure, wave energy, swash dynamics or seabed material IDs
+(red sand, green silt, blue stone).
 Ship wakes, buoyancy and tide simulation remain unimplemented.
