@@ -59,7 +59,11 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 ground, float receiver, float
 	vec2 seed = vec2(mod(water_seed, 251.0), mod(floor(water_seed / 251.0), 241.0)) / 256.0;
 	vec2 broad = texture(water_noise, point / 512.0 + seed).rg;
 	float seabed_slope = field.a * 4.0;
-	WaterMotion motion = water_motion(point, shore, depth, seabed_slope, pond, t, broad, coast, seed);
+	// Shore shape and inundation are independent. Bare bank rims receive a
+	// small lap; beach swash travels farther. Meadow pixels have no receiver.
+	float rim = step(0.5, receiver) * (1.0 - step(2.5, receiver));
+	float runup_limit = mix(28.0, 1.5, rim);
+	WaterMotion motion = water_motion(point, shore, depth, seabed_slope, pond, t, broad, coast, seed, runup_limit);
 	float low = step(0.5, receiver);
 	float sandy_water = step(0.08, coast.a) * (1.0 - pond) * (1.0 - step(4.0, depth));
 	float bank = max(low, sandy_water);

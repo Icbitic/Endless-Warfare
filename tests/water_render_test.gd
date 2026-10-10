@@ -561,6 +561,8 @@ func _check_low_banks() -> void:
 		renderer._set_environment_parameter("water_coverage_debug", true)
 		var areas: Array[int] = []
 		var low_receivers = 0
+		var flooded_grass = 0
+		var changed_grass = 0
 		for frame in range(12):
 			var mask = await capture(frame * 0.75)
 			var covered = 0
@@ -569,12 +571,26 @@ func _check_low_banks() -> void:
 					if authored.get_pixel(x, y) == renderer._visuals.water_color:
 						continue
 					var pixel = mask.get_pixel(x, y)
+					if material == WorldTypes.Tile.LAND and authored.get_pixel(x, y).g > authored.get_pixel(x, y).r:
+						flooded_grass += int(pixel != authored.get_pixel(x, y))
+						changed_grass += int(styled.get_pixel(x, y) != authored.get_pixel(x, y))
 					covered += int(pixel.r > 0.9 and pixel.b > 0.9)
 					if frame == 0:
 						low_receivers += int(pixel.b > 0.9)
 			areas.append(covered)
-		check(low_receivers > 128 and areas.max() - areas.min() > 32, "low grass and mud banks have native-pixel wash receivers and a moving waterline")
+		check(low_receivers > 128 and low_receivers < 768 and areas.max() - areas.min() >= 8, "low banks receive a small moving lap on their narrow exposed rim")
+		check(flooded_grass == 0 and changed_grass == 0, "ordinary grass above the low bank remains dry at every sampled wave phase")
 		renderer._set_environment_parameter("water_coverage_debug", false)
+		renderer._set_environment_parameter("water_dynamics_debug", true)
+		var dynamics = await capture(2.25)
+		var runup = 0.0
+		for y in range(256, 448):
+			for x in range(488, 512):
+				var pixel = dynamics.get_pixel(x, y)
+				if pixel != authored.get_pixel(x, y) and authored.get_pixel(x, y) != renderer._visuals.water_color:
+					runup = maxf(runup, pixel.r * 32.0)
+		check(runup <= 1.5 + 32.0 / 255.0, "bare grass/mud rims cannot acquire the beach's long swash")
+		renderer._set_environment_parameter("water_dynamics_debug", false)
 		var protected = 0
 		var changed = 0
 		for y in range(560, 640):
@@ -583,9 +599,13 @@ func _check_low_banks() -> void:
 					protected += 1
 					changed += int(authored.get_pixel(x, y) != styled.get_pixel(x, y))
 		check(protected > 128 and changed == 0, "raised banks of the same material remain dry below the profile join")
+		# Canvas grass has authored wind poses; the 3D path has a meadow. Compare
+		# static native pixels here, while moving bank coverage is checked above.
+		renderer.environmental_animation = false
+		styled = await capture(0.0)
 		renderer.volumetric_foliage = false
 		await settle()
-		var fallback = await capture(3.0)
+		var fallback = await capture(0.0)
 		var maximum_error = 0.0
 		for y in range(256, 640):
 			for x in range(480, 528):
@@ -596,6 +616,7 @@ func _check_low_banks() -> void:
 		print("WATER_LOW_BANK: material=", material, "; receivers=", low_receivers, "; coverage=", areas.min(), "..", areas.max(), "; protected=", protected, "; changed=", changed, "; fallback_error=", maximum_error)
 		renderer.volumetric_foliage = true
 		await settle()
+		renderer.environmental_animation = true
 		renderer.water_reflections = true
 		renderer.mud_detail_enabled = true
 		renderer._set_environment_parameter("meadow_enabled", true)

@@ -330,8 +330,8 @@ func _compile_receiver_masks() -> void:
 	for options in _terrain_blend_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
-	# R meadow, G natural mud, B sand. A identifies a gentle swash receiver:
-	# 1/3 grass, 2/3 mud, 1 sand. Raised faces never receive wash.
+	# R meadow, G natural mud, B sand. A identifies exposed swash substrate:
+	# 1/3 earth rim, 2/3 mud rim, 1 sand. Grass and raised faces stay dry.
 	# Regions are canonical terrain only, so identical colours in an object sprite,
 	# road, farm bed or floor cannot accidentally inherit surface treatments.
 	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8)
@@ -374,7 +374,8 @@ func _compile_receiver_masks() -> void:
 					var meadow = pixel == grass or pixel.to_rgba32() in blade_colors
 					# The wave's reach determines which sand gets wet. Clipping to
 					# prepainted damp tiles made the advancing edge a rigid staircase.
-					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), sand_colors.get(pixel.to_rgba32(), 0.0), _shore_receivers[region][y * 8 + x] / 255.0))
+					var receiver = _shore_receivers[region][y * 8 + x] / 255.0
+					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud and receiver == 0.0), sand_colors.get(pixel.to_rgba32(), 0.0), receiver))
 	terrain_surface_mask = ImageTexture.create_from_image(surface)
 
 func grass_mask(region: Rect2) -> PackedByteArray:

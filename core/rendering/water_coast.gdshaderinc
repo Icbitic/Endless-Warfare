@@ -24,18 +24,18 @@ float water_packet(vec2 point, vec2 seed, float t) {
 	return mix(0.22, 1.0, smoothstep(0.25, 0.72, packet));
 }
 
-vec2 water_swash_event(vec2 anchor, vec2 seed, float arrival, float shore_depth, float bank_slope, float exposure) {
+vec2 water_swash_event(vec2 anchor, vec2 seed, float arrival, float shore_depth, float bank_slope, float exposure, float runup_limit) {
 	float energy = water_packet(anchor, seed, arrival) * mix(0.30, 1.0, exposure);
 	float height = 0.28 + 1.65 * energy;
 	float reach = height * 0.80 * 8.0 / bank_slope;
 	reach *= (1.0 - smoothstep(3.0, 10.0, shore_depth)) * mix(0.20, 1.0, exposure);
 	float tongue = texture(water_noise, anchor / 256.0 + seed + vec2(arrival, -arrival) / 120.0).g;
-	reach = 28.0 * (1.0 - exp(-reach * mix(0.55, 1.35, smoothstep(0.20, 0.80, tongue)) * 1.5 / 28.0));
+	reach = runup_limit * (1.0 - exp(-reach * mix(0.55, 1.35, smoothstep(0.20, 0.80, tongue)) * 1.5 / runup_limit));
 	return vec2(reach, energy);
 }
 
 void water_coastal_motion(inout WaterMotion motion, vec2 point, vec2 outward, float shore, float depth,
-		float seabed_slope, float exposure, float pond, float t, vec2 seed) {
+		float seabed_slope, float exposure, float pond, float t, vec2 seed, float runup_limit) {
 	if (pond > 0.5) {
 		// Basin ripples never acquire ocean breakers or a large beach surge.
 		float ripple = 0.5 + 0.5 * sin(TAU * (t / WATER_SWELL_PERIOD - dot(point, WATER_SWELL_FREQUENCY)));
@@ -88,7 +88,7 @@ void water_coastal_motion(inout WaterMotion motion, vec2 point, vec2 outward, fl
 	float bank_slope = 0.16 + seabed_slope * 0.18;
 	// Smooth saturation keeps unequal tongues even in a strong set. Clamping
 	// many neighbouring launch heights to 28 produced flat, artificial caps.
-	vec2 event = water_swash_event(anchor, seed, t - shore_age, shore_depth, bank_slope, exposure);
+	vec2 event = water_swash_event(anchor, seed, t - shore_age, shore_depth, bank_slope, exposure, runup_limit);
 	float reach = event.x;
 	float event_energy = event.y;
 	float deceleration = 8.0 * (gravity * bank_slope + 3.0);
@@ -118,7 +118,7 @@ void water_coastal_motion(inout WaterMotion motion, vec2 point, vec2 outward, fl
 		for (int previous = 0; previous < 3; previous++) {
 			float elapsed = shore_age + float(previous) * WATER_SWELL_PERIOD;
 			float previous_reach = previous == 0 ? reach
-				: water_swash_event(anchor, seed, t - elapsed, shore_depth, bank_slope, exposure).x;
+				: water_swash_event(anchor, seed, t - elapsed, shore_depth, bank_slope, exposure, runup_limit).x;
 			float previous_up = previous == 0 ? 2.0 * up - up * up : 1.0;
 			float footprint = smoothstep(-1.0, 2.0, shore + outline + previous_reach * previous_up + 0.75);
 			// Fade colour in place over several swells, rather than shrinking a

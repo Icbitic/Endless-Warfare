@@ -80,9 +80,11 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 		for x in range(FIELD_SIZE):
 			var input = (y + HALO - 1) * INPUT_SIZE + x + HALO - 1
 			var normal = Vector2(shoreline[input + 1] - shoreline[input - 1], shoreline[input + INPUT_SIZE] - shoreline[input - INPUT_SIZE]).normalized()
-			if land[input] != 0:
-				result.profiles[y * FIELD_SIZE + x] = ShoreProfile.classify(land, elevations, known,
-					INPUT_SIZE, input, normal, banks[input], materials[input])
+			if land[input] != 0 and banks[input] <= ShoreProfile.REACH:
+				# Sand is a flat presentation material. Generated beaches are admitted
+				# by the same material-independent survey as grass and mud banks.
+				result.profiles[y * FIELD_SIZE + x] = ShoreProfile.Edge.GENTLE if materials[input] == WorldTypes.Tile.SAND else ShoreProfile.classify(land, elevations, known,
+					INPUT_SIZE, input, ShoreProfile.outward(land, INPUT_SIZE, input), banks[input])
 			var point = coords * WorldTypes.CHUNK_SIZE + Vector2i(x - 1, y - 1)
 			var chunk_coords = WorldData.chunk_at(point)
 			var local = point - chunk_coords * WorldTypes.CHUNK_SIZE

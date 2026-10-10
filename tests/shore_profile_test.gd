@@ -86,6 +86,7 @@ func _check_atlas() -> void:
 	var invalid_water = 0
 	var wet_water = 0
 	var dry_sand = 0
+	var wet_meadow = 0
 	for a in range(TerrainBlendAtlas.PROFILE_COUNT):
 		for b in range(TerrainBlendAtlas.PROFILE_COUNT):
 			for c in range(TerrainBlendAtlas.PROFILE_COUNT):
@@ -104,8 +105,10 @@ func _check_atlas() -> void:
 							wet_water += int(sea and mask.get_pixelv(point).a > 0.01)
 							var surface = mask.get_pixelv(point)
 							dry_sand += int(surface.b > 0.5 and surface.a < 0.99)
+							wet_meadow += int(surface.r > 0.5 and surface.a > 0.01)
 	check(invalid_water == 0 and wet_water == 0, "all 1296 transitions preserve the authored rounded water silhouette without receiver leaks")
 	check(dry_sand == 0, "every sand pixel remains gentle even beside a raised grass or mud corner")
+	check(wet_meadow == 0, "no meadow pixel can receive wash, including mixed low/raised bank corners")
 	for material in range(1, 3):
 		var raised = TerrainBlendAtlas.profiled(material, false)
 		var lowered = TerrainBlendAtlas.profiled(material, true)
@@ -121,5 +124,6 @@ func _check_atlas() -> void:
 				receivers += int(mask.get_pixelv(b).a > 0.01)
 				check(mask.get_pixelv(a).a == 0.0, "steep faces and upper ground never become swash receivers")
 		check(changes > 0 and receivers > 8, "each material has distinct pixel-drawn gentle and steep banks")
+		check(receivers < 32, "low banks expose only a narrow substrate rim, never the entire upper ground")
 	check(TerrainBlendAtlas.profiled(3, false) == TerrainBlendAtlas.Surface.SAND, "sand never creates a steep beach variant")
 	print("SHORE_ATLAS: size=", visuals.texture_size, "; ms=", Time.get_ticks_msec() - start)

@@ -46,6 +46,7 @@ func _check_generation(seed_value: int) -> int:
 	var plants = 0
 	var supports = true
 	var pool_banks = true
+	var gentle_beaches = true
 	for y in range(context.size):
 		for x in range(context.size):
 			var tile = world.get_cell(x, y, 0)
@@ -61,6 +62,10 @@ func _check_generation(seed_value: int) -> int:
 			if tile != WorldTypes.Tile.SAND:
 				continue
 			sand += 1
+			var cell = y * context.size + x
+			if habitat.coast_distance[cell] == 0:
+				var sample = ShoreProfile.survey(context.land, generated.heights, PackedByteArray(), context.size, cell, ShoreProfile.outward(context.land, context.size, cell), 1.0)
+				gentle_beaches = gentle_beaches and ShoreProfile.edge(sample) == ShoreProfile.Edge.GENTLE
 			clear_lower = clear_lower and (habitat.coast_distance[y * context.size + x] > 2 or not world.has_cell(x, y, WorldTypes.Layer.PLANT))
 			plants += int(world.has_cell(x, y, WorldTypes.Layer.PLANT))
 			supports = supports and world.content.flag(tile, "walkable") and world.content.flag(tile, "supports_objects")
@@ -74,6 +79,7 @@ func _check_generation(seed_value: int) -> int:
 	check(sand == reported.sand_cells, "seed %d contains exactly the reported single-material beach stretches" % seed_value)
 	check(sand < context.size * context.size * 0.08, "beaches remain a sparse part of the world")
 	check(same_geography and coast_only, "beaches preserve islands and remain within six cells of ocean water")
+	check(gentle_beaches, "every ocean-facing beach agrees with the shared gentle-bank geometry")
 	check(pools > 0 and pool_banks, "enclosed pools retain their original muddy/grass banks")
 	check(clear_lower and plants <= sand * 0.02 and supports, "lower sand stays clear; upper beaches have sparse vegetation and supports construction")
 	print("BEACHES_GENERATION: seed=", seed_value, "; sand=", sand, "; ms=", generated.report.timings_ms.beaches_ms)
@@ -120,10 +126,10 @@ func _check_bathymetry() -> void:
 	var heights = PackedFloat32Array()
 	heights.resize(64 * 64)
 	var generated = []
-	for gradient in [0.4, 6.0]:
+	for variation in [Vector2(0.8, 0.4), Vector2(0.8, 6.0), Vector2(8.0, 0.4)]:
 		for y in range(64):
 			for x in range(64):
-				heights[y * 64 + x] = 3.0 if context.land[y * 64 + x] != 0 else -(0.5 + maxf(0.0, x - 32) * gradient)
+				heights[y * 64 + x] = variation.x if context.land[y * 64 + x] != 0 else -(0.5 + maxf(0.0, x - 32) * variation.y)
 		var world = WorldData.new(64, 42)
 		TerrainDecorationPipeline.new()._materialize(world, context)
 		var before = heights.duplicate()
@@ -134,10 +140,8 @@ func _check_bathymetry() -> void:
 				sand += int(world.get_cell(x, y, 0) == WorldTypes.Tile.SAND)
 		generated.append(sand)
 		check(heights == before, "beach placement cannot modify the shared depth field")
-	check(generated[0] > 20 and generated[1] == 0, "the same coastline supports beaches on a gentle shelf and keeps steep drop-offs as banks")
-	var ocean = context.ocean_water()
-	for point in [Vector2i(31, 18), Vector2i(31, 32), Vector2i(31, 48)]:
-		check(BeachesPass.new()._shelf_suitability(point, 64, ocean, heights) == 0.0, "steep seabed suppresses sandy strands independently of noise")
+	check(generated[0] > 20 and generated[1] == 0 and generated[2] == 0,
+		"beaches need both gentle landward banks and shallow shelves; shallow water below a cliff cannot create a beach")
 
 func _check_materials() -> void:
 	var registry = ContentCatalog.new()

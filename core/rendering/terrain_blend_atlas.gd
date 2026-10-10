@@ -5,6 +5,7 @@ extends RefCounted
 # materials can meet in one display tile; workers read this immutable table.
 # Reuse every original grass/mud/water rectangle exactly, including variants.
 enum Surface { WATER, GRASS, MUD, SAND, GENTLE_GRASS, GENTLE_MUD }
+enum Receiver { NONE, EARTH, MUD, SAND }
 const COUNT = 4
 const PROFILE_COUNT = 6
 const MATERIALS = [0, 1, 2, 3, 1, 2]
@@ -91,6 +92,7 @@ static func _compile_profiles(base: Image, materials: Dictionary, shores: Array,
 	var soil = base.get_pixelv(Vector2i(mud_rect.position))
 	var empty = PackedByteArray()
 	empty.resize(64)
+	var rims = {}
 	for a in range(PROFILE_COUNT):
 		for b in range(PROFILE_COUNT):
 			for c in range(PROFILE_COUNT):
@@ -110,7 +112,11 @@ static func _compile_profiles(base: Image, materials: Dictionary, shores: Array,
 					lookup[id] = []
 					for variant in range(mini(2, options.size())):
 						var image = base.get_region(Rect2i(options[variant]))
-						var face = base.get_region(Rect2i(shores[land][variant % shores[land].size()]))
+						var face_region: Rect2 = shores[land][variant % shores[land].size()]
+						var face = base.get_region(Rect2i(face_region))
+						if not rims.has(face_region):
+							rims[face_region] = _rim_distances(face, water)
+						var rim: PackedByteArray = rims[face_region]
 						var mask = PackedByteArray()
 						mask.resize(64)
 						for y in range(8):
@@ -139,8 +145,15 @@ static func _compile_profiles(base: Image, materials: Dictionary, shores: Array,
 										image.set_pixel(x, y, source)
 									else:
 										image.set_pixel(x, y, grass if material == Surface.GRASS else (soil if material == Surface.MUD else art.get_pixel(variant * 8 + x, y)))
-								if steep < 0.5:
-									mask[y * 8 + x] = material * 85
+								if material == Surface.SAND:
+									mask[y * 8 + x] = Receiver.SAND * 85
+								elif steep < 0.5 and rim[y * 8 + x] <= 4:
+									# A low bank has a two-pixel exposed substrate rim.
+									# Its grass remains above regular wash, including at
+									# rounded corners and low/raised profile joins.
+									var outer = rim[y * 8 + x] <= 1
+									image.set_pixel(x, y, (Color8(120, 105, 86) if outer else Color8(139, 127, 92)) if material == Surface.GRASS else (Color8(88, 77, 63) if outer else soil))
+									mask[y * 8 + x] = (Receiver.EARTH if material == Surface.GRASS else Receiver.MUD) * 85
 						var fingerprint = image.get_data()
 						fingerprint.append_array(mask)
 						if not identical.has(fingerprint):
@@ -156,6 +169,24 @@ static func _compile_profiles(base: Image, materials: Dictionary, shores: Array,
 	for index in range(additions.size()):
 		atlas.blit_rect(additions[index], Rect2i(0, 0, 8, 8), Vector2i((index % columns) * 8, base.get_height() + (index / columns) * 8))
 	return {"image": atlas, "lookup": lookup, "receivers": receivers}
+
+static func _rim_distances(face: Image, water: Color) -> PackedByteArray:
+	# Sixteen authored silhouettes share this tiny compilation stencil. Integer
+	# distances follow the rounded pixel outline; there is no runtime shader rim
+	# or new terrain cell type, and no filtering can leak wash into meadow grass.
+	var sources: Array[Vector2i] = []
+	for y in range(8):
+		for x in range(8):
+			if face.get_pixel(x, y) == water:
+				sources.append(Vector2i(x, y))
+	var result = PackedByteArray()
+	result.resize(64)
+	result.fill(255)
+	for y in range(8):
+		for x in range(8):
+			for source in sources:
+				result[y * 8 + x] = mini(result[y * 8 + x], Vector2i(x, y).distance_squared_to(source))
+	return result
 
 static func _face_rank(color: Color) -> float:
 	if color == Color8(139, 127, 92): return 0.25

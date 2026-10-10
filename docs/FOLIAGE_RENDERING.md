@@ -65,15 +65,17 @@ their animation copies. The mask includes the atlas's bright `84ad42` blade
 colour, so baked upright tufts cannot survive underneath the procedural meadow.
 Rocks, overlays and raised shoreline faces keep their artwork, including the
 original cliff shading and rounded block corners. Low grass/mud banks use
-matching transition tiles and can receive water wash.
+matching transition tiles with a narrow exposed soil rim. Waves lap that rim;
+ordinary grass above it remains dry and can grow procedural foliage.
 Hiding procedural tufts
 retains the quiet ground colours; art regression checks explicitly disable the
 `meadow_enabled` shader parameter. Mask compilation changes no PNG and imports
 no reference artwork.
 
 The mask's green channel marks only the flat interior colour of natural mud;
-blue marks sand. Alpha encodes the gentle-bank receiver material: 1/3 for grass,
-2/3 for mud and 1 for sand. Zero protects raised banks and overlays. This RGBA
+blue marks sand. Alpha encodes exposed substrate: 1/3 for an earth rim,
+2/3 for a mud rim and 1 for sand. Zero protects meadow grass, upper mud, raised
+banks and overlays. Bare rims receive neither grass blades nor mud clods. This RGBA
 mask is compiled with the atlas; it adds no per-chunk GPU texture. See
 [water rendering](WATER_RENDERING.md) for edge classification and wash.
 `mud_surface.gdshaderinc` adds broken sediment strokes, asymmetric clods and

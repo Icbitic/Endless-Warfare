@@ -17,7 +17,7 @@ struct WaterMotion {
 
 #include "res://core/rendering/water_coast.gdshaderinc"
 
-WaterMotion water_motion(vec2 point, float shore, float depth, float seabed_slope, float pond, float t, vec2 broad, vec4 coast, vec2 seed) {
+WaterMotion water_motion(vec2 point, float shore, float depth, float seabed_slope, float pond, float t, vec2 broad, vec4 coast, vec2 seed, float runup_limit) {
 	WaterMotion motion;
 	vec2 outward = coast.rg * 2.0 - 1.0;
 	outward = dot(outward, outward) > 0.02 ? normalize(outward) : vec2(0.6, -0.8);
@@ -39,7 +39,7 @@ WaterMotion water_motion(vec2 point, float shore, float depth, float seabed_slop
 	motion.runup = 0.0;
 	motion.flow = 0.0;
 	motion.breaking = 0.0;
-	water_coastal_motion(motion, point, outward, shore, depth, seabed_slope, exposure, pond, t, seed);
+	water_coastal_motion(motion, point, outward, shore, depth, seabed_slope, exposure, pond, t, seed, runup_limit);
 	motion.distortion = round(motion.slope * vec2(3.5, 1.8) + vec2(sin(ripple), 0.0) * mix(0.7, 0.35, pond));
 	return motion;
 }

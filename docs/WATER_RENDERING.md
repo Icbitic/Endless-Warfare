@@ -1,32 +1,40 @@
 # Pixel coasts and water
 
 The renderer keeps the original eight-pixel terrain grid and rounded block
-corners. Terrain material and bank height are separate choices:
+corners. Bank geometry, ground material and water reach are separate choices:
 
 | Ground | Gentle edge | Steep edge |
 | --- | --- | --- |
-| Grass | Low green bank, thin pixel lip, moving wash | Original shaded face and dark underside |
-| Mud | Low soil bank, dampening and moving wash | Original shaded soil bank |
+| Grass | Dry grass above a narrow exposed earth rim; small wave lap | Original shaded face and dark underside; dry upper ground |
+| Mud | Dry upper soil above a narrow damp rim; small wave lap | Original shaded soil bank; dry upper ground |
 | Sand | Beach, exposed grain and retained wetness | Never generated or compiled |
 
-`ShoreProfile` surveys the shared elevation field on mesh workers. Grass and mud
+`core/generation/shore_profile.gd` surveys the shared elevation field during
+beach generation and on mesh workers. Grass and mud
 need a small drop at the waterline, shallow nearshore water and a gentle seabed
 gradient. Surveys align to the land and water cell centres, so opposite coast
 directions agree and a hillside behind a gentle lip cannot turn it into a cliff.
 Three surveys along the coast average small local variations. Missing elevation
 uses the authored raised grass/mud bank; sand is always gentle. The bounded survey
 fits inside the existing 17-cell snapshot halo and changes no authoritative data.
+Beach suitability tapers within those same geometry limits. Shallow water below
+a raised headland cannot create a flat beach. Shelter and coherent width fields
+choose beach stretches only after that geometry check.
 
 `TerrainBlendAtlas` compiles 1,296 four-corner material/profile combinations.
 The original water silhouette remains exact in every tile. Raised grass/mud
 combinations reuse the original rectangles and variants. Gentle tiles lower the
 shaded face in whole pixels; mixed profiles taper the cliff's end cap. Material
-joins and height joins work within the same tile. Identical pixel/mask pairs
+joins and height joins work within the same tile. Gentle grass/mud rims occupy
+at most two native pixels from water in the authored silhouette. Their exposed
+earth palette is compiled from the existing bank colours; ordinary grass is
+never a wash receiver. Identical pixel/mask pairs
 share atlas space. No terrain PNG is overwritten.
 
 A shared RGBA atlas mask marks meadow grass, natural mud and sand in RGB. Alpha
-identifies a gentle receiver: 1/3 grass, 2/3 mud, 1 sand; zero protects raised
-banks and overlays. Both render paths and foliage placement use the selected
+identifies exposed substrate: 1/3 earth rim, 2/3 mud rim, 1 sand; zero protects
+meadow grass, raised banks, upper mud and overlays. Bare rims receive neither
+procedural grass nor mud clod relief. Both render paths and foliage placement use the selected
 profile tile. Floors, farms, paths and manual bridges never inherit wash from a
 matching sprite colour.
 
@@ -97,11 +105,13 @@ supplies coastal arrival. A finite-depth dispersion approximation slows crests
 near shore; energy-flux shoaling and a height/depth breaking limit generate the
 bore. A frozen launch energy drives ballistic swash: fast decelerating uprush,
 a pause at maximum reach and slower accelerating backwash. Broad variation makes
-unequal tongues. Ocean wash reaches at most 28 native pixels; seaward drawdown
+unequal tongues. Beach wash reaches at most 28 native pixels. Exposed grass/mud
+bank rims cap that launch reach at 1.5 pixels, with the same arrival clock;
+the upper grass and soil remain dry. Seaward drawdown
 is bounded to 0.75 pixels. Pond bank motion stays below 0.7 pixels. Deep cliffs
 and ponds receive no ocean breakers.
 
-Gentle banks accept the moving sheet and retain four-step dampening after it
+Exposed gentle rims and beaches accept the moving sheet and retain four-step dampening after it
 retreats. One sand material represents the whole beach. The current and two
 previous crest footprints preserve high-water marks through weaker waves and
 clock rollovers. Wetness fades in place over roughly 28–32 seconds after arrival;
@@ -133,11 +143,14 @@ residency and build order cannot restart its animation.
 
 `shore_profile_test` checks slope-based profile selection in all four coast
 directions, raised ledges above shallow shelves, always-gentle sand,
-shared borders, bounded memory, all 1,296 tile silhouettes and receiver masks.
+shared borders, bounded memory, all 1,296 tile silhouettes and receiver masks,
+including the absence of receivers on meadow grass. `beaches_test` verifies
+that shallow shelves below cliffs cannot become beaches.
 `water_test` covers basin identity, immutable snapshots, depth, slope and exposure.
 `water_render_test` checks motion, reflections, beach coverage, wetness retention,
 underwater continuity, large ponds and origin shifts. It also verifies raised
-faces stay unchanged, gentle grass/mud receive wash, and both rendering paths
+faces and ordinary low-bank grass stay unchanged, exposed rims receive a small
+lap with bounded runup, and both rendering paths
 agree at a low/raised join across a four-chunk junction. Terrain, mud, beach and
 ocean pixel tests protect the existing artwork and fractional-zoom seams.
 
