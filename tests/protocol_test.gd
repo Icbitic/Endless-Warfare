@@ -1,7 +1,7 @@
 extends SceneTree
 
 func _initialize():
-	assert(GameProtocol.VERSION == 2)
+	assert(GameProtocol.VERSION == 3)
 	assert(GameProtocol.command_shape({"type": "place_tile", "position": [-1, 0], "tile": 5}))
 	assert(not GameProtocol.command_shape({"type": "place_tile", "position": [-1, 0]}))
 	assert(not GameProtocol.command_shape({"type": "place_tile", "position": [-1, 0], "tile": 5, "admin": true}))

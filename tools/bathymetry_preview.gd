@@ -104,4 +104,4 @@ class Chart:
 		for index in range(section.size()):
 			points.append(graph.position + Vector2(index / 700.0 * graph.size.x, -section[index] / 2200.0 * graph.size.y))
 		draw_polyline(points, Color("326f79"), 2.0, true)
-		text_at(Vector2(40, 1054), "Geographic diagnostic in world height units. In-game water keeps the original art and palette.", 17)
+		text_at(Vector2(40, 1054), "Geographic diagnostic in world height units. In-game water uses restrained pixel depth and wave effects.", 17)

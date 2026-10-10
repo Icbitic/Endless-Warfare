@@ -20,7 +20,16 @@ static func copy_island(chunks: Dictionary, feature: Dictionary, recipe: Diction
 					var owner = features[(y - bounds.position.y) * bounds.size.x + x - bounds.position.x]
 					var height: float = feature.heights[local.y * source.map_size + local.x]
 					if owner == recipe.code or height > 0.0:
-						chunk.terrain[index] = source.get_cell(local.x, local.y, 0)
+						var source_coords = WorldData.chunk_at(local)
+						var source_chunk: WorldChunkData = source.chunks.get(source_coords)
+						if source_chunk:
+							var source_local = local - source_coords * WorldTypes.CHUNK_SIZE
+							var source_index = source_local.y * WorldTypes.CHUNK_SIZE + source_local.x
+							chunk.terrain[index] = source_chunk.terrain[source_index]
+							chunk.water_bodies[index] = source_chunk.water_bodies[source_index]
+						else:
+							chunk.terrain[index] = WorldTypes.Tile.WATER
+							chunk.water_bodies[index] = WorldTypes.WaterBody.OCEAN
 	for source_coords in source.chunks:
 		for local in source.chunks[source_coords].objects:
 			var point: Vector2i = recipe.bounds.position + source_coords * 32 + Vector2i(local.x, local.y)

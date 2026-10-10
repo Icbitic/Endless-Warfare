@@ -3,7 +3,7 @@
 The default grass system has been replaced by a dedicated 3D pixel-art pass.
 See [volumetric foliage](FOLIAGE_RENDERING.md) for tufts, shared wind, real
 height-aware shadow receiving, streaming and interaction. This page documents
-the original sprite strips retained for water, tree/crop receiving cards and the
+the original sprite strips retained for tree/crop receiving cards and the
 optional 2D fallback. Small grass frame strips are used by that fallback. The
 active art has [backed-up baked cast shadows removed](ASSET_SHADOWS.md); the
 default renderer uses directional shadow maps and procedural 3D grass.
@@ -15,7 +15,9 @@ profiles. Invisible cloud volumes use that same directional shadow map to shade
 terrain and vegetation; see [foliage rendering](FOLIAGE_RENDERING.md) for sky
 streaming, controls and current coverage.
 
-Water ripples, a wet shoreline shimmer, living tree/bush crowns, small wild
+Water now uses [depth, shoreline foam and planar reflections](WATER_RENDERING.md)
+in the spatial pass, with shared waves and foam in the 2D fallback.
+Living tree/bush crowns, small wild
 grass blades and young/ripe crop tips move in native pixel steps. TileSets and
 non-shadow artwork are unchanged; original PNGs are backed up before cleanup.
 Separate eight-frame strips are in
@@ -24,11 +26,9 @@ internal object shading retain their art and positions. Dead trees remain still.
 
 ## Artwork
 
-Water has eight transparent 64×64 patches arranged in a 4×2 sheet. Three muted
-teal colors blend gently over existing water texels. Every patch has an empty
-three-pixel border so independently phased patches cannot cut a ripple. A
-four-state wet-edge highlight stays on water beside a bank. Neither effect
-displaces shorelines or paints over land, bridge decks or foreground art.
+The earlier eight-frame water sheet remains preserved in `asset/animations/`;
+the runtime uses a shared water shader and worker-built shoreline fields.
+Original banks, bridge decks and foreground artwork remain unchanged.
 
 Tree/bush drawings retain their native 8×16 / 8×8 scale, with one transparent
 column of padding on each side. Crowns lean one pixel through rest, tip, crown
@@ -68,8 +68,8 @@ time](https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/
 to select frames without mesh rebuilds or per-plant callbacks. Nearest filtering,
 discrete poses and texel-center sampling retain hard pixel edges at fractional
 zoom. Wind phases vary in world space; rest poses are held longer than leaning
-poses. Water loops every two seconds, trees/grass every 16/3 seconds, and crop
-tips every four seconds. These sprite loops close together after sixteen seconds.
+poses. Trees/grass loop every 16/3 seconds, and crop tips every four seconds.
+These sprite loops and the water shader close together after sixteen seconds.
 The default foliage pass selects crown/crop poses from its shared 3D wind field.
 Cloud drift uses the unwrapped clock and continues across the foliage loop.
 

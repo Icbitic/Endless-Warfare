@@ -277,6 +277,7 @@ func capture_region(center: Vector2i) -> WorldData:
 				var chunk = WorldChunkData.new()
 				chunk.terrain = chunks[coords].terrain.duplicate()
 				chunk.elevation = chunks[coords].elevation.duplicate()
+				chunk.water_bodies = chunks[coords].water_bodies.duplicate()
 				chunk.objects = chunks[coords].objects.duplicate()
 				copy.chunks[coords] = chunk
 	return copy

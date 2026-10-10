@@ -121,10 +121,10 @@ func _run() -> void:
 	quit(0 if failures == 0 else 1)
 
 func check_original_water(cell: Vector2i) -> void:
-	# Beyond all island shelves, depth must never repaint the original atlas.
-	# Disable cosmetic light/animation only while comparing authored base pixels.
+	# Disabling presentation effects restores the unchanged authored water.
 	game.camera.teleport_to_cell(cell)
 	renderer.environmental_animation = false
+	renderer.water_effects = false
 	renderer.foliage_lighting = false
 	renderer.cloud_shadows = false
 	var atlas: Texture2D = load("res://asset/Tiles.png")
@@ -142,6 +142,7 @@ func check_original_water(cell: Vector2i) -> void:
 		print("OCEAN_WATER_ART spatial=", spatial, "; mismatched_pixels=", mismatched)
 	renderer.volumetric_foliage = true
 	renderer.environmental_animation = true
+	renderer.water_effects = true
 	renderer.foliage_lighting = true
 	renderer.cloud_shadows = true
 

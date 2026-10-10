@@ -27,8 +27,8 @@ var _terrain_blend_lookup: Dictionary = {}
 var plant_regions: Dictionary = {}
 var animation_regions: Dictionary = {}
 var foliage_halo = Vector2i.ONE
-var water_frames: Texture2D
 var water_color: Color
+var water_noise: Texture2D
 var _render_profiles = PackedVector3Array()
 var _grass_masks: Dictionary = {}
 var terrain_surface_mask: Texture2D
@@ -105,7 +105,7 @@ func _compile_animation_frames() -> void:
 	var result = EnvironmentAnimationAtlas.compile(original, terrain, _farm_lookup)
 	animation_regions = result.lookup
 	texture = ImageTexture.create_from_image(result.image)
-	water_frames = load("res://asset/animations/water-ripples.png")
+	water_noise = WaterVisuals.noise_texture()
 
 func animation_region(region: Rect2) -> Dictionary:
 	return animation_regions.get(region, {"region": region, "kind": EnvironmentAnimationAtlas.Kind.STILL, "padding": 0})
@@ -329,15 +329,22 @@ func _compile_receiver_masks() -> void:
 	for options in _terrain_blend_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
-	# One packed mask: R marks meadow receivers, G marks flat natural mud.
+	# One packed mask: R marks meadow, G natural mud, B wet beach sand.
 	# Regions are canonical terrain only, so identical colours in an object sprite,
 	# road, farm bed or floor cannot accidentally inherit surface treatments.
-	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RG8)
+	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGB8)
 	surface.fill(Color.BLACK)
 	var grass = image.get_pixel(0, 0)
 	var material = TerrainBlendAtlas.Surface.MUD
 	var mud_region: Rect2 = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
 	var mud = image.get_pixel(int(mud_region.position.x), int(mud_region.position.y))
+	var wet_colors: Array[int] = []
+	var sand = TerrainBlendAtlas.SAND_ART.get_image()
+	for y in range(8):
+		for x in range(16, 32):
+			var color = sand.get_pixel(x, y).to_rgba32()
+			if not wet_colors.has(color):
+				wet_colors.append(color)
 	var blade_colors: Array[int] = []
 	var poses: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://asset/animations/foliage-poses.json"))
 	for color in poses.grass.blade_colors:
@@ -364,7 +371,7 @@ func _compile_receiver_masks() -> void:
 					var point = Vector2i(target.position) + Vector2i(x, y)
 					var pixel = image.get_pixelv(point)
 					var meadow = pixel == grass or pixel.to_rgba32() in blade_colors
-					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), 0))
+					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), float(pixel.to_rgba32() in wet_colors)))
 	terrain_surface_mask = ImageTexture.create_from_image(surface)
 
 func grass_mask(region: Rect2) -> PackedByteArray:

@@ -45,8 +45,19 @@ func _run() -> void:
 	var world = _fixture()
 	var saved = world.snapshot()
 	renderer.environmental_animation = false
+	renderer.water_effects = false
 	renderer.bind_world(world)
 	await _settle()
+	# Identify water from the preserved atlas, independently of the new palette.
+	var authored = viewport.get_texture().get_image()
+	var water_pixels = {}
+	for y in range(544):
+		for x in range(544):
+			if authored.get_pixel(x, y) == renderer._visuals.water_color:
+				water_pixels[Vector2i(x, y)] = true
+	renderer.water_effects = true
+	await process_frame
+	RenderingServer.force_draw(false)
 	var still = viewport.get_texture().get_image()
 	still.convert(Image.FORMAT_RGBA8)
 	var grass_pixels = _grass_motion_pixels(world)
@@ -75,7 +86,7 @@ func _run() -> void:
 					continue
 				var pixel = point - Vector2i(16, 16)
 				if Rect2i(0, 0, 512, 512).has_point(pixel):
-					if still.get_pixelv(point) == renderer._visuals.water_color:
+					if water_pixels.has(point):
 						changed_water += 1
 					elif Rect2i(29 * 8, 29 * 8, 6 * 8, 6 * 8).has_point(pixel) or Rect2i(23 * 8, 39 * 8, 20 * 8, 6 * 8).has_point(pixel):
 						changed_plants += 1

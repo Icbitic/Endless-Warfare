@@ -2,20 +2,21 @@ shader_type canvas_item;
 
 #include "res://core/rendering/foliage_wind.gdshaderinc"
 #include "res://core/rendering/mud_surface.gdshaderinc"
+#include "res://core/rendering/water_surface.gdshaderinc"
 uniform bool foliage_lighting = true;
 uniform sampler2D terrain_surface_mask : filter_nearest, repeat_disable;
-uniform sampler2D water_frames : filter_nearest, repeat_disable;
 uniform vec4 water_color = vec4(0.3254902, 0.4705882, 0.4352941, 1.0);
-uniform float water_strength : hint_range(0.0, 1.0) = 0.62;
 
 varying flat vec4 atlas_bounds;
 varying flat vec4 motion;
 varying vec4 tint;
+varying vec2 local_point;
 
 void vertex() {
 	atlas_bounds = CUSTOM0;
 	motion = CUSTOM1;
 	tint = COLOR;
+	local_point = VERTEX;
 }
 
 float wind_frame(float clock, vec2 origin, float kind) {
@@ -72,31 +73,14 @@ void fragment() {
 			pixel.rgb *= mud_relief_light(normal, normalize(vec3(mud_sun_slope.x, 1.0, mud_sun_slope.y * 1.2207745888)));
 		}
 	}
-	if (environmental_animation && motion.w > 0.5 && motion.w < 2.5 && is_water(pixel)) {
-		// Quantize small local coordinates before adding the world origin. This
-		// avoids interpolating large coordinates and resolves clipped texel ties
-		// consistently even on the far side of a large world.
-		vec2 world_pixel = motion.xy + floor((UV - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE + vec2(0.001));
-		vec2 patch = floor(world_pixel / 64.0);
-		float phase = mod(dot(patch, vec2(3.0, 5.0)), 8.0);
-		float frame = floor(mod(clock * 4.0 + phase, 8.0));
-		vec2 local_pixel = mod(world_pixel, 64.0);
-		vec2 ripple_uv = (vec2(mod(frame, 4.0), floor(frame / 4.0)) * 64.0 + local_pixel + 0.5) / vec2(256.0, 128.0);
-		vec4 ripple = texture(water_frames, ripple_uv);
-		pixel.rgb = mix(pixel.rgb, ripple.rgb, ripple.a * water_strength);
-		if (motion.w > 1.5) {
-			// A one-pixel wet-edge shimmer stays strictly on authored water texels.
-			// Banks and the land/water silhouette are never displaced or repainted.
-			vec2 lo = atlas_bounds.xy + inset + frame_offset;
-			vec2 hi = atlas_bounds.zw - inset + frame_offset;
-			float edge = float(!is_water(texture(TEXTURE, clamp(safe_uv + vec2(TEXTURE_PIXEL_SIZE.x, 0.0), lo, hi))))
-				+ float(!is_water(texture(TEXTURE, clamp(safe_uv - vec2(TEXTURE_PIXEL_SIZE.x, 0.0), lo, hi))))
-				+ float(!is_water(texture(TEXTURE, clamp(safe_uv + vec2(0.0, TEXTURE_PIXEL_SIZE.y), lo, hi))))
-				+ float(!is_water(texture(TEXTURE, clamp(safe_uv - vec2(0.0, TEXTURE_PIXEL_SIZE.y), lo, hi))));
-			float pulse = floor(mod(clock * 2.0 + dot(floor(world_pixel / 8.0), vec2(0.7, 0.3)), 4.0));
-			float strength = pulse == 1.0 ? 0.16 : (pulse == 2.0 ? 0.08 : 0.0);
-			pixel.rgb = mix(pixel.rgb, vec3(0.396, 0.545, 0.494), min(edge, 1.0) * strength);
-		}
+	vec2 world_pixel = motion.xy + floor((UV - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE + vec2(0.001));
+	if (water_effects && motion.w < 3.5 && texture(terrain_surface_mask, safe_uv).b > 0.5) {
+		pixel.rgb = water_swash(world_pixel, water_field_uv(local_point), pixel.rgb);
+	}
+	if (water_effects && motion.w > 0.5 && motion.w < 2.5 && is_water(pixel)) {
+		vec2 distortion;
+		float reflection_amount;
+		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), pixel.rgb, distortion, reflection_amount);
 	}
 	COLOR = pixel * tint;
 }

@@ -20,7 +20,7 @@ static func generate_island(recipe: Dictionary, seed_value: int, settings: Terra
 		var chunks = {}
 		for coords in result.world.chunks:
 			var chunk: WorldChunkData = result.world.chunks[coords]
-			chunks[coords] = {"terrain": chunk.terrain, "objects": chunk.objects, "revision": chunk.revision}
+			chunks[coords] = {"terrain": chunk.terrain, "water_bodies": chunk.water_bodies, "objects": chunk.objects, "revision": chunk.revision}
 		var baseline = {"heights": result.heights, "report": result.report, "chunks": chunks,
 			"generation_info": result.world.generation_info}
 		GenerationCache.freeze(baseline)
@@ -30,6 +30,7 @@ static func generate_island(recipe: Dictionary, seed_value: int, settings: Terra
 	for coords in data.chunks:
 		var chunk = WorldChunkData.new()
 		chunk.terrain = data.chunks[coords].terrain.duplicate()
+		chunk.water_bodies = data.chunks[coords].water_bodies.duplicate()
 		chunk.objects.assign(data.chunks[coords].objects)
 		chunk.revision = data.chunks[coords].revision
 		source.chunks[coords] = chunk

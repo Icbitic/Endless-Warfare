@@ -3,12 +3,14 @@ extends RefCounted
 
 var terrain = PackedInt32Array()
 var elevation = PackedFloat32Array() # Disposable sea-level-relative baseline.
+var water_bodies = PackedByteArray() # Complete-basin classification, independent of chunk residency.
 var objects: Dictionary[Vector3i, int] = {}
 var revision: int = 0
 
 func _init():
 	terrain.resize(WorldTypes.CHUNK_SIZE * WorldTypes.CHUNK_SIZE)
 	terrain.fill(WorldTypes.Tile.WATER)
+	water_bodies.resize(WorldTypes.CHUNK_SIZE * WorldTypes.CHUNK_SIZE)
 
 func get_cell(local: Vector2i, layer: int) -> int:
 	if layer == WorldTypes.Layer.TERRAIN:

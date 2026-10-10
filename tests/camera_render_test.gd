@@ -31,6 +31,7 @@ func make_renderer(parent: SubViewport, spatial: bool, world: WorldData) -> Worl
 	result.procedural_grass = false
 	result.foliage_lighting = false
 	result.environmental_animation = false
+	result.water_effects = false # Isolate camera sampling from water styling.
 	result.cloud_shadows = false
 	result.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	parent.add_child(result)

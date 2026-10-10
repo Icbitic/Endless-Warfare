@@ -13,7 +13,7 @@ static func encode(chunk: WorldChunkData) -> Dictionary:
 		elevation.resize(1024)
 		for i in range(1024):
 			elevation[i] = -1.0 if chunk.terrain[i] == WorldTypes.Tile.WATER else 1.0
-	var bytes = var_to_bytes({"terrain": chunk.terrain, "elevation": elevation, "objects": objects})
+	var bytes = var_to_bytes({"terrain": chunk.terrain, "elevation": elevation, "water_bodies": chunk.water_bodies, "objects": objects})
 	assert(bytes.size() <= MAX_RAW)
 	return {"size": bytes.size(), "hash": bytes.hex_encode().sha256_text(),
 		"data": Marshalls.raw_to_base64(bytes.compress(FileAccess.COMPRESSION_ZSTD))}
@@ -29,9 +29,9 @@ static func decode(record: Variant) -> WorldChunkData:
 		return null
 	# Object instantiation is explicitly disabled for network data.
 	var value: Variant = bytes_to_var(bytes)
-	if not value is Dictionary or value.size() != 3 or not value.get("terrain") is PackedInt32Array or not value.get("elevation") is PackedFloat32Array or not value.get("objects") is Array:
+	if not value is Dictionary or value.size() != 4 or not value.get("terrain") is PackedInt32Array or not value.get("elevation") is PackedFloat32Array or not value.get("water_bodies") is PackedByteArray or not value.get("objects") is Array:
 		return null
-	if value.terrain.size() != 1024 or value.elevation.size() != 1024 or value.objects.size() > 5120:
+	if value.terrain.size() != 1024 or value.elevation.size() != 1024 or value.water_bodies.size() != 1024 or value.objects.size() > 5120:
 		return null
 	var catalog = ContentCatalog.built_in()
 	for tile in value.terrain:
@@ -40,9 +40,13 @@ static func decode(record: Variant) -> WorldChunkData:
 	for depth in value.elevation:
 		if not is_finite(depth) or absf(depth) > 10000.0:
 			return null
+	for body in value.water_bodies:
+		if body > WorldTypes.WaterBody.POND:
+			return null
 	var chunk = WorldChunkData.new()
 	chunk.terrain = value.terrain
 	chunk.elevation = value.elevation
+	chunk.water_bodies = value.water_bodies
 	for entry in value.objects:
 		if not entry is Array or entry.size() != 4 or not DataChecks.integer(entry[0], 0, 31) or not DataChecks.integer(entry[1], 0, 31) or not DataChecks.integer(entry[2], 1, 5) or not DataChecks.integer(entry[3], 0, catalog.count() - 1):
 			return null
@@ -56,6 +60,7 @@ static func copy_with_edits(base: WorldChunkData, coords: Vector2i, edits: Dicti
 	var chunk = WorldChunkData.new()
 	chunk.terrain = base.terrain.duplicate()
 	chunk.elevation = base.elevation.duplicate()
+	chunk.water_bodies = base.water_bodies.duplicate()
 	chunk.objects = base.objects.duplicate()
 	for key in edits:
 		var p = key.split(":")

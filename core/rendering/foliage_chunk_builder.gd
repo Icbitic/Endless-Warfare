@@ -73,7 +73,7 @@ static func ground_arrays(source: Array) -> Array:
 		# Keep authored layer order without coplanar depth fighting.
 		var kind: float = source[Mesh.ARRAY_CUSTOM1][i * 4 + 3]
 		var height = 0.0
-		if kind == 9: height = 0.06
+		if kind == 9 or kind == 12: height = 0.06
 		elif kind == 10: height = 0.12
 		elif kind == 6: height = 0.18
 		elif kind == 7: height = 0.24
@@ -88,6 +88,42 @@ static func _hash(x: int, y: int, salt: int) -> int:
 	var value = (x * 73856093 ^ y * 19349663 ^ salt * 83492791) & 0x7fffffff
 	value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff
 	return value ^ (value >> 16)
+
+static func reflection_arrays(source: Array) -> Array:
+	# Atlas walls/fences are ground quads in the main view. Their reflected
+	# silhouettes stand at the sprite foot, matching the tall plant cards.
+	# Bridge decks are low horizontal surfaces. Roads and floors never reflect.
+	var vertices = PackedVector3Array()
+	var normals = PackedVector3Array()
+	var uvs = PackedVector2Array()
+	var bounds = PackedFloat32Array()
+	var motion = PackedFloat32Array()
+	var indices = PackedInt32Array()
+	var input: PackedVector2Array = source[Mesh.ARRAY_VERTEX]
+	for first in range(0, input.size(), 4):
+		var kind: float = source[Mesh.ARRAY_CUSTOM1][first * 4 + 3]
+		if kind != 6.0 and kind != 7.0 and kind != 12.0:
+			continue
+		var offset = vertices.size()
+		var root = input[first + 2].y
+		for index in range(first, first + 4):
+			vertices.append(Vector3(input[index].x, 0.10 if kind == 12.0 else (root - input[index].y) * HEIGHT_SCALE, input[index].y * GROUND_SCALE if kind == 12.0 else root * GROUND_SCALE))
+			normals.append(Vector3.UP)
+			uvs.append(source[Mesh.ARRAY_TEX_UV][index])
+			bounds.append_array(source[Mesh.ARRAY_CUSTOM0].slice(index * 4, index * 4 + 4))
+			motion.append_array(source[Mesh.ARRAY_CUSTOM1].slice(index * 4, index * 4 + 4))
+		indices.append_array(PackedInt32Array([offset, offset + 1, offset + 2, offset, offset + 2, offset + 3]))
+	if vertices.is_empty():
+		return []
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_CUSTOM0] = bounds
+	arrays[Mesh.ARRAY_CUSTOM1] = motion
+	arrays[Mesh.ARRAY_INDEX] = indices
+	return arrays
 
 static func animation_origin(coords: Vector2i) -> Vector2i:
 	# Cosmetic phases repeat, while geography uses full integer coordinates.

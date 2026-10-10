@@ -3,6 +3,7 @@ extends RefCounted
 
 # Built-in IDs are pinned by the world manifest and generated native rules.
 enum Layer { TERRAIN, PATH, FLOOR, FENCE, WALL, PLANT }
+enum WaterBody { OCEAN, POND }
 enum Tile {
 	LAND, WATER, DIRT_ROAD, STONE_ROAD, CEMENT_ROAD,
 	CLEAN_FLOOR, CRACKED_FLOOR, CRACKED_FLOOR2, FENCE,

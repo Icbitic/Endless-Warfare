@@ -42,6 +42,7 @@ func _run() -> void:
 	renderer.cloud_speed = 2.5
 	renderer.volumetric_foliage = false
 	renderer.environmental_animation = false
+	renderer.water_effects = false # Compare the preserved authored atlas.
 	renderer.foliage_lighting = false
 	renderer.cloud_shadows = false
 	renderer.mud_detail_enabled = false # Compare the unchanged authored atlas.

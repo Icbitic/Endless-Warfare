@@ -17,6 +17,9 @@ var caster_material: ShaderMaterial
 var shrub_material: ShaderMaterial
 var plant_material: ShaderMaterial
 var clouds: CloudLayer
+var water_reflection_pass: WaterReflectionPass
+var water_effects = true
+var water_reflections = true
 var sprite_shadow_materials: Array[ShaderMaterial] = []
 var grass_mesh: ArrayMesh
 var shrub_mesh: ArrayMesh
@@ -44,6 +47,7 @@ func _ready() -> void:
 	viewport.add_child(scene)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.cull_mask = WaterReflectionPass.WORLD_LAYER
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	camera.near = 1.0
 	camera.far = 1000.0
@@ -51,6 +55,7 @@ func _ready() -> void:
 	scene.add_child(camera)
 	camera.current = true
 	sun = DirectionalLight3D.new()
+	sun.layers = WaterReflectionPass.WORLD_LAYER | WaterReflectionPass.REFLECTION_LAYER
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_bias = 0.025
@@ -79,6 +84,10 @@ func _ready() -> void:
 	add_child(display)
 	terrain_material = ShaderMaterial.new()
 	terrain_material.shader = preload("res://core/rendering/terrain_3d.gdshader")
+	water_reflection_pass = WaterReflectionPass.new()
+	add_child(water_reflection_pass)
+	water_reflection_pass.configure(viewport)
+	terrain_material.set_shader_parameter("water_reflection_texture", water_reflection_pass.viewport.get_texture())
 	grass_material = ShaderMaterial.new()
 	grass_material.shader = preload("res://core/rendering/volumetric_grass.gdshader")
 	caster_material = ShaderMaterial.new()
@@ -114,19 +123,25 @@ func _ready() -> void:
 func configure(visuals: TileVisuals) -> void:
 	terrain_material.set_shader_parameter("atlas", visuals.texture)
 	terrain_material.set_shader_parameter("terrain_surface_mask", visuals.terrain_surface_mask)
-	terrain_material.set_shader_parameter("water_frames", visuals.water_frames)
+	terrain_material.set_shader_parameter("water_noise", visuals.water_noise)
 	terrain_material.set_shader_parameter("water_color", visuals.water_color)
 	plant_material.set_shader_parameter("atlas", visuals.texture)
 	for material in sprite_shadow_materials:
 		material.set_shader_parameter("atlas", visuals.texture)
 
 func set_parameter(key: String, value: Variant) -> void:
+	if key == "water_effects":
+		water_effects = value
+	elif key == "water_reflections":
+		water_reflections = value
 	if key == "presentation_origin":
 		_phase_origin = value
 		value = (_phase_origin + _render_origin).posmod(65536.0)
 	for material in [terrain_material, grass_material, caster_material, shrub_material, plant_material] + sprite_shadow_materials:
 		if material:
 			material.set_shader_parameter(key, value)
+	for entry in chunks.values():
+		entry.terrain_material.set_shader_parameter(key, value)
 	if clouds:
 		clouds.set_parameter(key, value)
 		if key in ["cloud_altitude", "cloud_scale"]:
@@ -156,19 +171,22 @@ func set_sun(slope: Vector2) -> void:
 		for material in sprite_shadow_materials:
 			material.set_shader_parameter("shadow_right", right)
 
-func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array) -> void:
+func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array, reflected: Array, water_texture: Texture2D, has_water: bool) -> void:
 	remove_chunk(coords)
 	var holder = Node3D.new()
 	holder.position = _chunk_position(coords)
 	scene.add_child(holder)
 	var terrain = MeshInstance3D.new()
 	terrain.mesh = _make_surface(ground)
-	terrain.material_override = terrain_material
+	var surface_material = terrain_material.duplicate() as ShaderMaterial
+	surface_material.set_shader_parameter("water_field", water_texture)
+	terrain.material_override = surface_material
 	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(terrain)
 	var plant_view = MeshInstance3D.new()
 	plant_view.mesh = _make_surface(plants)
 	plant_view.material_override = plant_material
+	plant_view.layers = WaterReflectionPass.WORLD_LAYER | WaterReflectionPass.REFLECTION_LAYER
 	plant_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(plant_view)
 	var grass = _instances(grass_mesh, foliage.grass, grass_material)
@@ -178,7 +196,15 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array
 	if not foliage.bushes.is_empty():
 		var shrubs = _instances(shrub_mesh, foliage.bushes, shrub_material)
 		shrubs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shrubs.layers = WaterReflectionPass.WORLD_LAYER | WaterReflectionPass.REFLECTION_LAYER
 		holder.add_child(shrubs)
+	if not reflected.is_empty():
+		var structures = MeshInstance3D.new()
+		structures.mesh = _make_surface(reflected)
+		structures.material_override = plant_material
+		structures.layers = WaterReflectionPass.REFLECTION_LAYER
+		structures.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(structures)
 	for kind in range(3):
 		if foliage.casters[kind].is_empty():
 			continue
@@ -190,7 +216,7 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array
 			var caster = _instances(sprite_shadow_mesh, foliage.sprite_casters[kind], sprite_shadow_materials[kind])
 			caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			holder.add_child(caster)
-	chunks[coords] = {"node": holder, "grass": grass, "plants": plant_view, "count": foliage.count}
+	chunks[coords] = {"node": holder, "grass": grass, "plants": plant_view, "count": foliage.count, "terrain_material": surface_material, "has_water": has_water}
 
 func _chunk_position(coords: Vector2i) -> Vector3:
 	var local = Vector2(coords * WorldTypes.CHUNK_SIZE - cell_origin) * WorldTypes.CELL_SIZE - _render_origin
@@ -211,6 +237,7 @@ func set_grass_enabled(value: bool) -> void:
 	terrain_material.set_shader_parameter("meadow_enabled", value)
 	for entry in chunks.values():
 		entry.grass.visible = value
+		entry.terrain_material.set_shader_parameter("meadow_enabled", value)
 
 func remove_chunk(coords: Vector2i) -> void:
 	if chunks.has(coords):
@@ -252,6 +279,7 @@ func sync_camera() -> void:
 		clouds.set_render_origin(render_origin + phase)
 		clouds.sync_region(Rect2(rect.position + phase, rect.size))
 	if rect == _last_rect:
+		_sync_water_reflections()
 		return
 	_last_rect = rect
 	# Ocean scenes keep GPU transforms relative to the snapped view, as well as
@@ -274,6 +302,18 @@ func sync_camera() -> void:
 	camera.far = maxf(1000.0, distance + ground_depth + 128.0)
 	sun.directional_shadow_max_distance = maxf(700.0, distance + ground_depth + 128.0)
 	camera.position = Vector3(center.x, distance * sin(pitch), center.y * FoliageChunkBuilder.GROUND_SCALE + distance * cos(pitch))
+	_sync_water_reflections()
+
+func _sync_water_reflections() -> void:
+	var visible_water = false
+	for entry in chunks.values():
+		if entry.node.visible and entry.has_water:
+			visible_water = true
+			break
+	if water_reflection_pass.sync(camera, viewport.size, water_effects and water_reflections and visible_water and is_visible_in_tree()):
+		for material in [terrain_material] + chunks.values().map(func(entry): return entry.terrain_material):
+			material.set_shader_parameter("water_reflection_scale", water_reflection_pass.uv_scale)
+			material.set_shader_parameter("water_view_size", Vector2(viewport.size))
 
 func _instances(mesh: Mesh, buffer: PackedFloat32Array, material: Material) -> MultiMeshInstance3D:
 	var instances = MultiMesh.new()

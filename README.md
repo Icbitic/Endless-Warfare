@@ -41,4 +41,4 @@ Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental 
 
 Current gameplay is terrain viewing and authoritative construction. Generic entities with inventories exercise transfer infrastructure. Colonists, jobs, needs, production and ship gameplay remain to be built. These tests establish correctness for the exercised cases, not a production player-capacity claim.
 
-See [architecture](docs/ARCHITECTURE.md), [servers](docs/SERVERS.md), [persistence](docs/PERSISTENCE.md), and [terrain](docs/TERRAIN_GENERATION.md).
+See [architecture](docs/ARCHITECTURE.md), [servers](docs/SERVERS.md), [persistence](docs/PERSISTENCE.md), [terrain](docs/TERRAIN_GENERATION.md), and [water rendering](docs/WATER_RENDERING.md).

@@ -14,11 +14,16 @@ var ground: Array = []
 var plants: Array = []
 var ground_3d: Array = []
 var plants_3d: Array = []
+var reflections_3d: Array = []
 var foliage: Dictionary = {}
+var water_field = PackedByteArray()
 var build_foliage: bool = true
 var plant_count: int = 0
 var cells: Array[PackedInt32Array] = []
 var _bridge_halo: bool = false
+# Instantiate the extension on the scheduling thread; only its pure, stateless
+# distance transforms run on this job's worker.
+var _water_kernel = TerrainKernel.new()
 
 func build() -> void:
 	var origin = coords * SIZE
@@ -59,7 +64,9 @@ func build() -> void:
 	if build_foliage:
 		ground_3d = FoliageChunkBuilder.ground_arrays(ground)
 		plants_3d = FoliageChunkBuilder.plant_arrays(plants, coords, visuals.texture_size)
+		reflections_3d = FoliageChunkBuilder.reflection_arrays(ground)
 		foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed)
+	water_field = WaterSurfaceBuilder.build(snapshot, coords, _water_kernel)
 	snapshot = null
 
 func _flatten_layer(origin: Vector2i, layer: int) -> PackedInt32Array:
@@ -168,7 +175,7 @@ func _build_bridges(builder: MeshBuilder, origin: Vector2i) -> void:
 			var rect = Rect2(Vector2(x, y) * WorldTypes.CELL_SIZE, region.size)
 			var clipped = rect.intersection(bounds)
 			if clipped.has_area():
-				builder.quad(clipped, Rect2(region.position + clipped.position - rect.position, clipped.size), Vector4(0, 0, 0, 9))
+				builder.quad(clipped, Rect2(region.position + clipped.position - rect.position, clipped.size), Vector4(0, 0, 0, 12))
 
 func _build_terrain(builder: MeshBuilder, origin: Vector2i) -> void:
 	# Display tiles sit between simulation cell centers. Clip to this chunk's

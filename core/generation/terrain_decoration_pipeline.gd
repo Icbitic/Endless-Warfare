@@ -38,13 +38,22 @@ func generate(world: WorldData, context: TerrainGenerationContext, timings: Dict
 		"ponds": context.pond_count, "soil": soil, "beaches": beaches, "ruins": context.ruins.duplicate(true), "paths": paths, "farms": farms, "vegetation": vegetation, "timings_ms": timings}
 
 func _materialize(world: WorldData, context: TerrainGenerationContext) -> void:
+	var ocean = context.ocean_water()
 	for y in range(context.size):
 		for x in range(context.size):
-			if context.land[y * context.size + x] == 0:
+			var index = y * context.size + x
+			var land = context.land[index] != 0
+			if not land and ocean[index] != 0:
 				continue
 			var coords = Vector2i(x / WorldTypes.CHUNK_SIZE, y / WorldTypes.CHUNK_SIZE)
 			if not world.chunks.has(coords):
 				world.chunks[coords] = WorldChunkData.new()
 			var local_x = x % WorldTypes.CHUNK_SIZE
 			var local_y = y % WorldTypes.CHUNK_SIZE
-			world.chunks[coords].terrain[local_y * WorldTypes.CHUNK_SIZE + local_x] = WorldTypes.Tile.LAND
+			var local = local_y * WorldTypes.CHUNK_SIZE + local_x
+			if land:
+				world.chunks[coords].terrain[local] = WorldTypes.Tile.LAND
+			else:
+				# Classify against the complete island, never a streamed chunk's
+				# boundary. A pond crossing storage or host borders stays a pond.
+				world.chunks[coords].water_bodies[local] = WorldTypes.WaterBody.POND

@@ -1,0 +1,95 @@
+extends SceneTree
+
+var failures = 0
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error("WATER: " + message)
+
+func _initialize() -> void:
+	var world = WorldData.new(64, 37)
+	for cy in range(2):
+		for cx in range(2):
+			var chunk = WorldChunkData.new()
+			chunk.elevation.resize(1024)
+			chunk.elevation.fill(-64.0)
+			world.chunks[Vector2i(cx, cy)] = chunk
+	var context = TerrainGenerationContext.new(64, 37, TerrainGenerationProfile.new())
+	for y in range(5, 59):
+		for x in range(5, 48):
+			if not Rect2i(22, 26, 14, 14).has_point(Vector2i(x, y)):
+				context.land[y * 64 + x] = 1
+	# Exercise complete-basin classification before any region is extracted.
+	TerrainDecorationPipeline.new()._materialize(world, context)
+	for coords in world.chunks:
+		var chunk: WorldChunkData = world.chunks[coords]
+		for index in range(1024):
+			if chunk.terrain[index] != WorldTypes.Tile.WATER:
+				chunk.elevation[index] = 4.0
+			elif chunk.water_bodies[index] == WorldTypes.WaterBody.POND:
+				chunk.elevation[index] = -2.0
+	check(world.chunks[Vector2i.ZERO].water_bodies[28 * 32 + 25] == WorldTypes.WaterBody.POND, "enclosed basin is a pond")
+	check(world.chunks[Vector2i.ZERO].water_bodies[2 * 32 + 25] == WorldTypes.WaterBody.OCEAN, "exterior water remains ocean")
+	var copy = world.capture_region(Vector2i.ZERO)
+	var encoded = ChunkCodec.encode(world.chunks[Vector2i.ZERO])
+	var decoded = ChunkCodec.decode(encoded)
+	check(decoded != null and decoded.water_bodies == world.chunks[Vector2i.ZERO].water_bodies, "streamed chunks preserve basin identity")
+	world.chunks[Vector2i.ZERO].water_bodies[28 * 32 + 25] = WorldTypes.WaterBody.OCEAN
+	check(copy.chunks[Vector2i.ZERO].water_bodies[28 * 32 + 25] == WorldTypes.WaterBody.POND, "worker snapshot owns its basin metadata")
+	_check_region_copy(copy)
+	check(ChunkCodec.copy_with_edits(copy.chunks[Vector2i.ZERO], Vector2i.ZERO, {}).water_bodies == copy.chunks[Vector2i.ZERO].water_bodies, "authoritative edits preserve basin metadata")
+	var bad = WorldChunkData.new()
+	bad.water_bodies[0] = 2
+	check(ChunkCodec.decode(ChunkCodec.encode(bad)) == null, "unknown basin identities are rejected at the network boundary")
+	var started = Time.get_ticks_usec()
+	var kernel = TerrainKernel.new()
+	var first = WaterSurfaceBuilder.build(copy, Vector2i.ZERO, kernel)
+	var right = WaterSurfaceBuilder.build(copy, Vector2i.RIGHT, kernel)
+	var down = WaterSurfaceBuilder.build(copy, Vector2i.DOWN, kernel)
+	check(first.size() == 34 * 34 * 4, "water fields have a fixed bounded allocation")
+	var same = true
+	for index in range(34):
+		for overlap in range(2):
+			same = same and _texel(first, 32 + overlap, index) == _texel(right, overlap, index)
+			same = same and _texel(first, index, 32 + overlap) == _texel(down, index, overlap)
+	check(same, "both shared borders agree across horizontal and vertical chunk seams")
+	var pond = _texel(first, 26, 29)
+	var sea = _texel(right, 25, 20)
+	check(pond[2] == 255 and sea[2] == 0, "pond and ocean styling survives partial chunk residency")
+	check(absf(pow(pond[0] / 255.0, 2.0) * 128.0 - 2.0) < 0.15, "shallow depth uses the authoritative elevation")
+	check(absf(pow(sea[0] / 255.0, 2.0) * 128.0 - 64.0) < 0.6, "deep water preserves authoritative depth")
+	check(_texel(first, 6, 16)[1] < 128 and _texel(first, 2, 16)[1] > 128, "shore distance distinguishes inland and water")
+	print("WATER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; three fields_ms=", (Time.get_ticks_usec() - started) / 1000.0)
+	quit(0 if failures == 0 else 1)
+
+func _texel(data: PackedByteArray, x: int, y: int) -> PackedByteArray:
+	return data.slice((y * 34 + x) * 4, (y * 34 + x + 1) * 4)
+
+func _check_region_copy(source: WorldData) -> void:
+	var bounds = Rect2i(0, 0, 96, 96)
+	var heights = PackedFloat32Array()
+	heights.resize(96 * 96)
+	heights.fill(-64.0)
+	var chunks = TerrainRegionAssembler.from_heights(bounds, heights)
+	var features = PackedInt32Array()
+	features.resize(96 * 96)
+	features.fill(7)
+	var source_heights = PackedFloat32Array()
+	for y in range(64):
+		for x in range(64):
+			source_heights.append(source.elevation_at(Vector2i(x, y)))
+	var offset = Vector2i(7, 11) # Island sampling bounds need not align to chunks.
+	TerrainRegionAssembler.copy_island(chunks, {"world": source, "heights": source_heights}, {"bounds": Rect2i(offset, Vector2i.ONE * 64), "code": 7}, bounds, features)
+	var same = true
+	for y in range(64):
+		for x in range(64):
+			var cell = Vector2i(x, y)
+			var point = cell + offset
+			var coords = WorldData.chunk_at(point)
+			var local = point - coords * 32
+			var source_coords = WorldData.chunk_at(cell)
+			var source_local = cell - source_coords * 32
+			same = same and chunks[coords].water_bodies[local.y * 32 + local.x] == source.chunks[source_coords].water_bodies[source_local.y * 32 + source_local.x]
+			same = same and chunks[coords].terrain[local.y * 32 + local.x] == source.get_cell(x, y, 0)
+	check(same, "unaligned storage assembly preserves every terrain and pond cell")

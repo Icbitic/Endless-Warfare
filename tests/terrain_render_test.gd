@@ -51,6 +51,7 @@ func _run():
 	renderer.volumetric_foliage = false
 	renderer.foliage_lighting = false
 	renderer.environmental_animation = false
+	renderer.water_effects = false # Compare the preserved authored atlas.
 	renderer.mud_detail_enabled = false # Compare the unchanged authored atlas.
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	viewport.add_child(renderer)

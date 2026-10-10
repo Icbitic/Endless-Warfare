@@ -40,6 +40,15 @@ extends Node2D
 			_foliage_pass.set_sun(sun_slope)
 		_set_environment_parameter("cloud_sun_slope", sun_slope)
 		_set_environment_parameter("mud_sun_slope", sun_slope)
+@export_group("Water")
+@export var water_effects: bool = true:
+	set(value):
+		water_effects = value
+		_set_environment_parameter("water_effects", value)
+@export var water_reflections: bool = true:
+	set(value):
+		water_reflections = value
+		_set_environment_parameter("water_reflections", value)
 @export_group("Cloud shadows")
 @export var cloud_shadows: bool = true:
 	set(value):
@@ -101,6 +110,8 @@ func _ready() -> void:
 	_set_environment_parameter("environmental_animation", environmental_animation)
 	_set_environment_parameter("mud_detail_enabled", mud_detail_enabled)
 	_set_environment_parameter("mud_sun_slope", sun_slope)
+	_set_environment_parameter("water_effects", water_effects)
+	_set_environment_parameter("water_reflections", water_reflections)
 	_set_environment_parameter("cloud_shadows", cloud_shadows)
 	_set_environment_parameter("cloud_coverage", cloud_coverage)
 	_set_environment_parameter("cloud_scale", cloud_scale)
@@ -113,11 +124,13 @@ func _ready() -> void:
 func _set_environment_parameter(key: String, value: Variant) -> void:
 	if _atlas_material:
 		_atlas_material.set_shader_parameter(key, value)
+	for entry in _cache.values():
+		entry.ground.material.set_shader_parameter(key, value)
 	if _foliage_pass:
 		_foliage_pass.set_parameter(key, value)
 
 func _set_animation_textures() -> void:
-	_atlas_material.set_shader_parameter("water_frames", _visuals.water_frames)
+	_atlas_material.set_shader_parameter("water_noise", _visuals.water_noise)
 	_atlas_material.set_shader_parameter("water_color", _visuals.water_color)
 	_atlas_material.set_shader_parameter("terrain_surface_mask", _visuals.terrain_surface_mask)
 	if _foliage_pass:
@@ -339,8 +352,12 @@ func _install(job: ChunkMeshJob) -> void:
 		_cache[coords] = entry
 	entry.ground.mesh = null if job.build_foliage else _make_mesh(job.ground)
 	entry.plants.mesh = null if job.build_foliage else _make_mesh(job.plants)
+	var water_texture = ImageTexture.create_from_image(Image.create_from_data(WaterSurfaceBuilder.FIELD_SIZE, WaterSurfaceBuilder.FIELD_SIZE, false, Image.FORMAT_RGBA8, job.water_field))
+	var ground_material = _atlas_material.duplicate() as ShaderMaterial
+	ground_material.set_shader_parameter("water_field", water_texture)
+	entry.ground.material = ground_material
 	if not job.foliage.is_empty():
-		_foliage_pass.install(coords, job.ground_3d, job.foliage, job.plants_3d)
+		_foliage_pass.install(coords, job.ground_3d, job.foliage, job.plants_3d, job.reflections_3d, water_texture, job.cells[0].has(WorldTypes.Tile.WATER))
 	entry.grass_count = job.foliage.get("count", 0)
 	entry.version = job.version
 	entry.count = job.plant_count

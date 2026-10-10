@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "architecture": 3,
   "limits": {
     "frame_bytes": 1048576,

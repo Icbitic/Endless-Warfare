@@ -1,0 +1,190 @@
+extends SceneTree
+
+var failures = 0
+var renderer: WorldRenderer
+var viewport: SubViewport
+var directory: String
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error("WATER_RENDER: " + message)
+
+func settle() -> void:
+	var deadline = Time.get_ticks_msec() + 15000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if renderer.is_idle():
+			await capture(0.0)
+			return
+	check(false, "water streaming settles")
+
+func capture(time: float) -> Image:
+	renderer.set_animation_time(time)
+	# A reflection viewport is a dependency of the terrain viewport.
+	for frame in range(2):
+		await process_frame
+		RenderingServer.force_draw(false)
+	var image = viewport.get_texture().get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	return image
+
+func differences(a: Image, b: Image, rect: Rect2i) -> int:
+	var changed = 0
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			changed += int(a.get_pixel(x, y) != b.get_pixel(x, y))
+	return changed
+
+func _run() -> void:
+	if DisplayServer.get_name() == "headless":
+		push_error("Water pixel checks require a graphical renderer")
+		quit(1)
+		return
+	var args = OS.get_cmdline_user_args()
+	directory = args[0] if not args.is_empty() else "user://water-pixels"
+	DirAccess.make_dir_recursive_absolute(directory)
+	viewport = SubViewport.new()
+	viewport.size = Vector2i(960, 672)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	renderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
+	renderer.cloud_shadows = false
+	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	viewport.add_child(renderer)
+	var world = fixture()
+	renderer.bind_world(world)
+	await settle()
+	var saved = world.snapshot()
+	var builds = renderer.meshes_built
+	var nodes = get_node_count()
+	var first = await capture(0.0)
+	first.save_png(directory.path_join("pond-and-ocean.png"))
+	var second = await capture(1.25)
+	second.save_png(directory.path_join("waves-and-reflections.png"))
+	check(differences(first, second, Rect2i(640, 32, 300, 600)) > 500, "ocean swells and shore foam animate")
+	check(differences(first, second, Rect2i(24 * 8, 23 * 8, 20 * 8, 10 * 8)) > 100, "pond ripples animate independently")
+	renderer.water_reflections = false
+	var bare = await capture(0.0)
+	bare.save_png(directory.path_join("without-reflections.png"))
+	var changed = differences(first, bare, Rect2i(20 * 8, 18 * 8, 30 * 8, 16 * 8))
+	check(changed > 20, "actual shoreline objects appear in the pond reflection")
+	check(renderer._foliage_pass.water_reflection_pass.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "disabled reflections stop rendering the extra viewport")
+	renderer.water_reflections = true
+	check(first.get_data() == (await capture(16.0)).get_data(), "water and object reflections close their sixteen-second loop exactly")
+	check(world.snapshot() == saved and renderer.meshes_built == builds and get_node_count() == nodes, "water playback changes no state, meshes or node count")
+	var reflected = renderer._foliage_pass.water_reflection_pass.viewport.get_texture().get_image()
+	reflected.save_png(directory.path_join("reflection-pass.png"))
+	check(reflected.get_pixel(900, 500).a < 0.01, "reflection pass excludes the ocean and terrain")
+	var colored = 0
+	for y in range(reflected.get_height()):
+		for x in range(reflected.get_width()):
+			var pixel = reflected.get_pixel(x, y)
+			colored += int(pixel.a > 0.9 and maxf(pixel.r, maxf(pixel.g, pixel.b)) > 0.1)
+	check(colored > 100, "reflection objects retain their lit colors")
+	for zoom in [0.7, 1.3, 2.4]:
+		renderer.scale = Vector2.ONE * zoom
+		renderer.position = Vector2(480.3, 336.7) - Vector2(36 * 8, 28 * 8) * zoom
+		await settle()
+		var before = await capture(2.0)
+		renderer.refresh()
+		await settle()
+		check(before.get_data() == (await capture(2.0)).get_data(), "water and reflection pixels survive chunk rebuilding at zoom " + str(zoom))
+		var reflection_size = renderer._foliage_pass.water_reflection_pass.viewport.size
+		check(maxi(reflection_size.x, reflection_size.y) <= WaterReflectionPass.MAX_SIDE, "reflection allocation stays bounded when zoomed out")
+		if zoom == 2.4:
+			before.save_png(directory.path_join("pond-detail.png"))
+	renderer.position = Vector2(480.3, 336.7) - Vector2(76 * 8, 48 * 8) * 2.4
+	await settle()
+	(await capture(1.25)).save_png(directory.path_join("shore-detail.png"))
+	await _check_sand_wash()
+	await _check_rebase(world)
+	print("WATER_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; reflected_pixels=", changed, "; ", directory)
+	quit(0 if failures == 0 else 1)
+
+func _check_sand_wash() -> void:
+	renderer.scale = Vector2.ONE
+	renderer.position = Vector2.ZERO
+	renderer.foliage_lighting = false # Isolate swash from moving object shadows.
+	renderer.water_effects = false
+	await settle()
+	var authored = await capture(0.0)
+	renderer.water_effects = true
+	var first = await capture(0.0)
+	var second = await capture(1.25)
+	var pattern: Image = load("res://asset/terrain/beach-sand.png").get_image()
+	var wet = {}
+	var dry = {}
+	for y in range(8):
+		for x in range(16):
+			dry[pattern.get_pixel(x, y).to_rgba32()] = true
+			wet[pattern.get_pixel(x + 16, y).to_rgba32()] = true
+	var moving_wet = 0
+	var moving_dry = 0
+	# This bare coast has no object/bridge pixels sharing the sand palette.
+	for y in range(30 * 8, 42 * 8):
+		for x in range(70 * 8, 84 * 8):
+			var color = authored.get_pixel(x, y).to_rgba32()
+			if first.get_pixel(x, y) != second.get_pixel(x, y):
+				moving_wet += int(wet.has(color))
+				moving_dry += int(dry.has(color))
+	check(moving_wet > 20 and moving_dry == 0, "swash advances over wet sand while dry sand stays fixed")
+	print("WATER_SAND: wet_changes=", moving_wet, "; dry_changes=", moving_dry)
+
+func _check_rebase(world: WorldData) -> void:
+	# Reuse the known shoreline in an unbounded address space, so this compares
+	# actual waves and reflected objects rather than an inland camera position.
+	world.map_size = 0
+	renderer.position = Vector2.ZERO
+	renderer.foliage_lighting = true
+	renderer.bind_world(world)
+	await settle()
+	var first = await capture(1.25)
+	var reflection = renderer._foliage_pass.water_reflection_pass.viewport.get_texture().get_image().get_data()
+	var shift = Vector2i(256, -256)
+	renderer.set_origin(shift)
+	renderer.position = Vector2(shift * WorldTypes.CELL_SIZE)
+	await settle()
+	check(first.get_data() == (await capture(1.25)).get_data(), "floating origin preserves every wave, foam and reflection pixel")
+	check(reflection == renderer._foliage_pass.water_reflection_pass.viewport.get_texture().get_image().get_data(), "mirrored camera remains identical after a world-origin shift")
+
+func fixture() -> WorldData:
+	var world = WorldData.new(128, 37)
+	world.notifications_enabled = false
+	for cy in range(4):
+		for cx in range(4):
+			var chunk = WorldChunkData.new()
+			chunk.elevation.resize(1024)
+			world.chunks[Vector2i(cx, cy)] = chunk
+	for y in range(128):
+		var coast = 76.0 + sin(y * 0.075) * 5.0 + sin(y * 0.19) * 2.0
+		for x in range(128):
+			var pond = pow((x - 34.0) / 14.0, 2.0) + pow((y - 30.0) / 10.0, 2.0)
+			var land = x > 4 and x < coast and y > 4 and y < 81 and pond >= 1.0
+			var coords = Vector2i(x / 32, y / 32)
+			var index = (y % 32) * 32 + x % 32
+			var chunk: WorldChunkData = world.chunks[coords]
+			if land:
+				var sand = x > coast - 5.0 or y > 77
+				chunk.terrain[index] = (WorldTypes.Tile.WET_SAND if x > coast - 2.5 or y > 79 else WorldTypes.Tile.SAND) if sand else WorldTypes.Tile.LAND
+				chunk.elevation[index] = 3.0
+			elif pond < 1.0:
+				chunk.water_bodies[index] = WorldTypes.WaterBody.POND
+				chunk.elevation[index] = -(0.5 + (1.0 - pond) * 3.0)
+			else:
+				chunk.elevation[index] = -(0.5 + maxf(0.0, x - coast) * 0.85)
+	for point in [Vector2i(27, 21), Vector2i(34, 19), Vector2i(41, 21), Vector2i(19, 28), Vector2i(51, 24), Vector2i(59, 42), Vector2i(60, 12), Vector2i(65, 68), Vector2i(12, 52)]:
+		world.set_cell(point.x, point.y, WorldTypes.Layer.PLANT, WorldTypes.Tile.TREE)
+	for point in [Vector2i(31, 19), Vector2i(44, 23), Vector2i(49, 38), Vector2i(68, 30), Vector2i(57, 58)]:
+		world.set_cell(point.x, point.y, WorldTypes.Layer.PLANT, WorldTypes.Tile.BUSH)
+	world.set_cell(39, 19, WorldTypes.Layer.PLANT, WorldTypes.Tile.DEAD_TREE)
+	for x in range(57, 69):
+		world.set_cell(x, 48, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
+	for y in range(49, 61):
+		world.set_cell(57, y, WorldTypes.Layer.FENCE, WorldTypes.Tile.FENCE)
+	for x in range(66, 89):
+		world.set_cell(x, 58, WorldTypes.Layer.PATH, WorldTypes.Tile.BRIDGE if world.get_cell(x, 58, 0) == WorldTypes.Tile.WATER else WorldTypes.Tile.DIRT_ROAD)
+	return world

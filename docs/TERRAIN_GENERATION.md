@@ -32,7 +32,7 @@ Built-in providers implement `generate(plan, world_seed, profile)`. A region can
 
 `native/src/terrain.cpp` owns bounded sampling batches, shore distances and connected territory growth. Height and coastal-depth batches are capped at 1,048,576 cells; land connectivity and exterior-ocean scans also serve handcrafted test buffers up to 4096×4096. Scratch buffers and noise objects belong to each request. These batches have no duplicate GDScript implementations. `IslandTerrainGenerator`, domain allocation and the authoring sampler share finished geometry; decoration runs only when terrain is requested.
 
-Depth is in game world units, not calibrated metres. It is available through `depth X Y` and diagnostic previews. The ocean keeps the original water artwork, palette and animation; depth does not recolor it. Ship draft, diving and underwater gameplay are not implemented.
+Depth is in game world units, not calibrated metres. It is available through `depth X Y` and diagnostic previews. The [water presentation](WATER_RENDERING.md) uses depth for restrained color bands and shoreline fields for foam while retaining the original coastline artwork. Enclosed water carries pond identity through cached and streamed chunks. Ship draft, diving and underwater gameplay are not implemented.
 
 ## Cache and worker ownership
 
@@ -63,7 +63,7 @@ Clients request at most eight chunks concurrently and retain at most 160. Mesh p
 
 ## Validation and previews
 
-`generation_cache_test`, `world_regions_test`, `terrain_service_test`, `generation_test`, `geography_test`, `islet_test`, `infinite_ocean_test`, `bathymetry_test`, `soil_test`, `vegetation_test`, `beaches_test`, `domain_test`, `domain_planning_test` and `home_planning_test` cover deterministic recipes, useful land, islands/pools, finished depth and decoration seams, habitat, separate coastal groups, bounded asynchronous planning and signed distant addresses. `tools/test_cluster.py` tests responsive cold planning, streamed authoritative terrain and production-client travel/reconnection. `ocean_render_test` checks visible coverage, floating-origin pixels and original water colours.
+`generation_cache_test`, `world_regions_test`, `terrain_service_test`, `generation_test`, `geography_test`, `islet_test`, `infinite_ocean_test`, `bathymetry_test`, `soil_test`, `vegetation_test`, `beaches_test`, `water_test`, `domain_test`, `domain_planning_test` and `home_planning_test` cover deterministic recipes, useful land, islands/pools, finished depth and decoration seams, habitat, separate coastal groups, bounded asynchronous planning and signed distant addresses. `tools/test_cluster.py` tests responsive cold planning, streamed authoritative terrain and production-client travel/reconnection. `ocean_render_test` checks visible coverage, floating-origin pixels and restored authored water when effects are disabled. `water_render_test` covers waves, reflections, sand wash and precise rebasing at a shoreline.
 
 Run `python3 tools/validate.py --visual` for the current complete suite. Diagnostic tools include `tools/ocean_atlas_preview.gd`, `tools/bathymetry_preview.gd`, `tools/soil_preview.gd`, `tools/vegetation_preview.gd` and `tools/beach_preview.gd`. They explicitly materialize local fixtures and use the production renderer; they do not create player saves or another simulation authority.
 
@@ -71,7 +71,7 @@ Run `python3 tools/validate.py --visual` for the current complete suite. Diagnos
 
 `tools/ocean_atlas_preview.gd -- PATH SEED --gallery-only` renders six finished archipelago shapes without starting a world or servers. It requires a native renderer and exports `archipelago-gallery.png` plus `gallery.json`, including actual land area and recipe radius statistics. Panels fit each archipelago independently and label their world dimensions.
 
-`python3 tools/geography_preview.py` exports a six-region gallery of finished production terrain and bathymetry to `builds/geography/`. It needs NumPy, Pillow and Matplotlib. Use `--seeds 5 8 7 12345 22 42` to select regions or `--render-only` to redraw an existing export. `--compare builds/domain-map-expanded` can compare a retained older diagnostic export; it is not save compatibility. The chart uses diagnostic depth colours; the game retains its original water artwork.
+`python3 tools/geography_preview.py` exports a six-region gallery of finished production terrain and bathymetry to `builds/geography/`. It needs NumPy, Pillow and Matplotlib. Use `--seeds 5 8 7 12345 22 42` to select regions or `--render-only` to redraw an existing export. `--compare builds/domain-map-expanded` can compare a retained older diagnostic export; it is not save compatibility. The chart uses diagnostic depth colours; the game layers water effects over its original artwork.
 
 `tools/benchmark_generation.gd` measures cold regional discovery, one finished island, four repeated geometry requests, one streamed region and a whole-archipelago domain partition in a fresh process. It exports checksums and timings to `builds/generation-benchmark.json`. Run Godot headless with `--script tools/benchmark_generation.gd -- 12345`; optional second argument selects the output path. Compare the same seed/profile/build environment and checksums before interpreting timing differences.
 
