@@ -24,7 +24,7 @@
     "ripe_region": [80, 16, 32, 8]
   },
   "grass": {
-    "blade_colors": ["3a5339", "a5ab37", "b6cc45", "83b451", "779b43", "97ba4b"],
+    "blade_colors": ["3a5339", "a5ab37", "b6cc45", "83b451", "779b43", "97ba4b", "84ad42"],
     "tip_offsets": [0, 0, -1, -1, 0, 0, 1, 1]
   }
 }

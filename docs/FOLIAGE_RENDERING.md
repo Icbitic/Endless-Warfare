@@ -61,9 +61,12 @@ and leaves. Colour borders use a four-pixel grid; patches continue across chunks
 The terrain shader replaces the authored grass speckles with that meadow colour
 through the red channel of a packed terrain mask compiled from the existing
 atlas. Only grass pixels in canonical terrain regions are marked, including
-their animation copies. Banks, rocks, water and overlays keep their artwork. Hiding procedural grass also
-disables this replacement, restoring the original ground for atlas comparisons.
-Meadow mask compilation changes no PNG and imports no reference artwork.
+their animation copies. The mask includes the atlas's bright `84ad42` blade
+colour, so baked upright tufts cannot survive underneath the procedural meadow.
+Banks, rocks, water and overlays keep their artwork. Hiding procedural tufts
+retains the quiet ground colours; art regression checks explicitly disable the
+`meadow_enabled` shader parameter. Mask compilation changes no PNG and imports
+no reference artwork.
 
 The mask's green channel marks only the flat interior colour of natural mud.
 `mud_surface.gdshaderinc` adds broken sediment strokes, asymmetric clods and

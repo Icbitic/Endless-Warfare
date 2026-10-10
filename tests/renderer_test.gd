@@ -29,6 +29,19 @@ func _run() -> void:
 	job.coords = Vector2i.ZERO
 	job.snapshot = copy
 	job.visuals = TileVisuals.new()
+	var terrain_atlas = job.visuals.texture.get_image()
+	var surface_mask = job.visuals.terrain_surface_mask.get_image()
+	var old_blades = 0
+	var unmasked_blades = 0
+	for options in job.visuals._terrain_blend_lookup.values():
+		for region in options:
+			for y in range(8):
+				for x in range(8):
+					var point = Vector2i(region.position) + Vector2i(x, y)
+					if terrain_atlas.get_pixelv(point) == Color("84ad42"):
+						old_blades += 1
+						unmasked_blades += int(surface_mask.get_pixelv(point).r < 0.99)
+	check(old_blades > 0 and unmasked_blades == 0, "all baked bright grass blades are replaced by the meadow surface")
 	job.build()
 	var flattened_matches = true
 	for layer in range(6):

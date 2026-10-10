@@ -152,6 +152,7 @@ func _run() -> void:
 	renderer.foliage_lighting = false
 	renderer.environmental_animation = false
 	renderer.water_effects = false # Compare the preserved authored atlas.
+	renderer._set_environment_parameter("meadow_enabled", false)
 	await settle()
 	var spatial_art = await capture(0.0)
 	spatial_art.save_png(directory.path_join("spatial-art.png"))

@@ -234,10 +234,8 @@ func set_chunk_visible(coords: Vector2i, value: bool) -> void:
 
 func set_grass_enabled(value: bool) -> void:
 	grass_enabled = value
-	terrain_material.set_shader_parameter("meadow_enabled", value)
 	for entry in chunks.values():
 		entry.grass.visible = value
-		entry.terrain_material.set_shader_parameter("meadow_enabled", value)
 
 func remove_chunk(coords: Vector2i) -> void:
 	if chunks.has(coords):
