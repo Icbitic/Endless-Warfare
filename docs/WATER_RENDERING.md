@@ -10,12 +10,13 @@ sand, then drain back to expose a damp bank and a shallow sandy fringe. Inland
 sand stays dry. The compiled mask protects other ground, floors and bridges.
 Original terrain PNGs are unchanged.
 
-Natural grass and mud banks use a thin, irregular soil/root lip instead of the
-atlas's dark rectangular overhang. Its width follows seabed slope and tapers
-beside beaches; the same rounded distance field supplies its submerged edge.
-The packed terrain mask marks natural bank faces separately from flat ground,
-so constructed surfaces cannot acquire this treatment. This remains a flat
-pixel presentation, not an extruded terrain mesh.
+Grass and mud banks retain the original atlas's shaded faces, dark undersides
+and rounded block corners. Four-corner tile connectivity defines their shape;
+continuous distance fields never repaint or flatten those faces. Sandy shores
+use the same authored tile silhouettes with a flat beach material, where waves
+can wash over the sand. Natural coast detail comes from the shared elevation
+field and tile selection. This remains pixel presentation, not an extruded
+terrain mesh.
 
 The surface layers draw on
 [Jess::codes' layered water](https://github.com/jess-hammer/2d-pixel-water-shader-godot):
@@ -42,7 +43,7 @@ identity. Protocol version 3 requires this field; there is no old-format reader.
 `WaterSurfaceBuilder` consumes an immutable snapshot on a mesh worker. Two
 bounded native distance transforms calculate distance to land and water. Where
 ponds occur, a third transform extends nearest-basin identity onto banks. A
-17-cell halo covers the full 14-cell reach, a one-cell bank-rounding filter,
+17-cell halo covers the full 14-cell reach, a one-cell swash-rounding filter,
 a one-cell normal stencil and the shared texture border.
 `WaterSurfaceBuilder.Fields` owns two 34×34 RGBA8 buffers:
 
@@ -51,8 +52,9 @@ a one-cell normal stencil and the shared texture border.
 - Coast: outward shoreline direction in two channels, local exposure and a local
   sand receiver for swash coverage.
 
-A bounded 3x3 binomial filter rounds the distance field around cell corners.
-Only the output and its normal stencil are filtered. Both shared borders agree
+A bounded 3x3 binomial filter rounds the swash distance field around cell corners.
+It affects water optics and beach wash, never authored cliff pixels. Only the
+output and its normal stencil are filtered. Both shared borders agree
 between adjacent chunks. Together they use 9,248
 bytes per cached chunk before GPU upload. The native helper is constructed on
 the scheduling thread; its stateless transforms run on the worker. Engine
@@ -72,9 +74,9 @@ Half a cell is removed from source-center distances on both sides, so shore
 distance measures from the coastline. Adjacent submerged depth extends onto
 banks: interpolation cannot invent a shallow shelf beside a deep cliff.
 At sandy shores the rounded distance field defines the moving waterline,
-including at most 0.75 native pixels of seaward drawdown. The original sand
-pattern supplies exposed seabed grain. Natural bank faces use the rounded
-shore field too; effects-disabled rendering retains the original artwork.
+including at most 0.75 native pixels of seaward drawdown. The shared sand
+texture supplies exposed seabed grain. Grass and mud bank faces retain their
+original pixels with water effects both enabled and disabled.
 Depth uses existing game units. Cosmetic motion never changes terrain, domains,
 saves or network state. Construction cannot change
 coastlines, so basin identity remains valid throughout an island's life.
@@ -216,9 +218,10 @@ colour continuity at the painted waterline and verifies seabed absorption
 offshore. A mixed-bank check catches material cutoffs that expose square colour
 patches. An opposing-bank channel checks equal-depth sediment across chunk seams
 and the distance-field limit, its independence from dry bank materials, and its
-response to increased depth. A stepped grassy-bank fixture verifies removal of
-dark overhang pixels, unchanged inland ground and matching bank edges in both
-render paths.
+response to increased depth. A stepped grass/mud fixture verifies preservation
+of shaded bank faces, dark undersides and rounded convex/concave tile corners
+at a chunk junction, unchanged inland ground and matching banks in both render
+paths.
 It checks that ponds and deep cliffs have no ocean breakers, wave groups have
 lulls, water colours respond to depth, and ponds stay quieter and greener.
 It also checks adjacent-frame motion, reflections, cycle continuity, allocation

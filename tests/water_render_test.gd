@@ -108,7 +108,7 @@ func _run() -> void:
 	await _check_breakers(world)
 	await _check_wave_sets()
 	await _check_coastal_dynamics()
-	await _check_natural_banks()
+	await _check_authored_banks()
 	await _check_seabed_field()
 	await _check_large_pool()
 	await _check_rebase(world)
@@ -469,8 +469,9 @@ func _check_coastal_dynamics() -> void:
 	print("WATER_BANK_BLEND: patch_jump=", patch_jump)
 	print("WATER_DYNAMICS: runup=", runups[peak], "; arrival_s=", arrival * 0.125, "; peak_s=", peak * 0.125, "; end_s=", end * 0.125, "; flow=", flows.min(), "..", flows.max(), "; steep_breaking=", steep.b)
 
-func _check_natural_banks() -> void:
-	# A stepped grassy bank like the reported corner, including a chunk seam.
+func _check_authored_banks() -> void:
+	# Convex and concave tile corners, grass/mud faces and a four-chunk junction.
+	# Water styling must not replace their authored height, palette or silhouette.
 	var world = _straight_coast(1.2)
 	for coords in world.chunks:
 		var chunk: WorldChunkData = world.chunks[coords]
@@ -478,37 +479,42 @@ func _check_natural_banks() -> void:
 			for x in range(32):
 				var pos: Vector2i = coords * 32 + Vector2i(x, y)
 				var index = y * 32 + x
-				var land = pos.x < (56 if pos.y < 48 else 64)
-				chunk.terrain[index] = WorldTypes.Tile.LAND if land else WorldTypes.Tile.WATER
+				var land = pos.x < (64 if pos.y >= 48 and pos.y < 64 else 56)
+				var ground = WorldTypes.Tile.LAND if pos.y < 56 else WorldTypes.Tile.MUD
+				chunk.terrain[index] = ground if land else WorldTypes.Tile.WATER
 				chunk.elevation[index] = 3.0 if land else -2.0
 	renderer.procedural_grass = false
 	renderer.water_reflections = false
 	renderer.bind_world(world)
 	await settle()
 	renderer._set_environment_parameter("meadow_enabled", false)
+	renderer.mud_detail_enabled = false
 	renderer.environmental_animation = false
 	renderer.water_effects = false
 	var authored = await capture(0.0)
 	renderer.water_effects = true
 	var styled = await capture(0.0)
-	authored.save_png(directory.path_join("authored-grass-bank.png"))
-	var area = Rect2i(440, 352, 80, 160)
-	var legacy = 0
-	var replaced = 0
+	authored.save_png(directory.path_join("authored-stepped-banks.png"))
+	var area = Rect2i(432, 336, 104, 264)
+	var water = renderer._visuals.water_color
+	var bank_pixels = 0
+	var protected = 0
+	var changed = 0
 	for y in range(area.position.y, area.end.y):
 		for x in range(area.position.x, area.end.x):
 			var color = authored.get_pixel(x, y)
-			if color.r > color.g and color.g > color.b and color.r < 0.6:
-				legacy += 1
-				replaced += int(styled.get_pixel(x, y) != color)
-	check(legacy > 30 and replaced == legacy, "natural banks replace the dark atlas overhang around straight edges and corners")
-	print("WATER_NATURAL_BANK: legacy=", legacy, "; replaced=", replaced)
+			bank_pixels += int(color.r > color.g and color.g > color.b and color.r < 0.6 and color != Color8(108, 79, 64))
+			if color != water:
+				protected += 1
+				changed += int(styled.get_pixel(x, y) != color)
+	check(bank_pixels > 50 and changed == 0, "water styling preserves every authored bank face and rounded block corner in grass and mud")
+	print("WATER_AUTHORED_BANKS: bank_pixels=", bank_pixels, "; protected_pixels=", protected, "; changed=", changed)
 	check(differences(authored, styled, Rect2i(400, 400, 24, 96)) == 0, "coast styling leaves inland grass unchanged")
-	styled.save_png(directory.path_join("natural-grass-bank.png"))
+	styled.save_png(directory.path_join("styled-stepped-banks.png"))
 	renderer.volumetric_foliage = false
 	await settle()
 	var fallback = await capture(0.0)
-	fallback.save_png(directory.path_join("natural-grass-bank-fallback.png"))
+	fallback.save_png(directory.path_join("styled-stepped-banks-fallback.png"))
 	var mismatch = differences(styled, fallback, area)
 	var maximum_error = 0.0
 	for y in range(area.position.y, area.end.y):
@@ -518,11 +524,12 @@ func _check_natural_banks() -> void:
 			maximum_error = maxf(maximum_error, maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))))
 	# Spatial palette conversion and the canvas pass can round smooth water
 	# tones to opposite bytes. An edge/material disagreement is much larger.
-	check(maximum_error <= 1.01 / 255.0, "both render paths agree on the bank's soil lip and rounded water edge within one colour byte")
-	print("WATER_NATURAL_BANK: fallback_mismatches=", mismatch, "; maximum_error=", maximum_error)
+	check(maximum_error <= 1.01 / 255.0, "both render paths retain authored banks and agree on water colour within one colour byte")
+	print("WATER_AUTHORED_BANKS: fallback_mismatches=", mismatch, "; maximum_error=", maximum_error)
 	renderer.volumetric_foliage = true
 	await settle()
 	renderer._set_environment_parameter("meadow_enabled", true)
+	renderer.mud_detail_enabled = true
 	renderer.environmental_animation = true
 
 func _check_seabed_field() -> void:

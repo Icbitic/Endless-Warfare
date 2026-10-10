@@ -16,8 +16,6 @@ uniform sampler2D water_noise : filter_linear, repeat_enable;
 uniform sampler2D water_caustics : filter_nearest, repeat_enable;
 uniform sampler2D water_caustic_highlights : filter_nearest, repeat_enable;
 uniform sampler2D water_sand : source_color, filter_nearest, repeat_enable;
-uniform vec3 bank_grass_color = vec3(0.41960784, 0.48235294, 0.22352941);
-uniform vec3 bank_mud_color = vec3(0.42352941, 0.30980392, 0.25098039);
 
 #include "res://core/rendering/water_waves.gdshaderinc"
 
@@ -31,26 +29,6 @@ float water_clock() {
 
 float water_steps(float value, float levels) {
 	return floor(clamp(value, 0.0, 1.0) * levels + 0.001) / levels;
-}
-
-// Replace the atlas's dark rectangular cliff face with a small soil/root lip
-// following the same rounded coast as the water. The mask restricts this to
-// natural ground; walls, floors, bridges and objects never enter this path.
-void water_bank(vec2 point, vec2 field_uv, vec3 ground, out vec3 color, out bool sea) {
-	vec4 field = texture(water_field, field_uv);
-	vec4 coast = texture(water_coast, field_uv);
-	float shore = (field.g - 0.5) * 224.0;
-	vec2 seed = vec2(mod(water_seed, 251.0), mod(floor(water_seed / 251.0), 241.0)) / 256.0;
-	float grain = texture(water_noise, point / 128.0 + seed).g;
-	float edge = shore + (grain - 0.5) * 1.5;
-	sea = edge > 0.0;
-	float width = mix(0.65, 2.2, smoothstep(0.15, 2.5, field.a * 4.0));
-	width *= 1.0 - smoothstep(0.12, 0.65, coast.a) * 0.65;
-	float lip = smoothstep(-width - 0.7, -width + 0.3, edge);
-	float facing = floor(clamp(coast.g, 0.0, 0.99) * 3.0) / 2.0;
-	vec3 earth = mix(vec3(0.38, 0.34, 0.24), vec3(0.49, 0.43, 0.30), facing);
-	earth *= 0.96 + step(0.60, grain) * 0.08;
-	color = mix(ground, earth, lip);
 }
 
 vec3 water_surface(vec2 point, vec2 field_uv, float beach, out vec2 distortion, out float reflection_amount) {

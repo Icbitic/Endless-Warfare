@@ -2,7 +2,7 @@ class_name WaterSurfaceBuilder
 extends RefCounted
 
 # Worker-owned presentation data. The 17-cell halo covers the bounded shoreline
-# transform, bank rounding and normal; a shared one-cell border makes interpolation at
+# transform, swash rounding and normal; a shared one-cell border makes interpolation at
 # chunk seams independent of build order, floating origin and residency.
 const HALO = 17
 const REACH = 14.0

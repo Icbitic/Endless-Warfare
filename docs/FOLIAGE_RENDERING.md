@@ -63,16 +63,15 @@ through the red channel of a packed terrain mask compiled from the existing
 atlas. Only grass pixels in canonical terrain regions are marked, including
 their animation copies. The mask includes the atlas's bright `84ad42` blade
 colour, so baked upright tufts cannot survive underneath the procedural meadow.
-Rocks and overlays keep their artwork. Water styling replaces natural bank
-faces with a small soil lip; disabling `water_effects` restores those pixels.
+Rocks, overlays and shoreline bank faces keep their artwork, including the
+original cliff shading and rounded block corners, with water effects enabled.
 Hiding procedural tufts
 retains the quiet ground colours; art regression checks explicitly disable the
 `meadow_enabled` shader parameter. Mask compilation changes no PNG and imports
 no reference artwork.
 
-The mask's green channel above 0.5 marks only the flat interior colour of natural
-mud. Fractional red/green values identify the base material of natural bank
-faces, whose alpha channel is one; they never enable meadow or mud relief.
+The mask's green channel marks only the flat interior colour of natural mud;
+blue marks sand. It is a three-channel RGB mask with no bank-face treatment.
 `mud_surface.gdshaderinc` adds broken sediment strokes, asymmetric clods and
 occasional stones in a restrained earth palette. Broad noise controls the
 spacing of marks, never large dark blobs. Pixel relief normals respond to the
@@ -80,7 +79,7 @@ actual sun through the terrain light function; tree, fence and cloud geometry
 still cast their real shadow maps onto the same surface. The small clods use
 normal shading, not extra shadow-casting geometry. The 2D fallback shares the
 surface field and uses the configured sun direction for its relief shading.
-The final four-pixel coastal lip stays free of clod detail.
+Authored bank faces stay free of clod detail.
 Canonical region masks protect road and farm artwork even when it shares
 the mud colour. Only the natural mud material receives this treatment.
 Sampling uses quantized absolute native pixels, seeded at world binding, with
