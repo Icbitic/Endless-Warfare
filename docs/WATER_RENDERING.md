@@ -28,7 +28,11 @@ it no longer reduces otherwise suitable banks to negligible widths.
 The original water silhouette remains exact in every tile. Raised grass/mud
 combinations reuse the original rectangles and variants. Gentle tiles lower the
 shaded face in whole pixels; mixed profiles taper the cliff's end cap. Material
-joins and height joins work within the same tile. Gentle grass/mud rims occupy
+joins and height joins work within the same tile. Sand joins use small clustered
+pixel teeth from `PixelTerrainEdge`, shared with seabed material joins. This
+compilation stencil moves boundaries by at most one pixel per axis and leaves
+the outer pixel ring unchanged so adjoining tiles still meet. Interiors stay
+solid; there is no animated edge noise. Gentle grass/mud rims occupy
 at most two native pixels from water in the authored silhouette. Their exposed
 earth palette is compiled from the existing bank colours; ordinary grass is
 never a wash receiver. Identical pixel/mask pairs
@@ -45,7 +49,7 @@ matching sprite colour.
 
 Ponds use muted green-grey water, rounded silt/stone beds, quiet patterned
 ripples and object reflections. Oceans use a cooler blue palette, rounded sand
-and silt shallows, travelling wave sets and restrained two-tone breakers. The supplied
+and silt shallows, travelling wave sets and a thin cream beach-wash outline. The supplied
 pond screenshot guides the balance of calm water, underwater shapes and small
 highlights. Official [Eastward media](https://eastwardgame.com/media/) and
 [Sea of Stars](https://seaofstarsgame.co/) provide additional visual references;
@@ -58,19 +62,30 @@ into one shared RG8 texture and bound in both render paths, with nearest samplin
 whole-pixel distortion and intermittent highlights. This keeps the Compatibility
 canvas within eight custom texture samplers; its built-in atlas and seven
 engine-reserved slots fill the sixteen-slot budget on the target Mac.
-Opposing noise layers select sparse glints. Breaking/swash envelopes cut through
-these masks to produce foam fragments and a crisp lip. Broad shaded wave faces,
+Opposing noise layers select sparse glints. A smaller noise stencil cuts long
+highlight webs into intermittent marks; caustic underpainting stays subdued.
+Offshore breaking envelopes cut through these masks to produce foam fragments.
+The beach waterline uses its own rounded tile contour rather than caustic webs.
+Broad shaded wave faces,
 blinking procedural dashes and posterized depth contours are removed. Wave
 timing and physical depth remain continuous beneath these drawn shapes.
 
-`SeabedTiles` selects sand, silt or stone per corner cell from depth, slope, basin
-identity and a seeded eight-cell lattice. Integer lattice coordinates retain
-precision in distant ocean regions. Selection does not read dry bank materials.
+`SeabedTiles` selects sand, silt or stone per corner cell from broad bathymetry,
+basin identity and a seeded 32-cell variation lattice. A five-cell water-only
+kernel filters depth on a world-aligned four-cell lattice before interpolation.
+An isolated shallow sample or rapidly alternating depths cannot create tiny
+bright flecks. Dry land samples never flatten the underwater depth; nearest
+same-basin water extends onto bank corners within the existing snapshot halo.
+Integer lattice coordinates retain precision in distant ocean regions.
+Selection does not read dry bank materials or noisy cell-scale derivatives.
 Each four-corner combination addresses one of 81 eight-pixel tiles in a shared
-72×72 R8 atlas. Its sixteen flat rounded masks follow the terrain's half-cell
+72×72 RGBA8 atlas. Its sixteen flat rounded masks follow the terrain's half-cell
 display grid without importing shaded cliff faces. The shader selects material
-IDs with nearest sampling: there are no material gradients, blended outlines or
-depth-colour rings. Visual optical thickness follows the discrete tiles;
+IDs with nearest sampling. R contains the material; B and A contain a neighbour
+material and one of two painted transition weights. These one/two-pixel tones
+follow the slightly irregular boundary, without a smooth gradient or a third
+substrate. G stores the clean rounded sand-mask distance reused by beach wash.
+Visual optical thickness follows the discrete tiles, without depth-colour rings;
 continuous bathymetry still drives waves, shoaling and swash. The thin shore
 sheet joins this bed over four native pixels.
 `SandSurfaceTexture` supplies stationary grain on both dry and submerged sand;
@@ -116,7 +131,7 @@ never changes terrain, domains, saves or network state.
 ## Motion, wetness and lighting
 
 The spatial shader and 2D fallback share `water_surface.gdshaderinc`,
-`water_seabed.gdshaderinc`, `water_patterns.gdshaderinc`, `water_waves.gdshaderinc`
+`water_seabed.gdshaderinc`, `water_tide.gdshaderinc`, `water_patterns.gdshaderinc`, `water_waves.gdshaderinc`
 and `water_coast.gdshaderinc`. A shared 128×128 noise
 texture controls wave groups, coast variation and foam. There are no procedural
 noise loops or texture rebuilds per frame.
@@ -131,6 +146,15 @@ bank rims cap that launch reach at 1.5 pixels, with the same arrival clock;
 the upper grass and soil remain dry. Seaward drawdown
 is bounded to 0.75 pixels. Pond bank motion stays below 0.7 pixels. Deep cliffs
 and ponds receive no ocean breakers.
+
+The visible beach wash samples this same trajectory at four shared half-cell
+corners and selects the rounded tile mask from the seabed atlas. Nearby flood
+states are evaluated at six samples per second; interpolating their signed
+mask distances advances the outline through whole native pixels instead of
+popping an entire tile. Coverage stays binary. A thin cream lip and a quieter
+understroke follow that contour. Only beach pixels use the tile flood; small
+grass/mud rim laps keep their bounded sub-tile reach. Corner queries omit wave
+dispersion, foam and wetness history, and add no texture sampler or upload.
 
 Exposed gentle rims and beaches accept the moving sheet and retain four-step dampening after it
 retreats. One sand material represents the whole beach. The current and two
@@ -169,8 +193,10 @@ including the absence of receivers on meadow grass. `beaches_test` verifies
 that shallow shelves below cliffs cannot become beaches.
 `water_test` covers basin identity, immutable snapshots, depth, slope and exposure.
 `seabed_test` checks all 81 discrete material combinations, every possible
-matching tile edge, rounded corner silhouettes, fixed allocation and seeded
-chunk seams at signed and distant coordinates.
+matching tile edge, rounded corner silhouettes, restrained edge teeth, discrete
+transition tones, noise rejection, fixed allocation and seeded chunk seams at
+signed and distant coordinates. Shore profile tests also verify that the
+grass/sand teeth agree with the sand receiver mask.
 `water_render_test` checks motion, reflections, beach coverage, wetness retention,
 stationary seabed geometry, material selection, large ponds and origin shifts. It also verifies raised
 faces and ordinary low-bank grass stay unchanged, exposed rims receive a small
@@ -178,7 +204,8 @@ lap with bounded runup, and both rendering paths
 agree at a low/raised join across a four-chunk junction. Terrain, mud, beach and
 ocean pixel tests protect the existing artwork and fractional-zoom seams.
 The water pixel test also checks the canvas sampler budget and exact packed-mask
-bytes so additional effects cannot silently corrupt terrain sampling.
+bytes so additional effects cannot silently corrupt terrain sampling. It checks
+that the moving rounded waterline advances without whole-tile jumps.
 
 Run `python3 tools/validate.py --visual`. For production-generated art review:
 
@@ -189,7 +216,8 @@ godot --path . --resolution 1280x720 --script tools/water_preview.gd -- builds/w
 The tool loads actual regions and bathymetry, saving an ocean/pond gallery.
 Remove `--still` for 24 seconds of 24-fps PNG frames. `--overview`, `--no-clouds`,
 `--coverage`, `--bed`, `--seed=N` and `--coast=x,y` select views and diagnostic
-fields. Review motion as well as stills for contrast, repetition and calm areas.
+fields. `--duration=N` bounds a motion capture to N seconds. Review motion as well
+as stills for contrast, repetition and calm areas.
 
 `water_effects` disables water styling while retaining selected profile tiles.
 `water_reflections` stops the object pass. `environmental_animation = false`

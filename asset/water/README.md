@@ -12,10 +12,14 @@ the Compatibility canvas within its eight-custom-sampler budget and uses one
 quarter of the memory of two RGBA8 masks.
 `water_patterns.gdshaderinc` adapts Jess's moving texture distortion, intermittent
 caustic highlights and opposing-noise specular selection. Samples use nearest
-filtering and whole-pixel distortion. Our bathymetry and coastal motion supply
-the breaker/swash envelope; the masks break it into pixel foam fragments.
+filtering and whole-pixel distortion. Sparse highlights and subdued underpainting
+leave calm areas. Our bathymetry supplies the offshore breaker envelope; the masks
+break it into pixel foam fragments. Beach wash instead uses a thin cream lip on
+the terrain's rounded tile grid, driven by the same coastal trajectory.
 
 The seabed is a separate, stationary rounded-tile material atlas compiled by
-`SeabedTiles`. Depth, shore movement, retained wet sand and object reflections
+`SeabedTiles`, with small pixel teeth and two painted transition tones. Filtered
+bathymetry selects broad substrate areas without cell-scale flecks. Depth, shore
+movement, retained wet sand and object reflections
 remain our shared presentation implementation. Jess's demo scripts and trail
 system are not dependencies.

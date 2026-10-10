@@ -427,6 +427,25 @@ func _check_coastal_dynamics() -> void:
 		print("WATER_ARRIVAL: offshore=", offshore, "; inland=", inland)
 	renderer._set_environment_parameter("water_wave_debug", false)
 	renderer._set_environment_parameter("water_coverage_debug", true)
+	# A rounded corner changing its flood state must move the rendered outline
+	# through native pixels, rather than replacing an eight-pixel strip at once.
+	var previous_edge = -1
+	var largest_step = 0
+	var first_edge = -1
+	for frame in range(61):
+		var flood = await capture(arrival * 0.125 + frame / 60.0)
+		var edge = 544
+		for x in range(472, 544):
+			if flood.get_pixel(x, 384).r > 0.99:
+				edge = x
+				break
+		if first_edge < 0:
+			first_edge = edge
+		if previous_edge >= 0:
+			largest_step = maxi(largest_step, absi(edge - previous_edge))
+		previous_edge = edge
+	check(first_edge - previous_edge > 8 and largest_step <= 3, "rounded beach wash advances in small crisp pixel steps, without whole-tile popping")
+	print("WATER_TILE_MOTION: advance=", first_edge - previous_edge, "; largest_frame_step=", largest_step)
 	# One strong crest followed by weak sets: the weak waves cannot re-wet the
 	# upper footprint. This exercises evaporation, not a perpetually wet coast.
 	var pulse = Image.create(512, 1, false, Image.FORMAT_RGBA8)
@@ -712,10 +731,28 @@ func _check_seabed_field() -> void:
 	for y in range(bed_area.position.y, bed_area.end.y):
 		for x in range(bed_area.position.x, bed_area.end.x):
 			var pixel = rounded.get_pixel(x, y)
-			discrete = discrete and pixel in [Color.RED, Color.BLUE]
-	var corner = patch.position * 8
-	check(discrete and rounded.get_pixelv(corner) == Color.BLUE and rounded.get_pixelv(corner + Vector2i(4, 0)) == Color.RED,
-		"rendered seabed uses discrete rounded blocks at a four-chunk junction, without a colour gradient")
+			discrete = discrete and pixel in [Color.RED, Color.GREEN, Color.BLUE]
+	var tile_shapes = true
+	var mixed_tiles = 0
+	var atlas = renderer._visuals.seabed_atlas.get_image()
+	var colors = [Color.RED, Color.GREEN, Color.BLUE]
+	for y in range(bed_area.position.y + 4, bed_area.end.y - 8, 8):
+		for x in range(bed_area.position.x + 4, bed_area.end.x - 8, 8):
+			var a = colors.find(rounded.get_pixel(x, y))
+			var b = colors.find(rounded.get_pixel(x + 7, y))
+			var c = colors.find(rounded.get_pixel(x, y + 7))
+			var d = colors.find(rounded.get_pixel(x + 7, y + 7))
+			if mini(mini(a, b), mini(c, d)) < 0:
+				tile_shapes = false
+				continue
+			var key = SeabedTiles.key(a, b, c, d)
+			mixed_tiles += int(a != b or a != c or a != d)
+			for py in range(8):
+				for px in range(8):
+					var material = roundi(atlas.get_pixel(key % 9 * 8 + px, key / 9 * 8 + py).r * 2.0)
+					tile_shapes = tile_shapes and rounded.get_pixel(x + px, y + py) == colors[material]
+	check(discrete and tile_shapes and mixed_tiles > 4 and rounded.get_pixelv(patch.get_center() * 8) == Color.RED,
+		"a filtered shallow patch retains rounded native tiles and broad depth transitions across a four-chunk junction")
 	check(differences(rounded, await capture(17.5), bed_area) == 0, "rounded seabed outlines stay fixed while waves animate")
 	renderer.volumetric_foliage = false
 	await settle()

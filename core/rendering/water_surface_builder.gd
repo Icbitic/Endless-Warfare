@@ -144,7 +144,7 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 			var exposure = lerpf(1.0, (0.18 + facing * 0.82) * fetch, near)
 			result.coast[output + 2] = 0 if body == WorldTypes.WaterBody.POND else roundi(exposure * 255.0)
 			# Sand here is only a local swash receiver. Submerged sediment uses
-			# depth and slope in SeabedTiles, never a nearest-bank lookup
+			# filtered bathymetry in SeabedTiles, never a nearest-bank lookup
 			# whose Voronoi boundaries would colour large rectangular water patches.
 			var bank = Vector2i(x + HALO - 1, y + HALO - 1)
 			var sandy = 0
@@ -154,7 +154,7 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 					sandy += sand[sample_point.y * INPUT_SIZE + sample_point.x]
 			result.coast[output + 3] = roundi(sandy / 9.0 * 255.0)
 	result.surface = data
-	result.seabed = SeabedTiles.build(data, coords, world.world_seed)
+	result.seabed = SeabedTiles.build(data, elevations, pond_sources, coords, world.world_seed)
 	return result
 
 static func _round_shoreline(source: PackedFloat32Array) -> PackedFloat32Array:

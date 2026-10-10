@@ -109,6 +109,17 @@ func _check_atlas() -> void:
 	check(invalid_water == 0 and wet_water == 0, "all 1296 transitions preserve the authored rounded water silhouette without receiver leaks")
 	check(dry_sand == 0, "every sand pixel remains gentle even beside a raised grass or mud corner")
 	check(wet_meadow == 0, "no meadow pixel can receive wash, including mixed low/raised bank corners")
+	var join = visuals.material_region(TerrainBlendAtlas.key(1, 3, 1, 3), Vector2i.ZERO)
+	var widths: Array[int] = []
+	var quiet = true
+	for y in range(8):
+		var width = 0
+		for x in range(8):
+			var sand = mask.get_pixelv(Vector2i(join.position) + Vector2i(x, y)).b > 0.5
+			width += int(not sand)
+			quiet = quiet and (x >= 2 or not sand) and (x < 6 or sand)
+		widths.append(width)
+	check(widths.min() == 3 and widths.max() == 5 and quiet, "grass/sand joins have small pixel teeth and solid interiors, with matching wash masks")
 	for material in range(1, 3):
 		var raised = TerrainBlendAtlas.profiled(material, false)
 		var lowered = TerrainBlendAtlas.profiled(material, true)

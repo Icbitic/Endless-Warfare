@@ -197,8 +197,10 @@ static func _face_rank(color: Color) -> float:
 	return -1.0
 
 static func _material_at(materials: Array, x: int, y: int) -> int:
-	var u = (x + 0.5) / 8.0
-	var v = (y + 0.5) / 8.0
+	var point = Vector2(x + 0.5, y + 0.5)
+	point += PixelTerrainEdge.offset(point)
+	var u = point.x / 8.0
+	var v = point.y / 8.0
 	var weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), (1.0 - u) * v, u * v]
 	var totals = PackedFloat32Array([0, 0, 0, 0])
 	for corner in range(4):

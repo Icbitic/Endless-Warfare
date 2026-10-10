@@ -16,6 +16,7 @@ uniform sampler2D water_sand : source_color, filter_nearest, repeat_enable;
 
 #include "res://core/rendering/water_waves.gdshaderinc"
 #include "res://core/rendering/water_seabed.gdshaderinc"
+#include "res://core/rendering/water_tide.gdshaderinc"
 #include "res://core/rendering/water_patterns.gdshaderinc"
 
 vec2 water_field_uv(vec2 local_point) {
@@ -50,6 +51,16 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 ground, float receiver, float
 	float sandy_water = step(0.08, coast.a) * (1.0 - pond) * (1.0 - step(4.0, depth));
 	float bank = max(low, sandy_water);
 	float coverage = mix(1.0, step(0.0, motion.edge), bank);
+	float beach_wash = max(sand, step(2.5, receiver)) * (1.0 - pond);
+	beach_wash = max(beach_wash, sandy_water);
+	float tide_edge = 8.0;
+	if (beach_wash > 0.5 && shore < 12.0 && shore > -40.0) {
+		tide_edge = water_tide_edge(point, field_uv, seed, t);
+		// A sub-pixel seaward retreat can uncover one pixel of the same rounded
+		// mask. Inland movement is the tile-based flood, never a warped contour.
+		tide_edge += min(0.0, motion.edge - shore);
+		coverage = step(0.0, tide_edge);
+	}
 	distortion = vec2(0.0);
 	reflection_amount = 0.0;
 	if (water_coverage_debug) { return vec3(coverage, step(0.2, motion.wet) * bank, bank); }
@@ -65,7 +76,8 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 ground, float receiver, float
 	vec3 dry = mix(ground, dry_sand, sand_material);
 	vec3 wet_tint = receiver > 1.5 && receiver < 2.5 ? vec3(0.69, 0.74, 0.77) : vec3(0.80, 0.85, 0.79);
 	wet_tint = mix(wet_tint, vec3(0.766, 0.806, 0.863), sand_material);
-	float bed = water_bed_material(point, field_uv);
+	vec4 bed_tile = water_bed_tile(point, field_uv);
+	float bed = round(bed_tile.r * 2.0);
 	if (water_bed_debug) { return vec3(1.0 - step(0.5, bed), step(0.5, bed) * (1.0 - step(1.5, bed)), step(1.5, bed)); }
 	// All beach pixels share one sand material and a gentle bank profile.
 	if (coverage < 0.5) {
@@ -78,16 +90,15 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 ground, float receiver, float
 	// Paint optical thickness by rounded material tile, not by smooth depth
 	// contours. The continuous field above remains the input to wave physics.
 	// Only the four-pixel beach-sheet join thins the water over an exposed bank.
-	float optical_depth = bed < 0.5 ? 3.0 : (bed < 1.5 ? mix(12.0, 2.5, pond) : mix(40.0, 4.0, pond));
-	optical_depth = mix(optical_depth, sheet_depth, sheet);
-	float visible_bottom = exp2(-optical_depth * mix(0.16, 0.24, pond));
-	vec3 deep_color = mix(vec3(0.13, 0.29, 0.38), vec3(0.23, 0.35, 0.32), pond);
-	vec3 shallow_color = mix(vec3(0.25, 0.49, 0.52), vec3(0.32, 0.45, 0.37), pond);
-	vec3 body = mix(deep_color, shallow_color, visible_bottom);
-	vec3 substrate = water_bed_color(bed, dry_sand, pond);
-	substrate = mix(substrate, dry * wet_tint, low * (1.0 - step(0.0, shore)));
-	vec3 color = mix(body, substrate, visible_bottom * mix(0.88, 0.65, pond));
-	color = water_pattern_color(color, point, seed, t, pond, motion);
+	float bank_receiver = low * (1.0 - step(0.0, shore));
+	vec3 color = water_bed_paint(bed, dry_sand, pond, sheet, sheet_depth, dry * wet_tint, bank_receiver);
+	if (bed_tile.a > 0.0) {
+		// These are two authored palette steps in a rounded transition tile,
+		// not antialiasing or a smooth depth gradient.
+		vec3 neighbour = water_bed_paint(round(bed_tile.b * 2.0), dry_sand, pond, sheet, sheet_depth, dry * wet_tint, bank_receiver);
+		color = mix(color, neighbour, bed_tile.a);
+	}
+	color = water_pattern_color(color, point, seed, t, pond, motion, shore, beach_wash, tide_edge);
 	distortion = motion.distortion;
 	reflection_amount = mix(0.24, 0.36, pond) * (1.0 - motion.foam * 0.8);
 	return color;

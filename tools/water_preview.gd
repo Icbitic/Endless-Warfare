@@ -20,11 +20,14 @@ func _run() -> void:
 	var directory = args[0] if not args.is_empty() else "user://water-preview"
 	var still_only = "--still" in args
 	var start_time = 0.0
+	var duration = float(DURATION)
 	for arg in args:
 		if arg.begins_with("--time="):
 			start_time = arg.trim_prefix("--time=").to_float()
 		elif arg.begins_with("--seed="):
 			seed_value = arg.trim_prefix("--seed=").to_int()
+		elif arg.begins_with("--duration="):
+			duration = clampf(arg.trim_prefix("--duration=").to_float(), 0.25, 240.0)
 	DirAccess.make_dir_recursive_absolute(directory)
 	var fixture = IslandFixture.create(seed_value)
 	var focuses = _focuses(fixture.world)
@@ -79,7 +82,7 @@ func _run() -> void:
 	if "--bed" in args:
 		for renderer in renderers:
 			renderer._set_environment_parameter("water_bed_debug", true)
-	for frame in range(1 if still_only else FPS * DURATION):
+	for frame in range(1 if still_only else ceili(FPS * duration)):
 		var time = start_time + float(frame) / FPS
 		for renderer in renderers:
 			renderer.set_animation_time(time)
