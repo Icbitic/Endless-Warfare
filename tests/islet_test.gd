@@ -82,17 +82,23 @@ func _check_shared_chunk() -> void:
 			heights[10 * 32 + 10] = -8.0
 			source.set_cell(10, 10, 0, WorldTypes.Tile.WATER)
 		source.set_cell(area.position.x, area.position.y, 5, WorldTypes.Tile.TREE)
-		sources.append({"world": source, "heights": heights})
+		var ocean = TerrainKernel.new().ocean_grid(Vector2i.ONE * 32, TerrainKernel.new().land_mask(heights))
+		source.chunks[Vector2i.ZERO].water_bodies[10 * 32 + 10] = WorldTypes.WaterBody.POND if code == 1 else WorldTypes.WaterBody.OCEAN
+		sources.append({"world": source, "heights": heights, "ocean": ocean})
+	features[10 * 32 + 10] = 0 # Pool not recognized by coarse planning.
 	var results = []
 	for order in [[0, 1], [1, 0]]:
 		var heights = PackedFloat32Array()
 		heights.resize(1024)
 		heights.fill(-100.0)
+		var identities = features.duplicate()
 		for index in order:
-			heights = TerrainKernel.new().compose_height_grid(bounds.position, bounds.size, heights, features, bounds, index + 1, sources[index].heights)
+			var composed = TerrainKernel.new().compose_island_grid(bounds.position, bounds.size, heights, identities, bounds, index + 1, sources[index].heights, sources[index].ocean)
+			heights = composed.heights
+			identities = composed.features
 		var chunks = TerrainRegionAssembler.from_heights(bounds, heights)
 		for index in order:
-			TerrainRegionAssembler.copy_island(chunks, sources[index], {"bounds": bounds, "code": index + 1}, bounds, features)
+			TerrainRegionAssembler.copy_island(chunks, sources[index], {"bounds": bounds, "code": index + 1}, bounds, identities)
 		var chunk: WorldChunkData = chunks[Vector2i(-1, -2)]
 		check(chunk.get_cell(Vector2i(4, 4), 0) == WorldTypes.Tile.LAND and chunk.get_cell(Vector2i(24, 24), 0) == WorldTypes.Tile.LAND, "shared-chunk assembly preserves both coasts")
 		check(chunk.get_cell(Vector2i(10, 10), 0) == WorldTypes.Tile.WATER and chunk.elevation[10 * 32 + 10] == -8.0, "an islet's water apron cannot overwrite another landform's pool")

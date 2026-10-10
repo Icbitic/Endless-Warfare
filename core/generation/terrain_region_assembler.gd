@@ -18,8 +18,9 @@ static func copy_island(chunks: Dictionary, feature: Dictionary, recipe: Diction
 					var in_chunk = Vector2i(x, y) - coords * 32
 					var index = in_chunk.y * 32 + in_chunk.x
 					var owner = features[(y - bounds.position.y) * bounds.size.x + x - bounds.position.x]
-					var height: float = feature.heights[local.y * source.map_size + local.x]
-					if owner == recipe.code or height > 0.0:
+					# The native compositor resolves finished land and whole basins
+					# before storage slicing. No second topology/ownership rule here.
+					if owner == recipe.code:
 						var source_coords = WorldData.chunk_at(local)
 						var source_chunk: WorldChunkData = source.chunks.get(source_coords)
 						if source_chunk:

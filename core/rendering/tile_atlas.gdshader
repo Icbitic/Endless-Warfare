@@ -80,7 +80,7 @@ void fragment() {
 	if (water_effects && (sea || beach)) {
 		vec2 distortion;
 		float reflection_amount;
-		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), pixel.rgb, float(beach), step(0.75, sand), distortion, reflection_amount);
+		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), pixel.rgb, float(beach), distortion, reflection_amount);
 	}
 	COLOR = pixel * tint;
 }

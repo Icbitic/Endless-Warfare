@@ -17,5 +17,5 @@ static func generate(recipe: Dictionary, seed_value: int, settings: TerrainGener
 	var geometry = IslandGeometry.generate(recipe, seed_value, profile, arch)
 	var context: TerrainGenerationContext = geometry.context
 	var heights: PackedFloat32Array = geometry.heights
-	var report = TerrainDecorationPipeline.new().generate(source, context)
+	var report = TerrainDecorationPipeline.new().generate(source, context, heights)
 	return {"error": OK, "world": source, "heights": heights, "report": report}

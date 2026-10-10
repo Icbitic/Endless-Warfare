@@ -55,11 +55,12 @@ void TerrainKernel::_bind_methods() {
                          &TerrainKernel::partition_grid);
     ClassDB::bind_method(D_METHOD("island_grid", "recipe", "seed", "arches", "complexity"),
                          &TerrainKernel::island_grid);
-    ClassDB::bind_method(D_METHOD("compose_height_grid", "origin", "size", "base", "features", "bounds",
-                                  "code", "heights", "stride"),
-                         &TerrainKernel::compose_height_grid, DEFVAL(1));
+    ClassDB::bind_method(D_METHOD("compose_island_grid", "origin", "size", "base", "features", "bounds",
+                                  "code", "heights", "ocean", "stride"),
+                         &TerrainKernel::compose_island_grid, DEFVAL(1));
     ClassDB::bind_method(D_METHOD("land_chunks", "origin", "size", "heights"), &TerrainKernel::land_chunks);
     ClassDB::bind_method(D_METHOD("land_mask", "heights"), &TerrainKernel::land_mask);
+    ClassDB::bind_method(D_METHOD("shore_band", "size", "land", "seeds", "widths"), &TerrainKernel::shore_band);
     ClassDB::bind_method(D_METHOD("smooth_land", "size", "land"), &TerrainKernel::smooth_land);
     ClassDB::bind_method(D_METHOD("finish_land", "heights", "land", "ids", "main"),
                          &TerrainKernel::finish_land);

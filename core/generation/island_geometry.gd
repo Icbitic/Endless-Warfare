@@ -52,7 +52,7 @@ static func _build(recipe: Dictionary, seed_value: int, settings: TerrainGenerat
 	context.find_islands()
 	heights = kernel.coast_depth_grid(Vector2i.ONE * context.size, heights, context.land, context.ocean_water(), recipe.radius)
 	assert(heights.size() == context.land.size(), "Native coastal depth failed")
-	var data = {"heights": heights, "land": context.land, "mainland": context.mainland,
+	var data = {"heights": heights, "land": context.land, "ocean": context.ocean_water(), "mainland": context.mainland,
 		"mainland_cells": context.mainland_cells, "land_cells": context.land_cells, "island_ids": context.island_ids,
 		"shores": context.shores, "islands": context.islands,
 		"clearing_radius": context.clearing_radius, "pond_count": context.pond_count,

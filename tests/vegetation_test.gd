@@ -112,22 +112,25 @@ func _check_eligibility():
 	for y in range(24, 40):
 		for x in range(24, 88):
 			if x < 40:
-				world.set_cell(x, y, 0, WorldTypes.Tile.WET_SAND)
+				continue
 			elif x < 56:
 				context.cultivated[y * context.size + x] = 1
 			elif x < 72:
 				world.set_cell(x, y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR)
 			else:
 				world.set_cell(x, y, WorldTypes.Layer.WALL, WorldTypes.Tile.WALL)
+	for y in range(24, 40):
+		for x in range(8, 11):
+			world.set_cell(x, y, 0, WorldTypes.Tile.SAND)
 	VegetationPass.new().generate(world, context)
 	var forbidden = 0
 	for y in range(context.size):
 		for x in range(context.size):
 			if world.get_cell(x, y, WorldTypes.Layer.PLANT) < 0:
 				continue
-			if not context.is_land(x, y) or context.reserved(Vector2i(x, y)) or Rect2i(24, 24, 64, 16).has_point(Vector2i(x, y)):
+			if not context.is_land(x, y) or context.reserved(Vector2i(x, y)) or Rect2i(40, 24, 48, 16).has_point(Vector2i(x, y)) or Rect2i(8, 24, 3, 16).has_point(Vector2i(x, y)):
 				forbidden += 1
-	check(forbidden == 0, "water, wet sand, crops, structures and starting clearings remain free of wild vegetation")
+	check(forbidden == 0, "water, lower beaches, crops, structures and starting clearings remain free of wild vegetation")
 	fixture = _fixture(42, WorldTypes.Tile.LAND)
 	fixture.context.profile.tree_density = 0.0
 	fixture.context.profile.bush_density = 0.0

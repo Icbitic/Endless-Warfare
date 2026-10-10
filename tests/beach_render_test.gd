@@ -1,6 +1,6 @@
 extends SceneTree
 
-const GROUND = [WorldTypes.Tile.WATER, WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]
+const GROUND = [WorldTypes.Tile.WATER, WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND]
 const CORNERS = [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]
 var failures = 0
 var renderer: WorldRenderer
@@ -48,16 +48,16 @@ func _run() -> void:
 	renderer.mud_detail_enabled = false # Compare the unchanged authored atlas.
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	viewport.add_child(renderer)
-	# All 625 corners on an odd-sized map, with display quads on chunk seams.
+	# All 256 corners on an odd-sized map, with display quads on chunk seams.
 	var world = WorldData.new(129, 42)
 	world.notifications_enabled = false
-	for index in range(625):
-		var pos = Vector2i(3 + (index % 25) * 5, 3 + (index / 25) * 5)
+	for index in range(256):
+		var pos = Vector2i(7 + (index % 16) * 8, 7 + (index / 16) * 8)
 		var value = index
 		for bit in range(4):
 			var point = pos + CORNERS[bit]
-			world.set_cell(point.x, point.y, 0, GROUND[value % 5])
-			value /= 5
+			world.set_cell(point.x, point.y, 0, GROUND[value % 4])
+			value /= 4
 	world.notifications_enabled = true
 	renderer.bind_world(world)
 	var reference = _reference(world)
@@ -71,7 +71,7 @@ func _run() -> void:
 	# A beach painted over a four-chunk junction must refresh every clipped half.
 	for y in range(30, 35):
 		for x in range(30, 35):
-			world.set_cell(x, y, 0, WorldTypes.Tile.WET_SAND if y < 32 else WorldTypes.Tile.SAND)
+			world.set_cell(x, y, 0, WorldTypes.Tile.SAND)
 	reference = _reference(world)
 	await settle()
 	check(_mismatches(viewport.get_texture().get_image(), reference, renderer.scale.x, renderer.position) == 0, "edits across four chunks leave no stale grass or water halves")
@@ -112,7 +112,7 @@ func _check_receivers() -> void:
 	var world = WorldData.new(64, 3)
 	for y in range(4, 60):
 		for x in range(4, 60):
-			world.set_cell(x, y, 0, WorldTypes.Tile.WET_SAND if x < 32 else WorldTypes.Tile.SAND)
+			world.set_cell(x, y, 0, WorldTypes.Tile.SAND)
 	for point in [Vector2i(26, 26), Vector2i(36, 26)]:
 		world.set_cell(point.x, point.y, WorldTypes.Layer.PLANT, WorldTypes.Tile.TREE)
 	for x in range(25, 41):
@@ -139,7 +139,7 @@ func _check_receivers() -> void:
 			shaded[int(x >= 32)] += int(pixel.r > 0.2 and pixel.g > 0.2 and pixel.b > 0.2)
 	for coords in renderer.active_chunks:
 		grass += renderer._cache[coords].grass_count
-	check(shaded[0] > 0 and shaded[1] > 0, "objects cast shadows onto wet and dry sand")
+	check(shaded[0] > 0 and shaded[1] > 0, "objects cast shadows onto sand")
 	check(grass == 0, "pure sandy ground has no meadow blades")
 	renderer.cloud_shadows = true
 	renderer.cloud_coverage = 0.85

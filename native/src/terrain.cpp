@@ -55,17 +55,20 @@ PackedInt32Array TerrainKernel::feature_grid(Vector2i origin, Vector2i size, Arr
     return result;
 }
 
-PackedFloat32Array TerrainKernel::compose_height_grid(Vector2i origin, Vector2i size,
+Dictionary TerrainKernel::compose_island_grid(Vector2i origin, Vector2i size,
         const PackedFloat32Array &base, const PackedInt32Array &features, Rect2i bounds, int64_t code,
-        const PackedFloat32Array &heights, int64_t stride) {
+        const PackedFloat32Array &heights, const PackedByteArray &ocean, int64_t stride) {
     const int64_t count = int64_t(size.x) * size.y;
     if (!valid_grid(origin, size, stride) || !valid_grid(bounds.position, bounds.size, 1) || code < 1 ||
-        base.size() != count || features.size() != count || heights.size() != int64_t(bounds.size.x) * bounds.size.y)
+        base.size() != count || features.size() != count || heights.size() != int64_t(bounds.size.x) * bounds.size.y ||
+        ocean.size() != heights.size())
         return {};
-    auto result = base;
-    auto out = result.ptrw();
-    const auto identity = features.ptr();
+    auto composed = base;
+    auto owners = features;
+    auto out = composed.ptrw();
+    auto identity = owners.ptrw();
     const auto overlay = heights.ptr();
+    const auto exterior = ocean.ptr();
     for (int y = 0; y < size.y; ++y) {
         const int64_t local_y = int64_t(origin.y) + y * stride - bounds.position.y;
         if (local_y < 0 || local_y >= bounds.size.y) continue;
@@ -73,15 +76,23 @@ PackedFloat32Array TerrainKernel::compose_height_grid(Vector2i origin, Vector2i 
             const int64_t local_x = int64_t(origin.x) + x * stride - bounds.position.x;
             if (local_x < 0 || local_x >= bounds.size.x) continue;
             const int index = y * size.x + x;
-            const float height = overlay[local_y * bounds.size.x + local_x];
-            // Terrain identity preserves pools; positive finished land is
-            // complete, and overlapping open-water aprons use the shallowest.
-            if (identity[index] == code || height > 0)
+            const int local = local_y * bounds.size.x + local_x;
+            const float height = overlay[local];
+            // Finished land and enclosed basins own their entire footprint.
+            // Coarse feature IDs cannot classify the interior of a lake.
+            // Overlapping exterior-water aprons use the shallowest slope.
+            if (!exterior[local]) {
+                identity[index] = code;
+                out[index] = height;
+            } else if (identity[index] == code)
                 out[index] = height;
             else if (identity[index] == 0)
                 out[index] = std::max(out[index], height);
         }
     }
+    Dictionary result;
+    result["heights"] = composed;
+    result["features"] = owners;
     return result;
 }
 
@@ -138,6 +149,36 @@ PackedFloat32Array TerrainKernel::distance_grid(Vector2i size, const PackedByteA
         }
     for (int i = 0; i < sources.size(); ++i)
         out[i] = std::sqrt(out[i]);
+    return result;
+}
+
+PackedByteArray TerrainKernel::shore_band(Vector2i size, const PackedByteArray &land,
+        const PackedInt32Array &seeds, const PackedFloat32Array &widths) {
+    const int64_t count = int64_t(size.x) * size.y;
+    if (size.x < 1 || size.y < 1 || count > 1048576 || land.size() != count || seeds.size() != widths.size())
+        return {};
+    for (int i = 0; i < seeds.size(); ++i)
+        if (seeds[i] < 0 || seeds[i] >= count || !land[seeds[i]] ||
+            !std::isfinite(widths[i]) || widths[i] < 0 || widths[i] > 16)
+            return {};
+    PackedByteArray result;
+    result.resize(count);
+    auto out = result.ptrw();
+    // Union of coast-attached discs. Neighbouring stretches overlap instead
+    // of inheriting arbitrary nearest-source widths; ends taper into arcs.
+    // A bounded native raster keeps cost proportional to coast length.
+    for (int i = 0; i < seeds.size(); ++i) {
+        if (widths[i] < 0.5f) continue;
+        const int cx = seeds[i] % size.x, cy = seeds[i] / size.x;
+        const int radius = int(std::floor(widths[i]));
+        const float squared = widths[i] * widths[i];
+        for (int y = std::max(0, cy - radius); y <= std::min(size.y - 1, cy + radius); ++y)
+            for (int x = std::max(0, cx - radius); x <= std::min(size.x - 1, cx + radius); ++x) {
+                const int cell = y * size.x + x;
+                if (land[cell] && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= squared)
+                    out[cell] = 1;
+            }
+    }
     return result;
 }
 

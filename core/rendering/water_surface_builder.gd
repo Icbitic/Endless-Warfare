@@ -43,7 +43,7 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 				var input = (y - origin.y) * INPUT_SIZE + x - origin.x
 				var cell = (y - base.y) * WorldTypes.CHUNK_SIZE + x - base.x
 				land[input] = int(chunk.terrain[cell] != WorldTypes.Tile.WATER)
-				sand[input] = int(chunk.terrain[cell] == WorldTypes.Tile.SAND or chunk.terrain[cell] == WorldTypes.Tile.WET_SAND)
+				sand[input] = int(chunk.terrain[cell] == WorldTypes.Tile.SAND)
 				if not chunk.elevation.is_empty():
 					elevations[input] = chunk.elevation[cell]
 				if land[input] == 0 and chunk.water_bodies[cell] == WorldTypes.WaterBody.POND:

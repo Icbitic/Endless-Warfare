@@ -3,115 +3,80 @@ extends RefCounted
 
 const REACH = 6
 
-func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary:
-	var counts = {"sand_cells": 0, "wet_sand_cells": 0, "replaced_mud_cells": 0}
-	if context.profile.beach_density == 0.0:
+func generate(world: WorldData, context: TerrainGenerationContext, heights: PackedFloat32Array) -> Dictionary:
+	var counts = {"sand_cells": 0, "replaced_mud_cells": 0}
+	if context.profile.beach_density == 0.0 or not world.content.flag(WorldTypes.Tile.SAND, "supports_objects"):
 		return counts
-	for tile in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]:
-		if not world.content.flag(tile, "walkable") or not world.content.flag(tile, "supports_objects"):
-			return counts
-	# Only water connected to the outside ocean seeds beaches. Pools retain
-	# their original soil and a two-cell unsanded buffer, even near the coast.
+	assert(heights.size() == context.land.size(), "Beaches require the finished depth field")
+	# One continuous width field defines coast-attached strands. Overlapping
+	# discs join nearby stretches and round their ends without altering land.
+	# There are no nearest-source partitions or a second repair/trim pass.
 	var ocean = context.ocean_water()
-	var distance = PackedByteArray()
-	distance.resize(context.land.size())
-	distance.fill(255)
-	var breadths = PackedByteArray()
-	breadths.resize(context.land.size())
-	var stretches = context.noise(27, 48.0, 3)
-	var width = context.noise(28, 20.0)
-	var edge = context.noise(29, 9.0)
+	var habitat = context.habitat()
+	var stretches = context.noise(27, 96.0, 2)
+	var width = context.noise(28, 32.0)
 	var threshold = 0.02 - (context.profile.beach_density - 1.0) * 0.18
-	var queue = PackedInt32Array()
+	var seeds = PackedInt32Array()
+	var widths = PackedFloat32Array()
 	for cell in context.shores:
-		var pos = Vector2i(cell % context.size, cell / context.size)
-		for step in TerrainGenerationContext.NEIGHBORS:
-			var next = pos + step
-			if ocean[next.y * context.size + next.x] != 0:
-				distance[cell] = 0
-				if stretches.get_noise_2dv(pos) >= threshold:
-					var breadth = clampf(3.5 + width.get_noise_2dv(pos) * 5.0 + _shelter(pos, context.size, ocean) * 1.5, 2.0, REACH)
-					breadths[cell] = roundi(breadth * 4.0)
-				queue.append(cell)
-				break
-	var head = 0
-	while head < queue.size():
-		var cell = queue[head]
-		head += 1
-		if distance[cell] >= REACH - 1:
-			continue
-		for step in TerrainGenerationContext.NEIGHBORS:
-			var pos = Vector2i(cell % context.size, cell / context.size) + step
-			var next = pos.y * context.size + pos.x
-			if context.is_land(pos.x, pos.y) and distance[next] == 255:
-				distance[next] = distance[cell] + 1
-				breadths[next] = breadths[cell]
-				queue.append(next)
-	# Plan the whole strand before writing tiles. This permits a bounded closing
-	# to remove narrow grass fingers without changing the island's land mask.
-	var beach = PackedByteArray()
-	beach.resize(context.land.size())
-	for cell in queue:
-		var pos = Vector2i(cell % context.size, cell / context.size)
-		if context.reserved(pos, 4) or breadths[cell] == 0:
-			continue
-		if distance[cell] >= breadths[cell] * 0.25 or _near_pool(pos, context, ocean):
-			continue
-		beach[cell] = 1
-	beach = _close_strands(beach, ocean, queue, context)
-	for cell in queue:
-		if beach[cell] == 0:
+		if habitat.coast_distance[cell] != 0:
 			continue
 		var pos = Vector2i(cell % context.size, cell / context.size)
-		var wet = distance[cell] == 0 or (distance[cell] == 1 and edge.get_noise_2dv(pos) > 0.08)
+		var suitability = smoothstep(threshold - 0.08, threshold + 0.12, stretches.get_noise_2dv(pos))
+		suitability *= _shelf_suitability(pos, context.size, ocean, heights)
+		var breadth = clampf(3.5 + width.get_noise_2dv(pos) * 4.0 + _shelter(pos, context.size, ocean) * 1.5, 2.0, REACH)
+		var radius = (breadth - 0.5) * suitability
+		if radius >= 1.5:
+			seeds.append(cell)
+			widths.append(radius)
+	var beach = TerrainKernel.new().shore_band(Vector2i.ONE * context.size, context.land, seeds, widths)
+	assert(beach.size() == context.land.size(), "Native beach band failed")
+	for cell in range(beach.size()):
+		if beach[cell] == 0 or habitat.coast_distance[cell] >= REACH:
+			continue
+		var pos = Vector2i(cell % context.size, cell / context.size)
+		# Freshwater keeps its own soil banks, even where a lake nears the sea.
+		if context.reserved(pos, 4) or _near_pool(pos, context, ocean):
+			continue
 		counts.replaced_mud_cells += int(world.get_cell(pos.x, pos.y, WorldTypes.Layer.TERRAIN) == WorldTypes.Tile.MUD)
-		world.set_cell(pos.x, pos.y, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.WET_SAND if wet else WorldTypes.Tile.SAND)
-		counts["wet_sand_cells" if wet else "sand_cells"] += 1
+		world.set_cell(pos.x, pos.y, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.SAND)
+		counts.sand_cells += 1
 	return counts
 
-func _close_strands(beach: PackedByteArray, ocean: PackedByteArray, candidates: PackedInt32Array, context: TerrainGenerationContext) -> PackedByteArray:
-	# Radius-one morphological closing of sand + ocean fills small land slits
-	# between a beach and water. Broad grassy headlands survive. Only land next
-	# to planned sand can change, so this cannot create new unrelated beaches.
-	# Cache dilation samples lazily around the coastal frontier, rather than
-	# scanning the entire island twice or depending on mutation order.
-	var result = beach.duplicate()
-	var dilated = PackedByteArray()
-	dilated.resize(beach.size())
-	dilated.fill(255)
-	var size = context.size
-	var offsets = PackedInt32Array([-size - 1, -size, -size + 1, -1, 0, 1, size - 1, size, size + 1])
-	for cell in candidates:
-		if beach[cell] != 0:
-			continue
-		var pos = Vector2i(cell % size, cell / size)
-		if pos.x < 2 or pos.y < 2 or pos.x >= size - 2 or pos.y >= size - 2:
-			continue
-		var adjacent = false
-		for offset in offsets:
-			adjacent = adjacent or beach[cell + offset] != 0
-		if not adjacent:
-			continue
-		var closed = true
-		for offset in offsets:
-			var sample = cell + offset
-			if dilated[sample] == 255:
-				dilated[sample] = 0
-				for step in offsets:
-					if beach[sample + step] != 0 or ocean[sample + step] != 0:
-						dilated[sample] = 1
-						break
-			if dilated[sample] == 0:
-				closed = false
-				break
-		if closed and not context.reserved(pos, 4) and not _near_pool(pos, context, ocean):
-			result[cell] = 1
-	return result
+func _shelf_suitability(pos: Vector2i, size: int, ocean: PackedByteArray, heights: PackedFloat32Array) -> float:
+	# Survey the shared seabed along the outward coast normal. The same field
+	# supplies water optics and surf, so a beach cannot contradict its shelf.
+	var normal = Vector2.ZERO
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var point = pos + Vector2i(dx, dy)
+			if point.x >= 0 and point.y >= 0 and point.x < size and point.y < size and ocean[point.y * size + point.x] != 0:
+				normal += Vector2(dx, dy)
+	if normal == Vector2.ZERO:
+		return 0.0
+	normal = normal.normalized()
+	var first_depth = -1.0
+	var first_distance = 0.0
+	var slope = 0.0
+	for step in range(1, 13):
+		var offset = Vector2i((normal * step).round())
+		var point = pos + offset
+		if point.x < 0 or point.y < 0 or point.x >= size or point.y >= size or ocean[point.y * size + point.x] == 0:
+			break # Never see through land into another bay or a freshwater basin.
+		var depth = maxf(0.0, -heights[point.y * size + point.x])
+		var distance = Vector2(offset).length()
+		if first_depth < 0.0:
+			first_depth = depth
+			first_distance = distance
+		elif distance > first_distance:
+			slope = maxf(slope, (depth - first_depth) / (distance - first_distance))
+	if first_depth < 0.0:
+		return 0.0
+	return (1.0 - smoothstep(1.6, 2.8, slope)) * (1.0 - smoothstep(2.0, 6.0, first_depth))
 
 func _shelter(pos: Vector2i, size: int, ocean: PackedByteArray) -> float:
 	# Water surrounded by land indicates a small inlet. Broaden those sheltered
-	# beaches while keeping exposed headlands narrow. Inherit this coastal width
-	# inland so a patch cannot appear as an unrelated sand island in the grass.
+	# beaches while keeping exposed headlands narrow.
 	var water = 0
 	var samples = 0
 	for y in range(maxi(0, pos.y - 2), mini(size, pos.y + 3)):

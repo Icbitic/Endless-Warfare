@@ -94,13 +94,13 @@ void water_coastal_motion(inout WaterMotion motion, vec2 point, vec2 outward, fl
 	velocity *= step(0.0, shore_age) * (1.0 - step(end, shore_age));
 	motion.runup = runup;
 	motion.flow = velocity;
-	// A few native pixels of broad bank curvature release the shoreline from
-	// cell-sized plateaus. A draining bore briefly draws water below that line.
-	float outline = ((bank_shape.x - 0.5) * 10.0 + (bank_shape.y - 0.5) * 6.0) * smoothstep(0.20, 0.75, exposure);
-	float drawdown = smoothstep(end - 0.7, end, shore_age) * (1.0 - smoothstep(end + 1.0, end + 2.0, shore_age)) * 2.0;
-	motion.edge = shore + outline + runup - drawdown;
+	// The generated coast fixes the seaward limit. Broad tongues may climb the
+	// beach, but noise/drawdown cannot invent dry promontories beyond that coast.
+	float outline = (bank_shape.x + bank_shape.y - 1.0) * 1.5 * smoothstep(0.20, 0.75, exposure);
+	float drawdown = smoothstep(end - 0.7, end, shore_age) * (1.0 - smoothstep(end + 1.0, end + 2.0, shore_age)) * 0.75;
+	motion.edge = shore + max(-0.75, outline + runup - drawdown);
 	float wetted = max(runup, reach * up * (1.0 - smoothstep(end, end + 2.0, shore_age)));
-	motion.wet = step(0.0, shore + outline + wetted + 0.75);
+	motion.wet = smoothstep(-1.0, 2.0, shore + outline + wetted + 0.75);
 
 	// Foam samples move with the bore and then with the swash displacement.
 	// Large broken ribbons and a few trailing fragments replace a fine noise coat.

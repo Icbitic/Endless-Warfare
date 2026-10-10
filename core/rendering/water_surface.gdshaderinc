@@ -30,7 +30,7 @@ float water_steps(float value, float levels) {
 	return floor(clamp(value, 0.0, 1.0) * levels + 0.001) / levels;
 }
 
-vec3 water_surface(vec2 point, vec2 field_uv, vec3 bed, float beach, float damp_bank, out vec2 distortion, out float reflection_amount) {
+vec3 water_surface(vec2 point, vec2 field_uv, vec3 bed, float beach, out vec2 distortion, out float reflection_amount) {
 	vec4 field = texture(water_field, field_uv);
 	vec4 coast = texture(water_coast, field_uv);
 	float pond = step(0.5, field.b);
@@ -50,29 +50,28 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 bed, float beach, float damp_
 	float coverage = mix(1.0, step(0.0, motion.edge), bank);
 	distortion = vec2(0.0);
 	reflection_amount = 0.0;
-	if (water_coverage_debug) { return vec3(coverage, motion.wet * bank, bank); }
+	if (water_coverage_debug) { return vec3(coverage, step(0.2, motion.wet) * bank, bank); }
 	if (water_wave_debug) { return vec3(water_steps(motion.foam, 3.0), water_steps(motion.face, 3.0), coverage); }
 	if (water_coast_debug) { return vec3(coast.b, coast.a, pond); }
 	if (water_energy_debug) { return vec3(motion.energy, motion.height * 0.5 + 0.5, coast.b); }
 	if (water_dynamics_debug) { return vec3(motion.runup / 32.0, motion.flow / 128.0 + 0.5, motion.breaking); }
-	// Normalize dry sand to the authored damp palette beneath a water sheet.
-	// Its grain remains visible; the old tile boundary cannot cut through swash.
-	vec3 sand_bed = mix(bed, bed * vec3(0.824, 0.867, 0.928), beach * (1.0 - damp_bank));
-	vec3 damp = sand_bed * 0.93;
+	// Sand is one simulation material. Only the advancing sheet and the last
+	// crest's reach determine its wetness; inland grain stays exactly authored.
+	vec3 damp = bed * vec3(0.766, 0.806, 0.863);
 	vec2 grain = mod(floor(point), vec2(16.0, 8.0));
 	vec3 sand_bottom = texture(water_sand, (grain + vec2(16.5, 0.5)) / vec2(32.0, 8.0)).rgb * 0.93;
 	if (coverage < 0.5) {
 		if (beach < 0.5) {
 			return sand_bottom;
 		}
-		return mix(bed, damp, motion.wet);
+		return mix(bed, damp, water_steps(motion.wet, 3.0));
 	}
 	// The beach sheet and its submerged continuation share one optical depth.
 	// Only a genuinely shallow sandy bank gets this fringe; a deep cliff keeps
 	// its cached bathymetry. Wave dynamics above always use authoritative depth.
 	float sheet_depth = 0.12 + min(1.5, max(0.0, motion.edge) * 0.06);
 	float fringe = sandy_bank * (1.0 - smoothstep(6.0, 14.0, depth))
-		* (1.0 - smoothstep(0.0, 32.0, max(0.0, shore)));
+		* (1.0 - smoothstep(0.0, 12.0, max(0.0, shore)));
 	depth = mix(depth, sheet_depth, fringe);
 
 	// Water character varies over whole coves and shelves. Depth and the nearest

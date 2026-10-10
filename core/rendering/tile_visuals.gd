@@ -242,9 +242,8 @@ func _compile_content(registry: ContentCatalog) -> void:
 					_terrain_materials[tile] = TerrainBlendAtlas.Surface.WATER
 				WorldTypes.Tile.MUD:
 					_terrain_materials[tile] = TerrainBlendAtlas.Surface.MUD
-				WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND:
-					var wet = base_id == WorldTypes.Tile.WET_SAND
-					var material = TerrainBlendAtlas.Surface.WET_SAND if wet else TerrainBlendAtlas.Surface.SAND
+				WorldTypes.Tile.SAND:
+					var material = TerrainBlendAtlas.Surface.SAND
 					_terrain_materials[tile] = material
 					_regions[tile] = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
 					_connected[tile] = 1
@@ -329,7 +328,7 @@ func _compile_receiver_masks() -> void:
 	for options in _terrain_blend_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
-	# One packed mask: R meadow, G natural mud, B dry (0.5) / damp (1) sand.
+	# One packed mask: R meadow, G natural mud, B sand. Wetness belongs to water.
 	# Regions are canonical terrain only, so identical colours in an object sprite,
 	# road, farm bed or floor cannot accidentally inherit surface treatments.
 	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGB8)
@@ -341,9 +340,9 @@ func _compile_receiver_masks() -> void:
 	var sand_colors: Dictionary[int, float] = {}
 	var sand = TerrainBlendAtlas.SAND_ART.get_image()
 	for y in range(8):
-		for x in range(32):
+		for x in range(16):
 			var color = sand.get_pixel(x, y).to_rgba32()
-			sand_colors[color] = 1.0 if x >= 16 else 0.5
+			sand_colors[color] = 1.0
 	var blade_colors: Array[int] = []
 	var poses: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://asset/animations/foliage-poses.json"))
 	for color in poses.grass.blade_colors:
@@ -402,7 +401,7 @@ func is_farm_row(tile: int) -> bool:
 	return has_tile(tile) and _farm_stages[tile] != 0
 
 func terrain_is_land(tile: int) -> bool:
-	return tile in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]
+	return tile in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND]
 
 func terrain_material(tile: int) -> int:
 	return _terrain_materials[tile] if has_tile(tile) else TerrainBlendAtlas.Surface.WATER

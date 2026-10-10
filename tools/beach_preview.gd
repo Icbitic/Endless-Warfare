@@ -58,15 +58,13 @@ func _focus(world: WorldData) -> Vector2i:
 	for by in range(1, world.map_size / 8 - 2):
 		for bx in range(1, world.map_size / 8 - 2):
 			var sand = 0
-			var wet = 0
 			var water = 0
 			for y in range(by * 8, by * 8 + 16):
 				for x in range(bx * 8, bx * 8 + 16):
 					var tile = world.get_cell(x, y, 0)
 					sand += int(tile == WorldTypes.Tile.SAND)
-					wet += int(tile == WorldTypes.Tile.WET_SAND)
 					water += int(tile == WorldTypes.Tile.WATER)
-			if wet > 4 and water > 8 and sand > score:
+			if water > 8 and sand > score:
 				score = sand
 				best = Vector2i(bx * 8 + 8, by * 8 + 8)
 	return best

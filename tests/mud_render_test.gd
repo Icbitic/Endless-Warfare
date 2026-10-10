@@ -130,7 +130,7 @@ func _fixture(registry: ContentCatalog) -> WorldData:
 	world.notifications_enabled = false
 	for y in range(4, 60):
 		for x in range(4, 60):
-			var ground = WorldTypes.Tile.MUD if x < 40 else (WorldTypes.Tile.LAND if x < 48 else (WorldTypes.Tile.SAND if x < 54 else WorldTypes.Tile.WET_SAND))
+			var ground = WorldTypes.Tile.MUD if x < 40 else (WorldTypes.Tile.LAND if x < 48 else WorldTypes.Tile.SAND)
 			if x < 24 and y > 24 and y < 36:
 				ground = WorldTypes.Tile.MUD
 			world.set_cell(x, y, 0, ground)

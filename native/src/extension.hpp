@@ -32,12 +32,15 @@ class TerrainKernel : public RefCounted {
     PackedFloat32Array seabed_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
                                    int64_t stride);
     PackedFloat32Array distance_grid(Vector2i size, const PackedByteArray &sources, int64_t radius);
+    PackedByteArray shore_band(Vector2i size, const PackedByteArray &land,
+                              const PackedInt32Array &seeds, const PackedFloat32Array &widths);
     PackedInt32Array partition_grid(Vector2i size, const PackedInt32Array &reservations, int64_t islands,
                                     const PackedByteArray &mask);
     PackedFloat32Array island_grid(Dictionary recipe, int64_t seed, Array arches, double complexity);
-    PackedFloat32Array compose_height_grid(Vector2i origin, Vector2i size, const PackedFloat32Array &base,
+    Dictionary compose_island_grid(Vector2i origin, Vector2i size, const PackedFloat32Array &base,
                                            const PackedInt32Array &features, Rect2i bounds, int64_t code,
-                                           const PackedFloat32Array &heights, int64_t stride);
+                                           const PackedFloat32Array &heights, const PackedByteArray &ocean,
+                                           int64_t stride);
     Array land_chunks(Vector2i origin, Vector2i size, const PackedFloat32Array &heights);
     PackedByteArray land_mask(const PackedFloat32Array &heights);
     PackedByteArray smooth_land(Vector2i size, const PackedByteArray &land);

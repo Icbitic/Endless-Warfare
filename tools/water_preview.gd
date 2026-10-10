@@ -6,6 +6,7 @@ extends SceneTree
 const FPS = 24
 const DURATION = 24
 var renderers: Array[WorldRenderer] = []
+var seed_value = 99
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -22,8 +23,10 @@ func _run() -> void:
 	for arg in args:
 		if arg.begins_with("--time="):
 			start_time = arg.trim_prefix("--time=").to_float()
+		elif arg.begins_with("--seed="):
+			seed_value = arg.trim_prefix("--seed=").to_int()
 	DirAccess.make_dir_recursive_absolute(directory)
-	var fixture = IslandFixture.create(99)
+	var fixture = IslandFixture.create(seed_value)
 	var focuses = _focuses(fixture.world)
 	if focuses.pond == Vector2i(-1, -1):
 		push_error("Water preview seed must contain an enclosed pond")
@@ -34,6 +37,11 @@ func _run() -> void:
 	# than a shore-distance depth estimate or the fixture's local coordinates.
 	for key in focuses:
 		focuses[key] += fixture.recipe.bounds.position
+	for arg in args:
+		if arg.begins_with("--coast="):
+			var xy = arg.trim_prefix("--coast=").split(",")
+			if xy.size() == 2:
+				focuses.coast = Vector2i(xy[0].to_int(), xy[1].to_int())
 	var world = _streamed_world(focuses)
 	if world == null:
 		quit(1)
@@ -84,11 +92,11 @@ func _run() -> void:
 		if not still_only and image.save_png(directory.path_join("frame-%04d.png" % frame)) != OK:
 			quit(1)
 			return
-	print("WATER_PREVIEW_RESULT: PASS; seed=99; coast=", focuses.coast, "; pond=", focuses.pond, "; ", ProjectSettings.globalize_path(directory))
+	print("WATER_PREVIEW_RESULT: PASS; seed=", seed_value, "; coast=", focuses.coast, "; pond=", focuses.pond, "; ", ProjectSettings.globalize_path(directory))
 	quit()
 
 func _streamed_world(focuses: Dictionary) -> WorldData:
-	var world = WorldData.new(0, 99)
+	var world = WorldData.new(0, seed_value)
 	world.generation_info = {"streaming": ProceduralTerrain.descriptor()}
 	for focus: Vector2i in focuses.values():
 		var first = ProceduralTerrain.region_at(focus - Vector2i.ONE * 160)
@@ -98,7 +106,7 @@ func _streamed_world(focuses: Dictionary) -> WorldData:
 				var coords = Vector2i(x, y)
 				if world.regions.has(coords):
 					continue
-				var generated = ProceduralTerrain.generate_region(coords, 99, TerrainGenerationProfile.new(), world.content)
+				var generated = ProceduralTerrain.generate_region(coords, seed_value, TerrainGenerationProfile.new(), world.content)
 				if generated.error != OK:
 					push_error("Water preview region generation failed")
 					return null
@@ -159,7 +167,7 @@ func _focuses(world: WorldData) -> Dictionary:
 					land += int(tile != WorldTypes.Tile.WATER)
 					water += int(tile == WorldTypes.Tile.WATER)
 					pond += int(tile == WorldTypes.Tile.WATER and chunk.water_bodies[index] == WorldTypes.WaterBody.POND)
-					sand += int(tile == WorldTypes.Tile.WET_SAND or tile == WorldTypes.Tile.SAND)
+					sand += int(tile == WorldTypes.Tile.SAND)
 					plants += int(chunk.get_cell(local, WorldTypes.Layer.PLANT) in [WorldTypes.Tile.TREE, WorldTypes.Tile.BUSH])
 			if water < 12 or land < 12:
 				continue

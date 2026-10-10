@@ -1,11 +1,11 @@
 class_name TerrainBlendAtlas
 extends RefCounted
 
-# A material per corner, rather than one bitmask per terrain pair. All five
+# A material per corner, rather than one bitmask per terrain pair. All four
 # materials can meet in one display tile; workers read this immutable table.
 # Reuse every original grass/mud/water rectangle exactly, including variants.
-enum Surface { WATER, GRASS, MUD, SAND, WET_SAND }
-const COUNT = 5
+enum Surface { WATER, GRASS, MUD, SAND }
+const COUNT = 4
 const SAND_ART = preload("res://asset/terrain/beach-sand.png")
 
 static func key(a: int, b: int, c: int, d: int) -> int:
@@ -31,7 +31,7 @@ static func compile(original: Image, shores: Array, mud: Dictionary) -> Dictiona
 					for corner in range(4):
 						land |= int(materials[corner] != Surface.WATER) << corner
 						soil |= int(materials[corner] == Surface.MUD) << corner
-						beach = beach or materials[corner] >= Surface.SAND
+						beach = beach or materials[corner] == Surface.SAND
 					var id = key(a, b, c, d)
 					if not beach:
 						lookup[id] = mud[land | (soil << 4)] if soil else shores[land]
@@ -43,13 +43,12 @@ static func compile(original: Image, shores: Array, mud: Dictionary) -> Dictiona
 						for y in range(8):
 							for x in range(8):
 								# Keep the authored sea silhouette. Sandy coast pixels
-								# replace the vertical grassy bank with a flat damp lip.
+								# replace the vertical grassy bank with a flat sandy lip.
 								if image.get_pixel(x, y) == water:
 									continue
 								var material = _material_at(materials, x, y)
-								if material >= Surface.SAND:
-									var tile = variant + (2 if material == Surface.WET_SAND else 0)
-									image.set_pixel(x, y, art.get_pixel(tile * 8 + x, y))
+								if material == Surface.SAND:
+									image.set_pixel(x, y, art.get_pixel(variant * 8 + x, y))
 								elif material == Surface.MUD and image.get_pixel(x, y) == grass:
 									image.set_pixel(x, y, soil_image.get_pixel(x, y))
 						# Different corner keys can produce identical native pixels.
@@ -72,7 +71,7 @@ static func _material_at(materials: Array, x: int, y: int) -> int:
 	var u = (x + 0.5) / 8.0
 	var v = (y + 0.5) / 8.0
 	var weights = [(1.0 - u) * (1.0 - v), u * (1.0 - v), (1.0 - u) * v, u * v]
-	var totals = PackedFloat32Array([0, 0, 0, 0, 0])
+	var totals = PackedFloat32Array([0, 0, 0, 0])
 	for corner in range(4):
 		totals[materials[corner]] += weights[corner]
 	var best = Surface.GRASS

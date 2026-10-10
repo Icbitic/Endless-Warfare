@@ -25,7 +25,9 @@ sheet has no runtime dependency.
 `TerrainDecorationPipeline` classifies enclosed water against the complete
 island's exterior-ocean mask. Each chunk carries a 1,024-byte `water_bodies`
 buffer alongside authoritative elevation. Region assembly, cached decoration,
-worker snapshots and `ChunkCodec` preserve it. A partly loaded pond retains its
+worker snapshots and `ChunkCodec` preserve it. Before slicing, the native
+compositor resolves feature IDs for the entire finished land and enclosed-water
+footprint, so coarse planning boundaries cannot turn parts of a lake into ocean. A partly loaded pond retains its
 identity. Protocol version 3 requires this field; there is no old-format reader.
 
 `WaterSurfaceBuilder` consumes an immutable snapshot on a mesh worker. Two
@@ -60,7 +62,7 @@ Half a cell is removed from source-center distances on both sides, so shore
 distance measures from the coastline. Adjacent submerged depth extends onto
 banks: interpolation cannot invent a shallow shelf beside a deep cliff.
 At sandy shores the rounded distance field defines the moving waterline,
-including a few pixels of drawdown beyond the painted coast. The original sand
+including at most 0.75 native pixels of seaward drawdown. The original sand
 texture supplies exposed seabed grain. Other coastlines retain authored edges.
 Depth uses existing game units. Cosmetic motion never changes terrain, domains,
 saves or network state. Construction cannot change
@@ -76,7 +78,7 @@ One immutable 128×128 four-channel noise texture is compiled once and shared
 between renderers. A world seed offsets all surface fields consistently. Broad
 clarity and bottom patches vary colour across coves and shelves. The original
 damp sand texture continues beneath nearby ocean shallows. A shallow sandy
-fringe joins the thin beach sheet to cached bathymetry over four cells; deep
+fringe joins the thin beach sheet to cached bathymetry over twelve native pixels; deep
 cliffs keep their real depth. RGB absorption removes the bottom's red light
 first, then its grain fades into turquoise and deeper blue. Both sides of the
 painted waterline use the same optical model. Depth absorption stays continuous
@@ -108,14 +110,17 @@ leading sheet follows a ballistic curve: fast initial surge, constant effective
 uphill deceleration, zero velocity at its highest point, then slower accelerating
 backwash. Bed friction is tuned for readable game motion. Strong swash reaches
 up to 28 native pixels beyond the local waterline; broad variation makes unequal
-tongues along the bank. A few pixels of bank curvature and brief drawdown remove
-rigid cell plateaus between waves. Pond bank motion stays below 0.7 pixels.
+tongues along the bank. Bank variation and brief drawdown are bounded to 0.75
+native pixels seaward of the generated coast; waves cannot expose artificial
+sand headlands. Pond bank motion stays below 0.7 pixels.
 
-The terrain mask identifies both dry and damp sand separately. Wave reach
-selects what becomes wet, instead of clipping to prepainted damp tiles. Dry sand
-under the thin water sheet is normalized to the damp palette while retaining
-its grain; a static dry/damp tile boundary cannot cut across the wash. Retreat
-leaves temporary wet sand. The advancing front has a readable broken pixel lip,
+The terrain mask identifies one sand material. The current sheet and the last
+crest's reach determine wetness in three pixel-art tones, preserving the original
+grain; inland sand beyond the wave's reach retains its authored pixels. There
+is no dry/damp terrain boundary or saved wetness tile. Retreat leaves temporary
+wet sand. The shallow optical fringe blends back to authoritative bathymetry
+within twelve native pixels, avoiding a pale seabed tongue resembling dry land.
+The advancing front has a readable broken pixel lip,
 a translucent shoulder and a darker face; remaining foam moves with the bore
 and the returning sheet, fragments and fades. Foam retains a subdued first tone
 instead of disappearing below a coarse brightness threshold. Wave faces and
@@ -172,7 +177,7 @@ all disable object reflections:
 both field borders, authoritative depth and slope, sandy banks and exposed/lee
 coasts. `water_render_test.gd` measures incoming crest movement, sand coverage,
 residual wetness, protected inland sand and agreement between both render paths.
-It checks swash crossing the painted damp boundary, exposing the sandy seabed,
+It checks swash across uniformly authored sand, bounded seabed exposure,
 a connected crest crossing the waterline, rapid decelerating uprush, slower
 accelerating backwash, and strong breaking on a shallow steep coast. A controlled
 constant-noise fixture isolates dynamics from changing wind energy, measures

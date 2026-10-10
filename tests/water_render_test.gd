@@ -108,6 +108,7 @@ func _run() -> void:
 	await _check_breakers(world)
 	await _check_wave_sets()
 	await _check_coastal_dynamics()
+	await _check_large_pool()
 	await _check_rebase(world)
 	print("WATER_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; reflected_pixels=", changed, "; ", directory)
 	quit(0 if failures == 0 else 1)
@@ -127,14 +128,12 @@ func _check_sand_wash() -> void:
 	first.save_png(directory.path_join("wash-start.png"))
 	second.save_png(directory.path_join("wash-peak.png"))
 	var pattern: Image = load("res://asset/terrain/beach-sand.png").get_image()
-	var wet = {}
 	var dry = {}
 	for y in range(8):
 		for x in range(16):
 			dry[pattern.get_pixel(x, y).to_rgba32()] = true
-			wet[pattern.get_pixel(x + 16, y).to_rgba32()] = true
-	var moving_wet = 0
-	var moving_dry = 0
+	var moving_lower = 0
+	var moving_upper = 0
 	var inland_dry = 0
 	var affected_inland = 0
 	# This bare coast has no object/bridge pixels sharing the sand palette.
@@ -145,12 +144,13 @@ func _check_sand_wash() -> void:
 				inland_dry += 1
 				affected_inland += int(authored.get_pixel(x, y) != first.get_pixel(x, y) or authored.get_pixel(x, y) != second.get_pixel(x, y))
 			if first.get_pixel(x, y) != second.get_pixel(x, y):
-				moving_wet += int(wet.has(color))
-				moving_dry += int(dry.has(color))
-	check(moving_wet > 20 and moving_dry > 20, "swash crosses the prepainted damp boundary onto lower dry sand")
+				var cell_y = (y + 0.5) / 8.0
+				var coast = (76.0 + sin(cell_y * 0.075) * 5.0 + sin(cell_y * 0.19) * 2.0) * 8.0
+				moving_lower += int(dry.has(color) and coast - x < 16.0)
+				moving_upper += int(dry.has(color) and coast - x >= 16.0)
+	check(moving_lower > 20 and moving_upper > 20, "swash covers lower and upper parts of one uniformly authored sand material")
 	check(inland_dry > 20 and affected_inland == 0, "inland sand outside the wave's reach retains every authored pixel")
-	var sand = wet.duplicate()
-	sand.merge(dry)
+	var sand = dry
 	# Inspect coverage independently of color: a tint-only treatment cannot pass
 	# this check. The actual production shader exposes its water/wet/bed masks.
 	renderer._set_environment_parameter("water_coverage_debug", true)
@@ -173,7 +173,7 @@ func _check_sand_wash() -> void:
 				binary = binary and (pixel.r < 0.01 or pixel.r > 0.99)
 				count += int(pixel.r > 0.99)
 				if frame > 0:
-					receded_wet += int(masks[frame - 1].get_pixel(x, y).r > 0.99 and pixel.r < 0.01 and pixel.g > 0.99)
+					receded_wet += int(masks[frame - 1].get_pixel(x, y).r > 0.99 and pixel.r < 0.01 and pixel.g > 0.2)
 		covered.append(count)
 	check(binary, "shore coverage has crisp pixel edges rather than a blurred alpha fringe")
 	check(covered.max() - covered.min() > 100, "waves cover and uncover a measurable area of beach")
@@ -195,7 +195,7 @@ func _check_sand_wash() -> void:
 	await settle()
 	(await capture(2.8)).save_png(directory.path_join("sand-submerged.png"))
 	(await capture(4.5)).save_png(directory.path_join("sand-receded.png"))
-	print("WATER_SAND: wet_changes=", moving_wet, "; dry_changes=", moving_dry)
+	print("WATER_SAND: lower_changes=", moving_lower, "; upper_changes=", moving_upper)
 	print("WATER_COVERAGE: areas=", covered, "; receded_wet=", receded_wet, "; exposed_seabed=", exposed_seabed, "; fallback_mismatches=", mismatch)
 
 func _crest(image: Image, area: Rect2i) -> Vector2:
@@ -305,7 +305,7 @@ func _straight_coast(gradient: float) -> WorldData:
 					var cell = cx * 32 + x
 					var index = y * 32 + x
 					if cell < 64:
-						chunk.terrain[index] = WorldTypes.Tile.WET_SAND if cell == 63 else WorldTypes.Tile.SAND
+						chunk.terrain[index] = WorldTypes.Tile.SAND
 						chunk.elevation[index] = 3.0
 					else:
 						chunk.elevation[index] = -(0.5 + (cell - 64) * gradient)
@@ -396,6 +396,11 @@ func _check_coastal_dynamics() -> void:
 		check(offshore.y > 2.0 and inland.y > 2.0 and offshore.x > inland.x + 4.0, "one visible crest crosses the waterline into the beach surge")
 		print("WATER_ARRIVAL: offshore=", offshore, "; inland=", inland)
 	renderer._set_environment_parameter("water_wave_debug", false)
+	renderer._set_environment_parameter("water_coverage_debug", true)
+	for frame in range(24):
+		var edge = await capture(frame * 0.5)
+		check(edge.get_pixel(514, 384).r > 0.99, "retreat never invents a dry sand extension beyond the coast")
+	renderer._set_environment_parameter("water_coverage_debug", false)
 	renderer.bind_world(_straight_coast(2.4))
 	await settle()
 	renderer._set_environment_parameter("water_noise", steady)
@@ -419,10 +424,55 @@ func _check_coastal_dynamics() -> void:
 	print("WATER_BANK_BLEND: patch_jump=", patch_jump)
 	print("WATER_DYNAMICS: runup=", runups[peak], "; arrival_s=", arrival * 0.125, "; peak_s=", peak * 0.125, "; end_s=", end * 0.125, "; flow=", flows.min(), "..", flows.max(), "; steep_breaking=", steep.b)
 
+func _check_large_pool() -> void:
+	# Reproduce the reported patchwork lake: a complete basin covers several
+	# chunks and extends beyond the coarse feature-ID footprint. Feed it through
+	# the real native compositor and storage assembler before drawing.
+	var context = TerrainGenerationContext.new(128, 42, TerrainGenerationProfile.new())
+	for y in range(4, 124):
+		for x in range(4, 124):
+			if pow((x - 64.0) / 40.0, 2) + pow((y - 64.0) / 50.0, 2) >= 1.0:
+				context.land[y * 128 + x] = 1
+	var source = WorldData.new(128, 42)
+	TerrainDecorationPipeline.new()._materialize(source, context)
+	var heights = PackedFloat32Array()
+	heights.resize(128 * 128)
+	for cell in range(heights.size()):
+		heights[cell] = 3.0 if context.land[cell] != 0 else -3.0
+	var identities = PackedInt32Array()
+	identities.resize(heights.size())
+	for y in range(32, 96):
+		for x in range(48, 80):
+			identities[y * 128 + x] = 7
+	var bounds = Rect2i(0, 0, 128, 128)
+	var composed = TerrainKernel.new().compose_island_grid(Vector2i.ZERO, bounds.size, heights, identities, bounds, 7, heights, context.ocean_water())
+	var world = WorldData.new(128, 42)
+	world.chunks.assign(TerrainRegionAssembler.from_heights(bounds, composed.heights))
+	TerrainRegionAssembler.copy_island(world.chunks, {"world": source, "heights": heights}, {"bounds": bounds, "code": 7}, bounds, composed.features)
+	renderer.scale = Vector2.ONE * 0.6
+	renderer.position = Vector2(480, 336) - Vector2(512, 512) * 0.6
+	renderer.bind_world(world)
+	await settle()
+	renderer._set_environment_parameter("water_coast_debug", true)
+	var debug = await capture(10.0)
+	var checked = 0
+	var correct = true
+	for y in range(32, 96):
+		for x in range(36, 92):
+			var pixel = debug.get_pixelv(Vector2i(renderer.position + (Vector2(x, y) * 8.0 + Vector2(4, 4)) * renderer.scale))
+			correct = correct and pixel.b > 0.99 and pixel.r < 0.01 and pixel.g < 0.01
+			checked += 1
+	check(correct, "a large pool retains pond styling across every chunk and coarse-ID boundary")
+	debug.save_png(directory.path_join("large-pool-identity.png"))
+	renderer._set_environment_parameter("water_coast_debug", false)
+	(await capture(10.0)).save_png(directory.path_join("large-pool.png"))
+	print("WATER_LARGE_POOL: verified_pixels=", checked)
+
 func _check_rebase(world: WorldData) -> void:
 	# Reuse the known shoreline in an unbounded address space, so this compares
 	# actual waves and reflected objects rather than an inland camera position.
 	world.map_size = 0
+	renderer.scale = Vector2.ONE
 	renderer.position = Vector2.ZERO
 	renderer.foliage_lighting = true
 	renderer.procedural_grass = true
@@ -455,7 +505,7 @@ func fixture() -> WorldData:
 			var chunk: WorldChunkData = world.chunks[coords]
 			if land:
 				var sand = x > coast - 5.0 or y > 77
-				chunk.terrain[index] = (WorldTypes.Tile.WET_SAND if x > coast - 2.5 or y > 79 else WorldTypes.Tile.SAND) if sand else WorldTypes.Tile.LAND
+				chunk.terrain[index] = WorldTypes.Tile.SAND if sand else WorldTypes.Tile.LAND
 				chunk.elevation[index] = 3.0
 			elif pond < 1.0:
 				chunk.water_bodies[index] = WorldTypes.WaterBody.POND

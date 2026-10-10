@@ -414,7 +414,7 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 	for y in range(size):
 		for x in range(size):
 			var terrain = world.get_cell(x, y, 0)
-			check(terrain in [WorldTypes.Tile.LAND, WorldTypes.Tile.WATER, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND], "natural terrain uses grass, mud, sand, damp sand and water definitions")
+			check(terrain in [WorldTypes.Tile.LAND, WorldTypes.Tile.WATER, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND], "natural terrain uses grass, mud, sand and water definitions")
 			walkable[y * size + x] = int(world.is_walkable(Vector2i(x, y)))
 			if terrain != WorldTypes.Tile.WATER:
 				land_count += 1
@@ -442,7 +442,7 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 	for coords in world.chunks:
 		for local in world.chunks[coords].objects:
 			var pos = coords * WorldTypes.CHUNK_SIZE + Vector2i(local.x, local.y)
-			check(world.get_cell(pos.x, pos.y, 0) in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND] or (local.z == WorldTypes.Layer.PATH and world.chunks[coords].objects[local] == WorldTypes.Tile.BRIDGE), "only bridge decks may occupy water")
+			check(world.get_cell(pos.x, pos.y, 0) in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND] or (local.z == WorldTypes.Layer.PATH and world.chunks[coords].objects[local] == WorldTypes.Tile.BRIDGE), "only bridge decks may occupy water")
 			if local.z == WorldTypes.Layer.PATH:
 				check(reached[pos.y * size + pos.x] != 0 and pos.distance_squared_to(center) > path_clearance * path_clearance, "ruin paths are accessible and keep the starting area clear")
 				check(not (world.has_cell(pos.x + 1, pos.y, WorldTypes.Layer.PATH) and world.has_cell(pos.x, pos.y + 1, WorldTypes.Layer.PATH) and world.has_cell(pos.x + 1, pos.y + 1, WorldTypes.Layer.PATH)), "ruin paths remain one cell wide through bends")

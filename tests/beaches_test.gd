@@ -1,6 +1,6 @@
 extends SceneTree
 
-const GROUND = [WorldTypes.Tile.WATER, WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]
+const GROUND = [WorldTypes.Tile.WATER, WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND]
 var failures = 0
 
 func _initialize() -> void:
@@ -15,6 +15,7 @@ func _run() -> void:
 	for seed_value in [1, 42, 12345, 99]:
 		_check_generation(seed_value)
 	_check_coherent_strands()
+	_check_bathymetry()
 	_check_profile()
 	_check_materials()
 	print("BEACHES_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
@@ -28,19 +29,19 @@ func _check_generation(seed_value: int) -> void:
 	profile.beach_density = 0.0
 	var without_beaches = IslandFixture.create(seed_value, profile)
 	var original: WorldData = without_beaches.world
-	check(without_beaches.report.beaches.sand_cells == 0 and without_beaches.report.beaches.wet_sand_cells == 0, "beaches can be disabled")
+	check(without_beaches.report.beaches.sand_cells == 0, "beaches can be disabled")
 	var context = TerrainGenerationContext.new(world.map_size, world.world_seed, profile)
 	for y in range(world.map_size):
 		for x in range(world.map_size):
 			context.land[y * context.size + x] = int(world.get_cell(x, y, 0) != WorldTypes.Tile.WATER)
 	var ocean = context.ocean_water()
-	var dry = 0
-	var wet = 0
+	var habitat = context.habitat()
+	var sand = 0
 	var pools = 0
 	var same_geography = true
 	var coast_only = true
-	var clear_wet = true
-	var sparse_dry = 0
+	var clear_lower = true
+	var plants = 0
 	var supports = true
 	var pool_banks = true
 	for y in range(context.size):
@@ -53,14 +54,13 @@ func _check_generation(seed_value: int) -> void:
 					for dy in range(-2, 3):
 						for dx in range(-2, 3):
 							var neighbor = world.get_cell(x + dx, y + dy, 0)
-							pool_banks = pool_banks and neighbor not in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]
+							pool_banks = pool_banks and neighbor != WorldTypes.Tile.SAND
 				continue
-			if tile not in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]:
+			if tile != WorldTypes.Tile.SAND:
 				continue
-			dry += int(tile == WorldTypes.Tile.SAND)
-			wet += int(tile == WorldTypes.Tile.WET_SAND)
-			clear_wet = clear_wet and (tile != WorldTypes.Tile.WET_SAND or not world.has_cell(x, y, WorldTypes.Layer.PLANT))
-			sparse_dry += int(tile == WorldTypes.Tile.SAND and world.has_cell(x, y, WorldTypes.Layer.PLANT))
+			sand += 1
+			clear_lower = clear_lower and (habitat.coast_distance[y * context.size + x] > 2 or not world.has_cell(x, y, WorldTypes.Layer.PLANT))
+			plants += int(world.has_cell(x, y, WorldTypes.Layer.PLANT))
 			supports = supports and world.content.flag(tile, "walkable") and world.content.flag(tile, "supports_objects")
 			var nearby = false
 			for dy in range(-6, 7):
@@ -69,49 +69,36 @@ func _check_generation(seed_value: int) -> void:
 						continue
 					nearby = nearby or ocean[(y + dy) * context.size + x + dx] != 0
 			coast_only = coast_only and nearby
-	check(dry == reported.sand_cells and wet == reported.wet_sand_cells and dry > 100 and wet > 100, "seed %d contains reported wet and dry beach stretches" % seed_value)
-	check(dry + wet < context.size * context.size * 0.08, "beaches remain a sparse part of the world")
+	check(sand == reported.sand_cells and sand > 100, "seed %d contains the reported single-material beach stretches" % seed_value)
+	check(sand < context.size * context.size * 0.08, "beaches remain a sparse part of the world")
 	check(same_geography and coast_only, "beaches preserve islands and remain within six cells of ocean water")
 	check(pools > 0 and pool_banks, "enclosed pools retain their original muddy/grass banks")
-	check(clear_wet and sparse_dry < dry * 0.02 and supports, "wet sand stays clear; dry sand has sparse vegetation and supports construction")
-	print("BEACHES_GENERATION: seed=", seed_value, "; dry=", dry, "; wet=", wet, "; ms=", generated.report.timings_ms.beaches_ms)
+	check(clear_lower and plants < sand * 0.02 and supports, "lower sand stays clear; upper beaches have sparse vegetation and supports construction")
+	print("BEACHES_GENERATION: seed=", seed_value, "; sand=", sand, "; ms=", generated.report.timings_ms.beaches_ms)
 
 func _check_coherent_strands() -> void:
 	var context = TerrainGenerationContext.new(32, 42, TerrainGenerationProfile.new())
-	context.center = Vector2i(8, 8)
-	context.clearing_radius = 0
 	for y in range(4, 28):
 		for x in range(4, 25):
 			context.land[y * 32 + x] = 1
-	context.land[10 * 32 + 23] = 0 # An enclosed pool near the ocean.
-	var beach = PackedByteArray()
-	beach.resize(32 * 32)
-	var candidates = PackedInt32Array()
-	for y in range(8, 24):
-		for x in range(20, 25):
-			var cell = y * 32 + x
-			if context.land[cell] != 0:
-				beach[cell] = 1
-				candidates.append(cell)
-	for x in range(22, 25):
-		beach[14 * 32 + x] = 0 # A one-cell grass finger interrupts the strand.
-	for y in range(18, 21):
-		for x in range(22, 25):
-			beach[y * 32 + x] = 0 # A broad grassy headland should remain.
-	beach[10 * 32 + 22] = 0 # The pool buffer must remain protected.
-	var land_before = context.land.duplicate()
-	var planned_before = beach.duplicate()
-	var pass_beaches = BeachesPass.new()
-	var closed = pass_beaches._close_strands(beach, context.ocean_water(), candidates, context)
-	for x in range(22, 25):
-		check(closed[14 * 32 + x] == 1, "narrow grass fingers beside a beach become coherent sand")
-	check(closed[19 * 32 + 23] == 0, "broad grassy headlands retain their character")
-	check(closed[10 * 32 + 22] == 0, "strand repair respects the pool buffer")
-	check(context.land == land_before and beach == planned_before, "strand planning preserves geography and its immutable input")
-	candidates.reverse()
-	check(closed == pass_beaches._close_strands(beach, context.ocean_water(), candidates, context), "strand repair does not depend on coastal traversal order")
-	context.center = Vector2i(24, 14)
-	check(pass_beaches._close_strands(beach, context.ocean_water(), candidates, context)[14 * 32 + 24] == 0, "strand repair protects the starting clearing")
+	var seeds = PackedInt32Array()
+	var widths = PackedFloat32Array()
+	for y in range(6, 25):
+		seeds.append(y * 32 + 24)
+		# A two-cell interruption is joined, a broad grassy headland survives.
+		widths.append(0.0 if y in [10, 11] or (y >= 16 and y <= 22) else 3.1)
+	var before = context.land.duplicate()
+	var kernel = TerrainKernel.new()
+	var beach = kernel.shore_band(Vector2i.ONE * 32, context.land, seeds, widths)
+	check(beach[10 * 32 + 24] == 1 and beach[11 * 32 + 23] == 1, "overlapping coast stretches close narrow grass interruptions")
+	check(beach[19 * 32 + 24] == 0, "broad grassy headlands survive between strands")
+	check(beach[4 * 32 + 24] == 1 and beach[4 * 32 + 21] == 0, "strand ends taper into arcs instead of rectangular caps")
+	check(context.land == before, "beach planning cannot extend the island into water")
+	seeds.reverse()
+	widths.reverse()
+	check(beach == kernel.shore_band(Vector2i.ONE * 32, context.land, seeds, widths), "beach planning is independent of traversal order")
+	for invalid in [-1.0, NAN, 17.0]:
+		check(kernel.shore_band(Vector2i.ONE * 32, context.land, PackedInt32Array([200]), PackedFloat32Array([invalid])).is_empty(), "invalid beach widths fail closed")
 
 func _check_profile() -> void:
 	for density in [-1.0, 4.0, INF]:
@@ -119,10 +106,40 @@ func _check_profile() -> void:
 		invalid.beach_density = density
 		check(TerrainGenerationProfile.from_dictionary(invalid) == null, "invalid beach density rejected")
 
+func _check_bathymetry() -> void:
+	var context = TerrainGenerationContext.new(64, 42, TerrainGenerationProfile.new())
+	context.center = Vector2i(12, 32)
+	context.clearing_radius = 0
+	for y in range(4, 60):
+		for x in range(4, 32):
+			context.land[y * 64 + x] = 1
+	context.find_islands()
+	var heights = PackedFloat32Array()
+	heights.resize(64 * 64)
+	var generated = []
+	for gradient in [0.4, 6.0]:
+		for y in range(64):
+			for x in range(64):
+				heights[y * 64 + x] = 3.0 if context.land[y * 64 + x] != 0 else -(0.5 + maxf(0.0, x - 32) * gradient)
+		var world = WorldData.new(64, 42)
+		TerrainDecorationPipeline.new()._materialize(world, context)
+		var before = heights.duplicate()
+		BeachesPass.new().generate(world, context, heights)
+		var sand = 0
+		for y in range(10, 54):
+			for x in range(26, 32):
+				sand += int(world.get_cell(x, y, 0) == WorldTypes.Tile.SAND)
+		generated.append(sand)
+		check(heights == before, "beach placement cannot modify the shared depth field")
+	check(generated[0] > 20 and generated[1] == 0, "the same coastline supports beaches on a gentle shelf and keeps steep drop-offs as banks")
+	var ocean = context.ocean_water()
+	for point in [Vector2i(31, 18), Vector2i(31, 32), Vector2i(31, 48)]:
+		check(BeachesPass.new()._shelf_suitability(point, 64, ocean, heights) == 0.0, "steep seabed suppresses sandy strands independently of noise")
+
 func _check_materials() -> void:
 	var registry = ContentCatalog.new()
 	var visuals = TileVisuals.new(registry)
-	check(visuals.valid and visuals._terrain_blend_lookup.size() == 625, "all five-material corners compile")
+	check(visuals.valid and visuals._terrain_blend_lookup.size() == 256, "all four-material corners compile")
 	var atlas = visuals.texture.get_image()
 	var original: Image = load("res://asset/Tiles.png").get_image()
 	original.convert(Image.FORMAT_RGBA8)
@@ -130,13 +147,13 @@ func _check_materials() -> void:
 	var water = original.get_pixel(64, 24)
 	var patterns: Image = load("res://asset/terrain/beach-sand.png").get_image()
 	var palette = {}
-	for x in range(patterns.get_width()):
+	for x in range(16):
 		for y in range(8):
 			palette[patterns.get_pixel(x, y).to_rgba32()] = true
-	for a in range(5):
-		for b in range(5):
-			for c in range(5):
-				for d in range(5):
+	for a in range(4):
+		for b in range(4):
+			for c in range(4):
+				for d in range(4):
 					var materials = [a, b, c, d]
 					var land = 0
 					var soil = 0
@@ -160,7 +177,6 @@ func _check_materials() -> void:
 							for x in range(8):
 								check(palette.has(image.get_pixel(x, y).to_rgba32()), "beaches contain only the separate sand palette")
 	var world = WorldData.new(32, 1, registry)
-	for tile in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]:
-		check(WorldCommands.place_tile(world, Vector2i(8, 8), tile) == OK and world.is_walkable(Vector2i(8, 8)), "sand participate in navigation")
-		check(WorldCommands.place_tile(world, Vector2i(8, 8), WorldTypes.Tile.CLEAN_FLOOR) == OK, "sand supports floors")
+	check(WorldCommands.place_tile(world, Vector2i(8, 8), WorldTypes.Tile.SAND) == OK and world.is_walkable(Vector2i(8, 8)), "sand participates in navigation")
+	check(WorldCommands.place_tile(world, Vector2i(8, 8), WorldTypes.Tile.CLEAN_FLOOR) == OK, "sand supports floors")
 	print("BEACHES_ATLAS: ", visuals.texture_size, "; combinations=", visuals._terrain_blend_lookup.size())

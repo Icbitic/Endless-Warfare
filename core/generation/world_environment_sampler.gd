@@ -20,14 +20,21 @@ static func sample(origin: Vector2i, size: Vector2i, seed_value: int, profile: T
 		if recipes.is_empty():
 			continue
 		var identities = kernel.feature_grid(origin, size, [region], stride)
+		var records = []
 		for recipe in recipes:
 			if not recipe.bounds.intersects(area):
 				continue
 			var geometry = IslandGeometry.baseline(recipe, seed_value, profile, region)
-			heights = kernel.compose_height_grid(origin, size, heights, identities, recipe.bounds, recipe.code, geometry.heights, stride)
+			var composed = kernel.compose_island_grid(origin, size, heights, identities, recipe.bounds, recipe.code, geometry.heights, geometry.ocean, stride)
+			assert(not composed.is_empty(), "Native environment composition failed")
+			heights = composed.heights
+			identities = composed.features
 			assert(heights.size() == size.x * size.y, "Native environment composition failed")
 			# Retain compact footprints, not every full island buffer. Eviction
 			# must bound working memory even when sampling a whole archipelago.
-			landforms.append({"recipe": recipe, "region": region, "land_cells": geometry.land_cells,
-				"land_chunks": geometry.land_chunks, "identities": identities})
+			records.append({"recipe": recipe, "region": region, "land_cells": geometry.land_cells,
+				"land_chunks": geometry.land_chunks})
+		for record in records:
+			record.identities = identities
+			landforms.append(record)
 	return {"heights": heights, "landforms": landforms}

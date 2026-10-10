@@ -37,7 +37,7 @@ func _run() -> void:
 			var height: float = source.heights[y * image.get_width() + x]
 			var tile = source.world.get_cell(x, y, 0)
 			var color = _color(height)
-			if tile in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]:
+			if tile == WorldTypes.Tile.SAND:
 				color = Color("e8cc8c") if tile == WorldTypes.Tile.SAND else Color("bba77a")
 			elif tile == WorldTypes.Tile.MUD:
 				color = Color("82724e")
@@ -194,7 +194,7 @@ func _silhouettes(directory: String) -> void:
 				if tile == WorldTypes.Tile.WATER:
 					continue
 				var color = _color(feature.heights[y * world.map_size + x])
-				if tile in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]:
+				if tile == WorldTypes.Tile.SAND:
 					color = Color("e8cc8c") if tile == WorldTypes.Tile.SAND else Color("bba77a")
 				image.set_pixel(x, y, color)
 		var shape: Rect2i = feature.report.islands[0].bounds

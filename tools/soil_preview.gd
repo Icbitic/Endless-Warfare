@@ -112,7 +112,7 @@ func _focus(world: WorldData, context: TerrainGenerationContext, habitat: Terrai
 		for y in range(maxi(0, pos.y - 8), mini(context.size, pos.y + 9)):
 			for x in range(maxi(0, pos.x - 8), mini(context.size, pos.x + 9)):
 				var ground = world.get_cell(x, y, 0)
-				var preferred = ground == WorldTypes.Tile.MUD if pool else ground in [WorldTypes.Tile.SAND, WorldTypes.Tile.WET_SAND]
+				var preferred = ground == WorldTypes.Tile.MUD if pool else ground == WorldTypes.Tile.SAND
 				score += 3.0 if preferred else 0.0
 				score += 0.1 if ground == WorldTypes.Tile.LAND else 0.0
 		if score > best_score:

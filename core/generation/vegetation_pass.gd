@@ -29,7 +29,7 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 			if roll >= candidate_limit:
 				continue
 			var ground = world.get_cell(x, y, WorldTypes.Layer.TERRAIN)
-			if ground == WorldTypes.Tile.WET_SAND or not world.content.flag(ground, "supports_objects"):
+			if (ground == WorldTypes.Tile.SAND and habitat.coast_distance[cell] <= 2) or not world.content.flag(ground, "supports_objects"):
 				continue
 			var woodland = clampf((forest.get_noise_2d(x, y) + 0.15) * 1.7, 0.0, 1.0)
 			var wetness = habitat.moisture[cell]
