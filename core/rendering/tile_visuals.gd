@@ -328,11 +328,13 @@ func _compile_receiver_masks() -> void:
 	for options in _terrain_blend_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
-	# One packed mask: R meadow, G natural mud, B sand. Wetness belongs to water.
+	# R meadow, G natural mud, B sand, A natural bank. Wetness belongs to water.
 	# Regions are canonical terrain only, so identical colours in an object sprite,
 	# road, farm bed or floor cannot accidentally inherit surface treatments.
-	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGB8)
-	surface.fill(Color.BLACK)
+	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8)
+	# Godot's named TRANSPARENT is white with zero alpha. All four mask
+	# channels must be zero outside terrain, including opaque overlay artwork.
+	surface.fill(Color(0, 0, 0, 0))
 	var grass = image.get_pixel(0, 0)
 	var material = TerrainBlendAtlas.Surface.MUD
 	var mud_region: Rect2 = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
@@ -364,6 +366,10 @@ func _compile_receiver_masks() -> void:
 			for frame in range(EnvironmentAnimationAtlas.FRAMES):
 				regions_to_mark.append(Rect2(animation.region.position + Vector2(0, frame * 8), Vector2(8, 8)))
 		for target in regions_to_mark:
+			var muddy_bank = false
+			for y in range(8):
+				for x in range(8):
+					muddy_bank = muddy_bank or image.get_pixelv(Vector2i(target.position) + Vector2i(x, y)) == mud
 			for y in range(8):
 				for x in range(8):
 					var point = Vector2i(target.position) + Vector2i(x, y)
@@ -371,7 +377,12 @@ func _compile_receiver_masks() -> void:
 					var meadow = pixel == grass or pixel.to_rgba32() in blade_colors
 					# The wave's reach determines which sand gets wet. Clipping to
 					# prepainted damp tiles made the advancing edge a rigid staircase.
-					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), sand_colors.get(pixel.to_rgba32(), 0.0)))
+					var beach = sand_colors.get(pixel.to_rgba32(), 0.0)
+					var bank = not meadow and pixel != mud and beach == 0.0 and pixel != water_color
+					# Fractional R/G retain the bank's land material without enabling
+					# meadow blades or mud relief on its old painted face.
+					surface.set_pixelv(point, Color(0.25 if bank and not muddy_bank else float(meadow),
+						0.25 if bank and muddy_bank else float(pixel == mud), beach, float(bank)))
 	terrain_surface_mask = ImageTexture.create_from_image(surface)
 
 func grass_mask(region: Rect2) -> PackedByteArray:

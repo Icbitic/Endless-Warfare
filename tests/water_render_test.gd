@@ -108,6 +108,7 @@ func _run() -> void:
 	await _check_breakers(world)
 	await _check_wave_sets()
 	await _check_coastal_dynamics()
+	await _check_natural_banks()
 	await _check_seabed_field()
 	await _check_large_pool()
 	await _check_rebase(world)
@@ -137,20 +138,23 @@ func _check_sand_wash() -> void:
 	var moving_upper = 0
 	var inland_dry = 0
 	var affected_inland = 0
+	var improved_grain = 0
 	# This bare coast has no object/bridge pixels sharing the sand palette.
 	for y in range(30 * 8, 42 * 8):
 		for x in range(70 * 8, 84 * 8):
 			var color = authored.get_pixel(x, y).to_rgba32()
 			if dry.has(color) and Rect2i(74 * 8, 32 * 8, 4, 3 * 8).has_point(Vector2i(x, y)):
 				inland_dry += 1
-				affected_inland += int(authored.get_pixel(x, y) != first.get_pixel(x, y) or authored.get_pixel(x, y) != second.get_pixel(x, y))
+				affected_inland += int(first.get_pixel(x, y) != second.get_pixel(x, y))
+				improved_grain += int(authored.get_pixel(x, y) != first.get_pixel(x, y))
 			if first.get_pixel(x, y) != second.get_pixel(x, y):
 				var cell_y = (y + 0.5) / 8.0
 				var coast = (76.0 + sin(cell_y * 0.075) * 5.0 + sin(cell_y * 0.19) * 2.0) * 8.0
 				moving_lower += int(dry.has(color) and coast - x < 16.0)
 				moving_upper += int(dry.has(color) and coast - x >= 16.0)
 	check(moving_lower > 20 and moving_upper > 20, "swash covers lower and upper parts of one uniformly authored sand material")
-	check(inland_dry > 20 and affected_inland == 0, "inland sand outside the wave's reach retains every authored pixel")
+	check(inland_dry > 20 and affected_inland == 0, "inland sand grain stays stationary and dry outside the wave's reach")
+	check(improved_grain > 20, "the sand surface replaces the short spot repeat with finer world-space grain")
 	var sand = dry
 	# Inspect coverage independently of color: a tint-only treatment cannot pass
 	# this check. The actual production shader exposes its water/wet/bed masks.
@@ -400,13 +404,21 @@ func _check_coastal_dynamics() -> void:
 		print("WATER_ARRIVAL: offshore=", offshore, "; inland=", inland)
 	renderer._set_environment_parameter("water_wave_debug", false)
 	renderer._set_environment_parameter("water_coverage_debug", true)
+	# One strong crest followed by weak sets: the weak waves cannot re-wet the
+	# upper footprint. This exercises evaporation, not a perpetually wet coast.
+	var pulse = Image.create(512, 1, false, Image.FORMAT_RGBA8)
+	var launch_u = 512.0 / 2048.0 + 37.0 / 256.0 - arrival * 0.125 / 240.0
+	for x in range(512):
+		var strong = absf((x + 0.5) / 512.0 - launch_u) < 0.008
+		pulse.set_pixel(x, 0, Color(0.6, 0.6, 0.9 if strong else 0.05, 0.9))
+	renderer._set_environment_parameter("water_noise", ImageTexture.create_from_image(pulse))
 	var highest = await capture(peak * 0.125)
 	var wet_footprint = PackedInt32Array()
 	for x in range(480, 508):
 		if highest.get_pixel(x, 384).g > 0.99:
 			wet_footprint.append(x)
 	var retained_wet = 0
-	var dried_wet = 0
+	var rollover_wet = 0
 	for frame in range(24):
 		var edge = await capture(frame * 0.5)
 		check(edge.get_pixel(514, 384).r > 0.99, "retreat never invents a dry sand extension beyond the coast")
@@ -418,10 +430,21 @@ func _check_coastal_dynamics() -> void:
 				retained_wet = count
 				edge.save_png(directory.path_join("drying-footprint.png"))
 			else:
-				dried_wet = count
+				rollover_wet = count
 	check(wet_footprint.size() > 10 and retained_wet >= wet_footprint.size() - 2, "backwash leaves the highest wetted footprint in place while its colour fades")
-	check(dried_wet < wet_footprint.size() * 0.5, "the retained footprint dries before the next arriving wave")
-	print("WATER_DRYING: peak_cells=", wet_footprint.size(), "; retained=", retained_wet, "; remaining=", dried_wet)
+	check(rollover_wet >= wet_footprint.size() - 2, "the next wave cycle retains the previous crest's damp footprint")
+	var lingering = await capture(20.0)
+	var evaporated = await capture(36.0)
+	var upper = wet_footprint.slice(0, wet_footprint.size() / 3)
+	var damp_upper = 0
+	var dry_upper = 0
+	for x in upper:
+		damp_upper += int(lingering.get_pixel(x, 384).g > 0.99)
+		dry_upper += int(evaporated.get_pixel(x, 384).g < 0.01)
+	check(upper.size() >= 4 and damp_upper == upper.size() and dry_upper == upper.size(), "upper sand remains damp across several swells and eventually dries during a lull")
+	lingering.save_png(directory.path_join("sand-damp-after-20-seconds.png"))
+	evaporated.save_png(directory.path_join("sand-dry-after-lull.png"))
+	print("WATER_DRYING: peak_cells=", wet_footprint.size(), "; retained=", retained_wet, "; rollover=", rollover_wet, "; upper_damp_at_20=", damp_upper, "; upper_dry_at_36=", dry_upper)
 	renderer._set_environment_parameter("water_coverage_debug", false)
 	renderer.bind_world(_straight_coast(2.4))
 	await settle()
@@ -445,6 +468,62 @@ func _check_coastal_dynamics() -> void:
 	renderer._set_environment_parameter("water_noise", WaterVisuals.noise_texture())
 	print("WATER_BANK_BLEND: patch_jump=", patch_jump)
 	print("WATER_DYNAMICS: runup=", runups[peak], "; arrival_s=", arrival * 0.125, "; peak_s=", peak * 0.125, "; end_s=", end * 0.125, "; flow=", flows.min(), "..", flows.max(), "; steep_breaking=", steep.b)
+
+func _check_natural_banks() -> void:
+	# A stepped grassy bank like the reported corner, including a chunk seam.
+	var world = _straight_coast(1.2)
+	for coords in world.chunks:
+		var chunk: WorldChunkData = world.chunks[coords]
+		for y in range(32):
+			for x in range(32):
+				var pos: Vector2i = coords * 32 + Vector2i(x, y)
+				var index = y * 32 + x
+				var land = pos.x < (56 if pos.y < 48 else 64)
+				chunk.terrain[index] = WorldTypes.Tile.LAND if land else WorldTypes.Tile.WATER
+				chunk.elevation[index] = 3.0 if land else -2.0
+	renderer.procedural_grass = false
+	renderer.water_reflections = false
+	renderer.bind_world(world)
+	await settle()
+	renderer._set_environment_parameter("meadow_enabled", false)
+	renderer.environmental_animation = false
+	renderer.water_effects = false
+	var authored = await capture(0.0)
+	renderer.water_effects = true
+	var styled = await capture(0.0)
+	authored.save_png(directory.path_join("authored-grass-bank.png"))
+	var area = Rect2i(440, 352, 80, 160)
+	var legacy = 0
+	var replaced = 0
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var color = authored.get_pixel(x, y)
+			if color.r > color.g and color.g > color.b and color.r < 0.6:
+				legacy += 1
+				replaced += int(styled.get_pixel(x, y) != color)
+	check(legacy > 30 and replaced == legacy, "natural banks replace the dark atlas overhang around straight edges and corners")
+	print("WATER_NATURAL_BANK: legacy=", legacy, "; replaced=", replaced)
+	check(differences(authored, styled, Rect2i(400, 400, 24, 96)) == 0, "coast styling leaves inland grass unchanged")
+	styled.save_png(directory.path_join("natural-grass-bank.png"))
+	renderer.volumetric_foliage = false
+	await settle()
+	var fallback = await capture(0.0)
+	fallback.save_png(directory.path_join("natural-grass-bank-fallback.png"))
+	var mismatch = differences(styled, fallback, area)
+	var maximum_error = 0.0
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var a = styled.get_pixel(x, y)
+			var b = fallback.get_pixel(x, y)
+			maximum_error = maxf(maximum_error, maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))))
+	# Spatial palette conversion and the canvas pass can round smooth water
+	# tones to opposite bytes. An edge/material disagreement is much larger.
+	check(maximum_error <= 1.01 / 255.0, "both render paths agree on the bank's soil lip and rounded water edge within one colour byte")
+	print("WATER_NATURAL_BANK: fallback_mismatches=", mismatch, "; maximum_error=", maximum_error)
+	renderer.volumetric_foliage = true
+	await settle()
+	renderer._set_environment_parameter("meadow_enabled", true)
+	renderer.environmental_animation = true
 
 func _check_seabed_field() -> void:
 	# Opposing grassy/sandy shores share a flat submerged channel. Its middle

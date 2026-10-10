@@ -65,22 +65,30 @@ void fragment() {
 		safe_uv += frame_offset;
 	}
 	vec4 pixel = texture(TEXTURE, safe_uv);
-	if (mud_detail_enabled && motion.w < 3.5 && texture(terrain_surface_mask, safe_uv).g > 0.5) {
-		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE + vec2(0.001));
+	vec2 world_pixel = motion.xy + floor((UV - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE + vec2(0.001));
+	vec4 surface = texture(terrain_surface_mask, safe_uv);
+	vec2 field_uv = water_field_uv(local_point);
+	float shore = water_effects && motion.w < 3.5 ? (texture(water_field, field_uv).g - 0.5) * 224.0 : -112.0;
+	if (mud_detail_enabled && motion.w < 3.5 && surface.g > 0.5 && shore < -4.0) {
 		vec3 normal;
-		mud_surface(point, pixel.rgb, pixel.rgb, normal);
+		mud_surface(world_pixel, pixel.rgb, pixel.rgb, normal);
 		if (foliage_lighting && length(normal.xz) > 0.001) {
 			pixel.rgb *= mud_relief_light(normal, normalize(vec3(mud_sun_slope.x, 1.0, mud_sun_slope.y * 1.2207745888)));
 		}
 	}
-	vec2 world_pixel = motion.xy + floor((UV - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE + vec2(0.001));
-	float sand = texture(terrain_surface_mask, safe_uv).b;
+	float sand = surface.b;
 	bool beach = motion.w < 3.5 && sand > 0.25;
 	bool sea = motion.w > 0.5 && motion.w < 2.5 && is_water(pixel);
+	if (water_effects && motion.w < 3.5 && !beach && !sea) {
+		if (shore > -8.0 && shore < 8.0 && (surface.a > 0.5 || max(surface.r, surface.g) > 0.5)) {
+			vec3 ground = surface.a > 0.5 ? (surface.g > 0.1 ? bank_mud_color : bank_grass_color) : pixel.rgb;
+			water_bank(world_pixel, field_uv, ground, pixel.rgb, sea);
+		}
+	}
 	if (water_effects && (sea || beach)) {
 		vec2 distortion;
 		float reflection_amount;
-		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), pixel.rgb, float(beach), distortion, reflection_amount);
+		pixel.rgb = water_surface(world_pixel, field_uv, float(beach), distortion, reflection_amount);
 	}
 	COLOR = pixel * tint;
 }

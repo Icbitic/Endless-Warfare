@@ -63,6 +63,7 @@ func _run() -> void:
 	check(max_step < 32.0, "deep-ocean gradients remain smooth between samples")
 	_check_native_grids()
 	_check_elevation_curves()
+	_check_coast_detail()
 	_check_native_geometry()
 	_check_coastal_profiles()
 	_check_final_domain_depth()
@@ -118,6 +119,37 @@ func _check_elevation_curves() -> void:
 		submerged = submerged and value <= -79.999
 	check(submerged, "curving the depth field cannot raise a submerged channel into a phantom island")
 	print("ELEVATION_CURVES: max_grid_gradient_jump=", max_kink)
+
+func _check_coast_detail() -> void:
+	# The same originally straight contour at very different slopes. Fine
+	# coastline detail must remain visible on steep banks, without cutting the
+	# finished land mask or depending on the grid query's origin/order.
+	var spans = []
+	for gradient in [0.7, 4.0, 12.0]:
+		var heights = PackedFloat32Array()
+		var features = PackedInt32Array()
+		for y in range(9):
+			for x in range(9):
+				heights.append((40.0 - x * 16.0) * gradient)
+				features.append(1 if x * 16 < 40 else 0)
+		var arch = {"seed": 42, "field_origin": Vector2i.ZERO, "field_size": Vector2i(9, 9),
+			"center": Vector2i(32, 64), "reach": 4096, "elevation": heights, "field_features": features}
+		var kernel = TerrainKernel.new()
+		var grid = kernel.elevation_grid(Vector2i(24, 16), Vector2i(33, 96), 42, [arch])
+		var low = 1000
+		var high = -1000
+		for y in range(96):
+			var coast = -1
+			for x in range(33):
+				if grid[y * 33 + x] > 0.0:
+					coast = 24 + x
+			low = mini(low, coast)
+			high = maxi(high, coast)
+		var row = kernel.elevation_grid(Vector2i(24, 63), Vector2i(33, 1), 42, [arch])
+		check(row == grid.slice(47 * 33, 48 * 33), "coastal detail agrees between independent regional queries")
+		check(high - low >= 3 and low >= 31 and high <= 48, "fine shoreline bends remain visible and bounded on both gentle and steep slopes")
+		spans.append(high - low)
+	print("COAST_DETAIL: contour_spans=", spans)
 
 func _context(source: Dictionary, profile: TerrainGenerationProfile) -> TerrainGenerationContext:
 	var context = TerrainGenerationContext.new(source.world.map_size, source.world.world_seed, profile)

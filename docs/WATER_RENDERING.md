@@ -10,6 +10,13 @@ sand, then drain back to expose a damp bank and a shallow sandy fringe. Inland
 sand stays dry. The compiled mask protects other ground, floors and bridges.
 Original terrain PNGs are unchanged.
 
+Natural grass and mud banks use a thin, irregular soil/root lip instead of the
+atlas's dark rectangular overhang. Its width follows seabed slope and tapers
+beside beaches; the same rounded distance field supplies its submerged edge.
+The packed terrain mask marks natural bank faces separately from flat ground,
+so constructed surfaces cannot acquire this treatment. This remains a flat
+pixel presentation, not an extruded terrain mesh.
+
 The surface layers draw on
 [Jess::codes' layered water](https://github.com/jess-hammer/2d-pixel-water-shader-godot):
 distorted caustics, separate junction highlights, independent fading and
@@ -66,7 +73,8 @@ distance measures from the coastline. Adjacent submerged depth extends onto
 banks: interpolation cannot invent a shallow shelf beside a deep cliff.
 At sandy shores the rounded distance field defines the moving waterline,
 including at most 0.75 native pixels of seaward drawdown. The original sand
-texture supplies exposed seabed grain. Other coastlines retain authored edges.
+pattern supplies exposed seabed grain. Natural bank faces use the rounded
+shore field too; effects-disabled rendering retains the original artwork.
 Depth uses existing game units. Cosmetic motion never changes terrain, domains,
 saves or network state. Construction cannot change
 coastlines, so basin identity remains valid throughout an island's life.
@@ -85,8 +93,13 @@ shallow seabed favours sand; steep or deeper seabed transitions to darker
 substrate. Broad world-space variation changes its depth range smoothly.
 No bank-material projection or shore-distance cutoff supplies bottom colour,
 so opposing grass and sand banks share a consistent underwater field. Damp
-grain comes from the same original dry sand texture and wetness tint used above
-water. A half-cell optical transition joins the thin moving beach sheet to
+grain comes from the same shared sand pattern and wetness tint used above
+water. `SandSurfaceTexture` builds one immutable 256×256 RGB texture, shared by
+all chunks and both render paths. Warm tonal patches, sparse jittered grains
+and subtle broken ripple shoulders replace the short spot repeat. Integer
+world coordinates keep grain stationary at fractional zoom and across the
+floating-origin seam. Original source assets stay untouched.
+A half-cell optical transition joins the thin moving beach sheet to
 cached bathymetry; deep cliffs keep their real depth. RGB absorption removes
 the bottom's red light
 first, then its grain fades into turquoise and deeper blue. Both sides of the
@@ -126,11 +139,15 @@ native pixels seaward of the generated coast; waves cannot expose artificial
 sand headlands. Pond bank motion stays below 0.7 pixels.
 
 The terrain mask identifies one sand material. The current sheet and the last
-crest's reach determine wetness in three pixel-art tones, preserving the original
-grain; inland sand beyond the wave's reach retains its authored pixels. There
+three crest footprints determine wetness in four pixel-art steps, preserving the
+shared grain; inland sand beyond the wave's reach remains dry and stationary. There
 is no dry/damp terrain boundary or saved wetness tile. Retreat leaves temporary
-wet sand. Its highest wetted footprint dries in place with locally varied timing,
-rather than shrinking into a parallel retreating outline. The optical transition
+wet sand. Its highest wetted footprint dries in place with locally varied timing
+over roughly 28–32 seconds after the crest arrives, rather than shrinking into a
+parallel retreating outline. Analytic evaluation of the current and two
+previous arrivals preserves stronger high-water marks through weak waves and
+cycle rollovers. The history is bounded; it needs no persistent wetness buffers,
+per-frame uploads or server work. The optical transition
 blends back to authoritative bathymetry within four native pixels.
 The advancing front has a readable broken pixel lip,
 a translucent shoulder and a darker face; remaining foam moves with the bore
@@ -190,8 +207,8 @@ all disable object reflections:
 both field borders, authoritative depth and slope, sandy banks and exposed/lee
 coasts. `water_render_test.gd` measures incoming crest movement, sand coverage,
 residual wetness, protected inland sand and agreement between both render paths.
-It checks swash across uniformly authored sand, a retained footprint that dries
-in place before the next crest, bounded seabed exposure,
+It checks swash across one sand material, a strong crest's retained footprint
+through subsequent weak waves and eventual evaporation, bounded seabed exposure,
 a connected crest crossing the waterline, rapid decelerating uprush, slower
 accelerating backwash, and strong breaking on a shallow steep coast. A controlled
 constant-noise fixture isolates dynamics from changing wind energy, measures
@@ -199,7 +216,9 @@ colour continuity at the painted waterline and verifies seabed absorption
 offshore. A mixed-bank check catches material cutoffs that expose square colour
 patches. An opposing-bank channel checks equal-depth sediment across chunk seams
 and the distance-field limit, its independence from dry bank materials, and its
-response to increased depth.
+response to increased depth. A stepped grassy-bank fixture verifies removal of
+dark overhang pixels, unchanged inland ground and matching bank edges in both
+render paths.
 It checks that ponds and deep cliffs have no ocean breakers, wave groups have
 lulls, water colours respond to depth, and ponds stay quieter and greener.
 It also checks adjacent-frame motion, reflections, cycle continuity, allocation

@@ -33,9 +33,11 @@ void fragment() {
 	vec2 texel_size = 1.0 / vec2(textureSize(atlas, 0));
 	vec2 safe_uv = clamp(UV, atlas_bounds.xy + texel_size * 0.5, atlas_bounds.zw - texel_size * 0.5);
 	vec4 pixel = texture(atlas, safe_uv);
-	vec3 surface = texture(terrain_surface_mask, safe_uv).rgb;
+	vec4 surface = texture(terrain_surface_mask, safe_uv);
+	vec2 field_uv = water_field_uv(local_point);
+	float shore = water_effects && motion.w < 3.5 ? (texture(water_field, field_uv).g - 0.5) * 224.0 : -112.0;
 	mud_relief = 0.0;
-	if (mud_detail_enabled && motion.w < 3.5 && surface.g > 0.5) {
+	if (mud_detail_enabled && motion.w < 3.5 && surface.g > 0.5 && shore < -4.0) {
 		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / texel_size + vec2(0.001));
 		vec3 normal;
 		mud_surface(point, pixel.rgb, pixel.rgb, normal);
@@ -49,11 +51,19 @@ void fragment() {
 	}
 	bool beach = motion.w < 3.5 && surface.b > 0.25;
 	bool sea = motion.w > 0.5 && motion.w < 2.5 && distance(pixel.rgb, water_color.rgb) < 0.002;
+	if (water_effects && motion.w < 3.5 && !beach && !sea) {
+		if (shore > -8.0 && shore < 8.0 && (surface.a > 0.5 || max(surface.r, surface.g) > 0.5)) {
+			vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / texel_size + vec2(0.001));
+			vec3 ground = pixel.rgb;
+			if (surface.a > 0.5) { ground = surface.g > 0.1 ? bank_mud_color : (meadow_enabled ? meadow_color(world_point) : bank_grass_color); }
+			water_bank(point, field_uv, ground, pixel.rgb, sea);
+		}
+	}
 	if (water_effects && (sea || beach)) {
 		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / texel_size + vec2(0.001));
 		vec2 distortion;
 		float reflection_amount;
-		pixel.rgb = water_surface(point, water_field_uv(local_point), pixel.rgb, float(beach), distortion, reflection_amount);
+		pixel.rgb = water_surface(point, field_uv, float(beach), distortion, reflection_amount);
 		if (water_reflections && environment_debug == 0 && reflection_amount > 0.0) {
 			// A mirrored camera sees the same world, including objects beyond the
 			// main screen. Flip its vertical projection back onto the water plane.

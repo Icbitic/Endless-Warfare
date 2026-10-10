@@ -160,6 +160,8 @@ func _check_masks() -> void:
 func _check_chunk_seams() -> void:
 	# A single unpartitioned quad supplies an independent rasterization reference
 	# for a uniform muddy field. Only UV interpolation differs from worker chunks.
+	# This reference has no shoreline field; isolate the all-mud surface here.
+	renderer.water_effects = false
 	var world = WorldData.new(64, 12345)
 	world.notifications_enabled = false
 	for y in range(64):

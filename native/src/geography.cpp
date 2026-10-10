@@ -28,6 +28,9 @@ std::array<double, 4> curve(double a, double b, double c, double d) {
 double evaluate(const std::array<double, 4> &c, double t) {
     return c[0] + t * (c[1] + t * (c[2] + t * c[3]));
 }
+double derivative(const std::array<double, 4> &c, double t) {
+    return c[1] + t * (2 * c[2] + t * 3 * c[3]);
+}
 int64_t floor_div(int64_t a, int64_t b) { return a / b - (a < 0 && a % b != 0); }
 uint32_t hash(int64_t x, int64_t y, int64_t salt) {
     uint64_t v = uint64_t(x) * 73856093ULL ^ uint64_t(y) * 19349663ULL ^ uint64_t(salt) * 83492791ULL;
@@ -365,19 +368,31 @@ double OceanField::sample(Vector2i cell, double complexity) {
         patch_cell = key;
         patch_valid = true;
     }
-    double value = evaluate(curve(evaluate(patch[0], tx), evaluate(patch[1], tx),
-                                  evaluate(patch[2], tx), evaluate(patch[3], tx)), ty);
-    if (complexity > 0 && value > -30 && value < 50)
-        for (auto &region : regions) {
-            Vector2i p = cell - region.origin;
-            if (p.x >= 0 && p.y >= 0 && p.x < (region.size.x - 1) * grid_step && p.y < (region.size.y - 1) * grid_step) {
-                Vector2 local(cell - region.center);
-                value += region.detail->get_noise_2dv(local) * 7 * complexity * (1 - smooth(12, 30, std::abs(value)));
-                if (value > 0 && feature(cell) == 0)
-                    value = -.5;
-                break;
+    auto column = curve(evaluate(patch[0], tx), evaluate(patch[1], tx),
+                        evaluate(patch[2], tx), evaluate(patch[3], tx));
+    double value = evaluate(column, ty);
+    // Coast detail is a bounded horizontal displacement, expressed through
+    // the local height gradient. A fixed seven-unit perturbation disappeared
+    // on steep coasts, leaving straight lattice-shaped banks and square bays.
+    // The same field continues below water; no post-generation edge cropping.
+    if (complexity > 0 && std::abs(value) < 64) {
+        double dx = mix(derivative(patch[1], tx), derivative(patch[2], tx), ty) / grid_step;
+        double dy = derivative(column, ty) / grid_step;
+        double grade = std::max(.7, std::hypot(dx, dy));
+        double distance = std::abs(value) / grade;
+        if (distance < 10)
+            for (auto &region : regions) {
+                Vector2i p = cell - region.origin;
+                if (p.x >= 0 && p.y >= 0 && p.x < (region.size.x - 1) * grid_step && p.y < (region.size.y - 1) * grid_step) {
+                    Vector2 local(cell - region.center);
+                    value += region.detail->get_noise_2dv(local) * grade * 9 * complexity *
+                             (1 - smooth(3, 10, distance)) * (1 - smooth(24, 64, std::abs(value)));
+                    if (value > 0 && feature(cell) == 0)
+                        value = -.5;
+                    break;
+                }
             }
-        }
+    }
     return value;
 }
 } // namespace ew::geography

@@ -15,7 +15,9 @@ uniform sampler2D water_coast : filter_linear, repeat_disable;
 uniform sampler2D water_noise : filter_linear, repeat_enable;
 uniform sampler2D water_caustics : filter_nearest, repeat_enable;
 uniform sampler2D water_caustic_highlights : filter_nearest, repeat_enable;
-uniform sampler2D water_sand : source_color, filter_nearest, repeat_disable;
+uniform sampler2D water_sand : source_color, filter_nearest, repeat_enable;
+uniform vec3 bank_grass_color = vec3(0.41960784, 0.48235294, 0.22352941);
+uniform vec3 bank_mud_color = vec3(0.42352941, 0.30980392, 0.25098039);
 
 #include "res://core/rendering/water_waves.gdshaderinc"
 
@@ -31,7 +33,27 @@ float water_steps(float value, float levels) {
 	return floor(clamp(value, 0.0, 1.0) * levels + 0.001) / levels;
 }
 
-vec3 water_surface(vec2 point, vec2 field_uv, vec3 bed, float beach, out vec2 distortion, out float reflection_amount) {
+// Replace the atlas's dark rectangular cliff face with a small soil/root lip
+// following the same rounded coast as the water. The mask restricts this to
+// natural ground; walls, floors, bridges and objects never enter this path.
+void water_bank(vec2 point, vec2 field_uv, vec3 ground, out vec3 color, out bool sea) {
+	vec4 field = texture(water_field, field_uv);
+	vec4 coast = texture(water_coast, field_uv);
+	float shore = (field.g - 0.5) * 224.0;
+	vec2 seed = vec2(mod(water_seed, 251.0), mod(floor(water_seed / 251.0), 241.0)) / 256.0;
+	float grain = texture(water_noise, point / 128.0 + seed).g;
+	float edge = shore + (grain - 0.5) * 1.5;
+	sea = edge > 0.0;
+	float width = mix(0.65, 2.2, smoothstep(0.15, 2.5, field.a * 4.0));
+	width *= 1.0 - smoothstep(0.12, 0.65, coast.a) * 0.65;
+	float lip = smoothstep(-width - 0.7, -width + 0.3, edge);
+	float facing = floor(clamp(coast.g, 0.0, 0.99) * 3.0) / 2.0;
+	vec3 earth = mix(vec3(0.38, 0.34, 0.24), vec3(0.49, 0.43, 0.30), facing);
+	earth *= 0.96 + step(0.60, grain) * 0.08;
+	color = mix(ground, earth, lip);
+}
+
+vec3 water_surface(vec2 point, vec2 field_uv, float beach, out vec2 distortion, out float reflection_amount) {
 	vec4 field = texture(water_field, field_uv);
 	vec4 coast = texture(water_coast, field_uv);
 	float pond = step(0.5, field.b);
@@ -56,11 +78,12 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 bed, float beach, out vec2 di
 	if (water_coast_debug) { return vec3(coast.b, coast.a, pond); }
 	if (water_energy_debug) { return vec3(motion.energy, motion.height * 0.5 + 0.5, coast.b); }
 	if (water_dynamics_debug) { return vec3(motion.runup / 32.0, motion.flow / 128.0 + 0.5, motion.breaking); }
-	// Sand is one simulation material. Only the advancing sheet and the last
-	// crest's reach determine its wetness; inland grain stays exactly authored.
-	vec3 damp = bed * vec3(0.766, 0.806, 0.863);
-	vec2 grain = mod(floor(point), vec2(16.0, 8.0));
-	vec3 sand_bottom = texture(water_sand, (grain + vec2(0.5)) / vec2(32.0, 8.0)).rgb * vec3(0.766, 0.806, 0.863);
+	// One larger, sharply sampled pattern continues from dry beach to seabed.
+	// Seed offsets are integral, so fractional presentation phases cannot blur it.
+	vec2 grain = (floor(point) + vec2(0.5) + floor(seed * 256.0) * vec2(37.0, 71.0)) / 256.0;
+	vec3 dry_sand = texture(water_sand, grain).rgb;
+	vec3 damp = dry_sand * vec3(0.766, 0.806, 0.863);
+	vec3 sand_bottom = damp;
 	// A submerged sediment field follows the same local bathymetry everywhere,
 	// including channels between unlike banks and the shelf beyond an island.
 	// Broad variation changes sediment gradually; it cannot inherit a different
@@ -73,7 +96,7 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec3 bed, float beach, out vec2 di
 		if (beach < 0.5) {
 			return sand_bottom;
 		}
-		return mix(bed, damp, water_steps(motion.wet, 3.0));
+		return mix(dry_sand, damp, water_steps(motion.wet, 4.0));
 	}
 	// Inland coverage is a thin moving sheet. One half-cell at the coastline
 	// joins it to the sampled seabed, independent of bank material. Everywhere

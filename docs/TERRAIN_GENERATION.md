@@ -1,6 +1,6 @@
 # Terrain generation
 
-The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **35**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
+The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **36**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
 
 ## Geographic hierarchy
 
@@ -54,6 +54,14 @@ reuses it during dense scans. Region queries include the two-sample stencil
 margin. The curved field is sampled before land masking and coastal-depth
 finishing, so streamed terrain, domain bathymetry and charts receive the same
 coast.
+
+Fine coastal detail scales with the local height gradient, so its horizontal
+bends remain visible on steep banks as well as shallow shelves. Analytic cubic
+derivatives reuse the current interpolation patch; no additional height-grid
+queries or finishing pass is needed. The perturbation fades within ten cells
+of sea level and outside a 64-unit height band, stays inside the existing island
+reservation apron, and continues into the seabed. It never crops a finished
+island to a visual edge or chunk boundary.
 
 The island pipeline uses independent stage seeds and a strict `TerrainGenerationProfile`:
 
