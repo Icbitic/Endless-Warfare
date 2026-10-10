@@ -79,6 +79,7 @@ func _initialize() -> void:
 		copy.set_cell(47, y, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.WET_SAND)
 	var sandy = WaterSurfaceBuilder.build(copy, Vector2i.RIGHT, kernel)
 	check(_texel(sandy.coast, 18, 20)[3] > windward[3], "nearby sandy banks warm the shallow seabed")
+	check(_texel(sandy.coast, 16, 20)[2] > windward[2] * 0.8, "incoming exposure reaches the beach instead of being blocked by its own sand")
 	check(_texel(first, 6, 16)[0] > 170, "bank depth comes from adjacent water instead of inventing a zero-depth shelf")
 	for coords in copy.chunks:
 		var chunk: WorldChunkData = copy.chunks[coords]

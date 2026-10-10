@@ -1,10 +1,10 @@
 class_name WaterSurfaceBuilder
 extends RefCounted
 
-# Worker-owned presentation data. The 16-cell halo covers the entire bounded
-# shoreline transform; a shared one-cell texture border makes interpolation at
+# Worker-owned presentation data. The 17-cell halo covers the bounded shoreline
+# transform, bank rounding and normal; a shared one-cell border makes interpolation at
 # chunk seams independent of build order, floating origin and residency.
-const HALO = 16
+const HALO = 17
 const REACH = 14.0
 const INPUT_SIZE = WorldTypes.CHUNK_SIZE + HALO * 2
 const FIELD_SIZE = WorldTypes.CHUNK_SIZE + 2
@@ -66,15 +66,15 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 		signed[index] = maxf(0.0, distances[index] - 0.5) if land[index] == 0 else -maxf(0.0, banks[index] - 0.5)
 		if is_nan(elevations[index]):
 			elevations[index] = 1.0 if land[index] != 0 else -(0.7 + minf(distances[index], REACH) * 0.85)
+	var shoreline = _round_shoreline(signed)
 	for y in range(FIELD_SIZE):
 		for x in range(FIELD_SIZE):
 			var input = (y + HALO - 1) * INPUT_SIZE + x + HALO - 1
-			var normal = Vector2(signed[input + 1] - signed[input - 1], signed[input + INPUT_SIZE] - signed[input - INPUT_SIZE]).normalized()
+			var normal = Vector2(shoreline[input + 1] - shoreline[input - 1], shoreline[input + INPUT_SIZE] - shoreline[input - INPUT_SIZE]).normalized()
 			var point = coords * WorldTypes.CHUNK_SIZE + Vector2i(x - 1, y - 1)
 			var chunk_coords = WorldData.chunk_at(point)
 			var local = point - chunk_coords * WorldTypes.CHUNK_SIZE
 			var index = local.y * WorldTypes.CHUNK_SIZE + local.x
-			var distance = minf(distances[(y + HALO - 1) * INPUT_SIZE + x + HALO - 1], REACH)
 			var depth = maxf(0.0, -elevations[input])
 			var body = WorldTypes.WaterBody.OCEAN
 			var water = true
@@ -101,7 +101,7 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 			# Source distances are between cell centers. Subtract half a cell on
 			# each side to measure from the coast itself, avoiding a doubled slope
 			# through the first beach cell and an artificially pinched run-up.
-			var signed_distance = maxf(0.0, distance - 0.5) if water else -maxf(0.0, minf(banks[(y + HALO - 1) * INPUT_SIZE + x + HALO - 1], REACH) - 0.5)
+			var signed_distance = shoreline[input]
 			# Square-root depth packing retains useful precision in the shallows.
 			data[output] = roundi(sqrt(clampf(depth / MAX_DEPTH, 0.0, 1.0)) * 255.0)
 			data[output + 1] = roundi((0.5 + signed_distance / (REACH * 2.0)) * 255.0)
@@ -111,9 +111,15 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 			result.coast[output] = roundi((normal.x * 0.5 + 0.5) * 255.0)
 			result.coast[output + 1] = roundi((normal.y * 0.5 + 0.5) * 255.0)
 			var fetch = 0.0
+			# A beach receives the incoming water's exposure. Starting every ray
+			# inside land previously suppressed the bore as it crossed onto sand.
+			# The three-cell offset plus twelve-cell ray fits the 17-cell halo,
+			# including its shared texture border; no chunk-dependent clamping.
+			var fetch_offset = Vector2i((normal * minf(banks[input] + 0.75, 3.0)).round()) if not water else Vector2i.ZERO
+			var fetch_origin = input + fetch_offset.y * INPUT_SIZE + fetch_offset.x
 			for ray in FETCH_RAYS:
 				for offset: Vector2i in ray:
-					if land[input + offset.y * INPUT_SIZE + offset.x] != 0:
+					if land[fetch_origin + offset.y * INPUT_SIZE + offset.x] != 0:
 						break
 					fetch += 1.0 / 9.0
 			# Wind travels southwest. The shore-facing term separates exposed
@@ -132,4 +138,20 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 					sandy += sand[sample_point.y * INPUT_SIZE + sample_point.x]
 			result.coast[output + 3] = roundi(sandy / 9.0 * 255.0)
 	result.surface = data
+	return result
+
+static func _round_shoreline(source: PackedFloat32Array) -> PackedFloat32Array:
+	# One bounded binomial filter rounds cell corners for the visual waterline.
+	# Only the 34x34 output and its normal stencil are needed. The full transform
+	# radius plus this filter, normal and border fit the halo, so seams agree.
+	var result = PackedFloat32Array()
+	result.resize(source.size())
+	for y in range(HALO - 2, HALO + WorldTypes.CHUNK_SIZE + 2):
+		for x in range(HALO - 2, HALO + WorldTypes.CHUNK_SIZE + 2):
+			var index = y * INPUT_SIZE + x
+			var above = index - INPUT_SIZE
+			var below = index + INPUT_SIZE
+			result[index] = (source[above - 1] + source[above] * 2.0 + source[above + 1]
+				+ source[index - 1] * 2.0 + source[index] * 4.0 + source[index + 1] * 2.0
+				+ source[below - 1] + source[below] * 2.0 + source[below + 1]) / 16.0
 	return result

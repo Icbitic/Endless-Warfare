@@ -107,6 +107,7 @@ func _run() -> void:
 	await _check_sand_wash()
 	await _check_breakers(world)
 	await _check_wave_sets()
+	await _check_coastal_dynamics()
 	await _check_rebase(world)
 	print("WATER_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; reflected_pixels=", changed, "; ", directory)
 	quit(0 if failures == 0 else 1)
@@ -134,20 +135,29 @@ func _check_sand_wash() -> void:
 			wet[pattern.get_pixel(x + 16, y).to_rgba32()] = true
 	var moving_wet = 0
 	var moving_dry = 0
+	var inland_dry = 0
+	var affected_inland = 0
 	# This bare coast has no object/bridge pixels sharing the sand palette.
 	for y in range(30 * 8, 42 * 8):
 		for x in range(70 * 8, 84 * 8):
 			var color = authored.get_pixel(x, y).to_rgba32()
+			if dry.has(color) and Rect2i(74 * 8, 32 * 8, 4, 3 * 8).has_point(Vector2i(x, y)):
+				inland_dry += 1
+				affected_inland += int(authored.get_pixel(x, y) != first.get_pixel(x, y) or authored.get_pixel(x, y) != second.get_pixel(x, y))
 			if first.get_pixel(x, y) != second.get_pixel(x, y):
 				moving_wet += int(wet.has(color))
 				moving_dry += int(dry.has(color))
-	check(moving_wet > 20 and moving_dry == 0, "swash advances over wet sand while dry sand stays fixed")
+	check(moving_wet > 20 and moving_dry > 20, "swash crosses the prepainted damp boundary onto lower dry sand")
+	check(inland_dry > 20 and affected_inland == 0, "inland sand outside the wave's reach retains every authored pixel")
+	var sand = wet.duplicate()
+	sand.merge(dry)
 	# Inspect coverage independently of color: a tint-only treatment cannot pass
 	# this check. The actual production shader exposes its water/wet/bed masks.
 	renderer._set_environment_parameter("water_coverage_debug", true)
 	var covered = []
 	var masks: Array[Image] = []
 	var receded_wet = 0
+	var exposed_seabed = 0
 	var binary = true
 	for frame in range(12):
 		var mask = await capture(frame * 0.5)
@@ -155,7 +165,9 @@ func _check_sand_wash() -> void:
 		var count = 0
 		for y in range(30 * 8, 42 * 8):
 			for x in range(70 * 8, 84 * 8):
-				if not wet.has(authored.get_pixel(x, y).to_rgba32()):
+				if authored.get_pixel(x, y) == renderer._visuals.water_color and mask.get_pixel(x, y).r < 0.01:
+					exposed_seabed += 1
+				if not sand.has(authored.get_pixel(x, y).to_rgba32()):
 					continue
 				var pixel = mask.get_pixel(x, y)
 				binary = binary and (pixel.r < 0.01 or pixel.r > 0.99)
@@ -166,6 +178,7 @@ func _check_sand_wash() -> void:
 	check(binary, "shore coverage has crisp pixel edges rather than a blurred alpha fringe")
 	check(covered.max() - covered.min() > 100, "waves cover and uncover a measurable area of beach")
 	check(receded_wet > 20, "receding waves leave wet sand behind their moving edge")
+	check(exposed_seabed > 20, "backwash uncovers the shallow sandy fringe beyond the old painted waterline")
 	masks[3].save_png(directory.path_join("shore-coverage.png"))
 	# Both renderers must use the same shoreline, including banks on chunk seams.
 	renderer.volumetric_foliage = false
@@ -174,7 +187,7 @@ func _check_sand_wash() -> void:
 	var mismatch = 0
 	for y in range(30 * 8, 42 * 8):
 		for x in range(70 * 8, 84 * 8):
-			if wet.has(authored.get_pixel(x, y).to_rgba32()):
+			if sand.has(authored.get_pixel(x, y).to_rgba32()):
 				mismatch += int(fallback.get_pixel(x, y) != masks[3].get_pixel(x, y))
 	check(mismatch == 0, "spatial and fallback renderers agree on every beach coverage pixel")
 	renderer._set_environment_parameter("water_coverage_debug", false)
@@ -183,7 +196,7 @@ func _check_sand_wash() -> void:
 	(await capture(2.8)).save_png(directory.path_join("sand-submerged.png"))
 	(await capture(4.5)).save_png(directory.path_join("sand-receded.png"))
 	print("WATER_SAND: wet_changes=", moving_wet, "; dry_changes=", moving_dry)
-	print("WATER_COVERAGE: areas=", covered, "; receded_wet=", receded_wet, "; fallback_mismatches=", mismatch)
+	print("WATER_COVERAGE: areas=", covered, "; receded_wet=", receded_wet, "; exposed_seabed=", exposed_seabed, "; fallback_mismatches=", mismatch)
 
 func _crest(image: Image, area: Rect2i) -> Vector2:
 	var weight = 0.0
@@ -280,6 +293,131 @@ func _check_wave_sets() -> void:
 	check(pond_color.g > pond_color.b + 0.03, "enclosed ponds retain a greener palette than ocean water")
 	print("WATER_SETS: energy_range=", energies.min(), "..", energies.max(), "; pond_max=", pond_energy)
 	print("WATER_COLORS: shallow=", shallow, "; deep=", deep, "; pond=", pond_color)
+
+func _straight_coast(gradient: float) -> WorldData:
+	var world = WorldData.new(128, 37)
+	for cy in range(4):
+		for cx in range(4):
+			var chunk = WorldChunkData.new()
+			chunk.elevation.resize(1024)
+			for y in range(32):
+				for x in range(32):
+					var cell = cx * 32 + x
+					var index = y * 32 + x
+					if cell < 64:
+						chunk.terrain[index] = WorldTypes.Tile.WET_SAND if cell == 63 else WorldTypes.Tile.SAND
+						chunk.elevation[index] = 3.0
+					else:
+						chunk.elevation[index] = -(0.5 + (cell - 64) * gradient)
+			world.chunks[Vector2i(cx, cy)] = chunk
+	return world
+
+func _check_coastal_dynamics() -> void:
+	# Control wind energy and foam texture, not the wave implementation. Inspect
+	# the production shader through the real streamed meshes and both viewports.
+	var constant = Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	constant.fill(Color(0.6, 0.6, 0.9, 0.9))
+	var steady = ImageTexture.create_from_image(constant)
+	renderer.scale = Vector2.ONE
+	renderer.position = Vector2.ZERO
+	renderer.bind_world(_straight_coast(0.8))
+	await settle()
+	renderer._set_environment_parameter("water_noise", steady)
+	renderer.water_reflections = false
+	var transition = await capture(0.0)
+	transition.save_png(directory.path_join("sand-to-deep-water.png"))
+	renderer._set_environment_parameter("water_wave_debug", true)
+	var crests = await capture(0.0)
+	renderer._set_environment_parameter("water_wave_debug", false)
+	# Compare visible seabed, excluding passing foam/shoulders which can rightly
+	# change colour over these strips. Average the original sand grain as well.
+	var bank_sum = Vector3.ZERO
+	var fringe_sum = Vector3.ZERO
+	var samples = 0
+	for y in range(288, 416):
+		var clear_bed = true
+		for x in range(508, 516):
+			var crest = crests.get_pixel(x, y)
+			clear_bed = clear_bed and crest.r == 0.0 and crest.g == 0.0 and crest.b > 0.5
+		if not clear_bed:
+			continue
+		for x in range(4):
+			var left = transition.get_pixel(508 + x, y)
+			var right = transition.get_pixel(512 + x, y)
+			bank_sum += Vector3(left.r, left.g, left.b)
+			fringe_sum += Vector3(right.r, right.g, right.b)
+			samples += 1
+	check(samples > 128, "the waterline continuity check includes enough visible submerged sand")
+	bank_sum /= maxi(1, samples)
+	fringe_sum /= maxi(1, samples)
+	var bank = Color(bank_sum.x, bank_sum.y, bank_sum.z)
+	var fringe = Color(fringe_sum.x, fringe_sum.y, fringe_sum.z)
+	var boundary_gap = Vector3(bank.r - fringe.r, bank.g - fringe.g, bank.b - fringe.b).length()
+	check(boundary_gap < 0.055, "the sandy seabed continues across the painted waterline without a color seam")
+	var offshore_color = _mean(transition, Rect2i(704, 288, 24, 128))
+	check(bank.r > offshore_color.r + 0.10 and offshore_color.b - offshore_color.r > fringe.b - fringe.r + 0.10, "seabed colour is progressively absorbed into blue water with depth")
+	print("WATER_TRANSITION: bank=", bank, "; fringe=", fringe, "; boundary_gap=", boundary_gap, "; offshore=", offshore_color)
+	renderer.water_reflections = true
+	renderer._set_environment_parameter("water_dynamics_debug", true)
+	var runups: Array[float] = []
+	var flows: Array[float] = []
+	var arrival = -1
+	var peak = 0
+	for frame in range(96):
+		var pixel = (await capture(frame * 0.125)).get_pixel(513, 384)
+		runups.append(pixel.r * 32.0)
+		flows.append((pixel.g - 0.5) * 128.0)
+		if arrival < 0 and flows.back() > 6.0:
+			arrival = frame
+		if runups.back() > runups[peak]:
+			peak = frame
+	var end = peak
+	while end < runups.size() - 1 and runups[end] > 0.5:
+		end += 1
+	check(arrival >= 0 and peak > arrival, "the arriving wave launches the beach sheet")
+	check(runups[peak] > 12.0 and flows.max() > 20.0, "an exposed coast gets a substantial fast initial surge")
+	check((peak - arrival) * 0.125 < 2.0 and (end - peak) > (peak - arrival) * 2, "uprush stops quickly and takes longer to drain back")
+	check(flows.min() < -4.0 and absf(flows.min()) < flows.max(), "backwash reverses direction with less speed than the incoming surge")
+	if arrival >= 0 and peak > arrival + 3:
+		check(flows[arrival + 1] > flows[peak - 1] + 8.0, "the uphill surge decelerates before reaching its highest point")
+	if end > peak + 6:
+		check(flows[peak + 2] > flows[end - 2] + 3.0, "the returning sheet accelerates seaward after turning")
+	FileAccess.open(directory.path_join("swash-trajectory.json"), FileAccess.WRITE).store_string(JSON.stringify({"step_seconds": 0.125, "runup_pixels": runups, "flow_pixels_per_second": flows}))
+	renderer._set_environment_parameter("water_dynamics_debug", false)
+	renderer._set_environment_parameter("water_wave_debug", true)
+	if arrival >= 0:
+		var area = Rect2i(488, 381, 56, 7)
+		var before = await capture(arrival * 0.125 - 0.6)
+		var after = await capture(arrival * 0.125 + 0.35)
+		var offshore = _crest(before, area)
+		var inland = _crest(after, area)
+		before.save_png(directory.path_join("arrival-before.png"))
+		after.save_png(directory.path_join("arrival-after.png"))
+		check(offshore.y > 2.0 and inland.y > 2.0 and offshore.x > inland.x + 4.0, "one visible crest crosses the waterline into the beach surge")
+		print("WATER_ARRIVAL: offshore=", offshore, "; inland=", inland)
+	renderer._set_environment_parameter("water_wave_debug", false)
+	renderer.bind_world(_straight_coast(2.4))
+	await settle()
+	renderer._set_environment_parameter("water_noise", steady)
+	renderer._set_environment_parameter("water_dynamics_debug", true)
+	var steep = (await capture(2.0)).get_pixel(512, 384)
+	check(steep.b > 0.5, "a steep shallow shore can still break strongly")
+	renderer._set_environment_parameter("water_dynamics_debug", false)
+	# Mixed banks must not turn seabed transmission on at a material threshold.
+	# The same steep coast, clock and noise isolate that visible colour change.
+	renderer.water_reflections = false
+	var bank_colors: Array[Color] = []
+	for influence in [0.64, 0.68]:
+		var coast = Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		coast.fill(Color(1.0, 0.5, 0.9, influence))
+		renderer._set_environment_parameter("water_coast", ImageTexture.create_from_image(coast))
+		bank_colors.append(_mean(await capture(0.0), Rect2i(520, 320, 4, 64)))
+	var patch_jump = Vector3(bank_colors[0].r - bank_colors[1].r, bank_colors[0].g - bank_colors[1].g, bank_colors[0].b - bank_colors[1].b).length()
+	check(patch_jump < 0.025, "mixed sandy banks blend continuously instead of switching whole colour patches")
+	renderer.water_reflections = true
+	renderer._set_environment_parameter("water_noise", WaterVisuals.noise_texture())
+	print("WATER_BANK_BLEND: patch_jump=", patch_jump)
+	print("WATER_DYNAMICS: runup=", runups[peak], "; arrival_s=", arrival * 0.125, "; peak_s=", peak * 0.125, "; end_s=", end * 0.125, "; flow=", flows.min(), "..", flows.max(), "; steep_breaking=", steep.b)
 
 func _check_rebase(world: WorldData) -> void:
 	# Reuse the known shoreline in an unbounded address space, so this compares

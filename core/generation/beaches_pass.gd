@@ -47,17 +47,66 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 				distance[next] = distance[cell] + 1
 				breadths[next] = breadths[cell]
 				queue.append(next)
+	# Plan the whole strand before writing tiles. This permits a bounded closing
+	# to remove narrow grass fingers without changing the island's land mask.
+	var beach = PackedByteArray()
+	beach.resize(context.land.size())
 	for cell in queue:
 		var pos = Vector2i(cell % context.size, cell / context.size)
 		if context.reserved(pos, 4) or breadths[cell] == 0:
 			continue
 		if distance[cell] >= breadths[cell] * 0.25 or _near_pool(pos, context, ocean):
 			continue
+		beach[cell] = 1
+	beach = _close_strands(beach, ocean, queue, context)
+	for cell in queue:
+		if beach[cell] == 0:
+			continue
+		var pos = Vector2i(cell % context.size, cell / context.size)
 		var wet = distance[cell] == 0 or (distance[cell] == 1 and edge.get_noise_2dv(pos) > 0.08)
 		counts.replaced_mud_cells += int(world.get_cell(pos.x, pos.y, WorldTypes.Layer.TERRAIN) == WorldTypes.Tile.MUD)
 		world.set_cell(pos.x, pos.y, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.WET_SAND if wet else WorldTypes.Tile.SAND)
 		counts["wet_sand_cells" if wet else "sand_cells"] += 1
 	return counts
+
+func _close_strands(beach: PackedByteArray, ocean: PackedByteArray, candidates: PackedInt32Array, context: TerrainGenerationContext) -> PackedByteArray:
+	# Radius-one morphological closing of sand + ocean fills small land slits
+	# between a beach and water. Broad grassy headlands survive. Only land next
+	# to planned sand can change, so this cannot create new unrelated beaches.
+	# Cache dilation samples lazily around the coastal frontier, rather than
+	# scanning the entire island twice or depending on mutation order.
+	var result = beach.duplicate()
+	var dilated = PackedByteArray()
+	dilated.resize(beach.size())
+	dilated.fill(255)
+	var size = context.size
+	var offsets = PackedInt32Array([-size - 1, -size, -size + 1, -1, 0, 1, size - 1, size, size + 1])
+	for cell in candidates:
+		if beach[cell] != 0:
+			continue
+		var pos = Vector2i(cell % size, cell / size)
+		if pos.x < 2 or pos.y < 2 or pos.x >= size - 2 or pos.y >= size - 2:
+			continue
+		var adjacent = false
+		for offset in offsets:
+			adjacent = adjacent or beach[cell + offset] != 0
+		if not adjacent:
+			continue
+		var closed = true
+		for offset in offsets:
+			var sample = cell + offset
+			if dilated[sample] == 255:
+				dilated[sample] = 0
+				for step in offsets:
+					if beach[sample + step] != 0 or ocean[sample + step] != 0:
+						dilated[sample] = 1
+						break
+			if dilated[sample] == 0:
+				closed = false
+				break
+		if closed and not context.reserved(pos, 4) and not _near_pool(pos, context, ocean):
+			result[cell] = 1
+	return result
 
 func _shelter(pos: Vector2i, size: int, ocean: PackedByteArray) -> float:
 	# Water surrounded by land indicates a small inlet. Broaden those sheltered

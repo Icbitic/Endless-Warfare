@@ -14,6 +14,7 @@ func check(condition: bool, message: String) -> void:
 func _run() -> void:
 	for seed_value in [1, 42, 12345, 99]:
 		_check_generation(seed_value)
+	_check_coherent_strands()
 	_check_profile()
 	_check_materials()
 	print("BEACHES_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
@@ -73,6 +74,44 @@ func _check_generation(seed_value: int) -> void:
 	check(same_geography and coast_only, "beaches preserve islands and remain within six cells of ocean water")
 	check(pools > 0 and pool_banks, "enclosed pools retain their original muddy/grass banks")
 	check(clear_wet and sparse_dry < dry * 0.02 and supports, "wet sand stays clear; dry sand has sparse vegetation and supports construction")
+	print("BEACHES_GENERATION: seed=", seed_value, "; dry=", dry, "; wet=", wet, "; ms=", generated.report.timings_ms.beaches_ms)
+
+func _check_coherent_strands() -> void:
+	var context = TerrainGenerationContext.new(32, 42, TerrainGenerationProfile.new())
+	context.center = Vector2i(8, 8)
+	context.clearing_radius = 0
+	for y in range(4, 28):
+		for x in range(4, 25):
+			context.land[y * 32 + x] = 1
+	context.land[10 * 32 + 23] = 0 # An enclosed pool near the ocean.
+	var beach = PackedByteArray()
+	beach.resize(32 * 32)
+	var candidates = PackedInt32Array()
+	for y in range(8, 24):
+		for x in range(20, 25):
+			var cell = y * 32 + x
+			if context.land[cell] != 0:
+				beach[cell] = 1
+				candidates.append(cell)
+	for x in range(22, 25):
+		beach[14 * 32 + x] = 0 # A one-cell grass finger interrupts the strand.
+	for y in range(18, 21):
+		for x in range(22, 25):
+			beach[y * 32 + x] = 0 # A broad grassy headland should remain.
+	beach[10 * 32 + 22] = 0 # The pool buffer must remain protected.
+	var land_before = context.land.duplicate()
+	var planned_before = beach.duplicate()
+	var pass_beaches = BeachesPass.new()
+	var closed = pass_beaches._close_strands(beach, context.ocean_water(), candidates, context)
+	for x in range(22, 25):
+		check(closed[14 * 32 + x] == 1, "narrow grass fingers beside a beach become coherent sand")
+	check(closed[19 * 32 + 23] == 0, "broad grassy headlands retain their character")
+	check(closed[10 * 32 + 22] == 0, "strand repair respects the pool buffer")
+	check(context.land == land_before and beach == planned_before, "strand planning preserves geography and its immutable input")
+	candidates.reverse()
+	check(closed == pass_beaches._close_strands(beach, context.ocean_water(), candidates, context), "strand repair does not depend on coastal traversal order")
+	context.center = Vector2i(24, 14)
+	check(pass_beaches._close_strands(beach, context.ocean_water(), candidates, context)[14 * 32 + 24] == 0, "strand repair protects the starting clearing")
 
 func _check_profile() -> void:
 	for density in [-1.0, 4.0, INF]:

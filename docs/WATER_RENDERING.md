@@ -5,9 +5,10 @@ Oceans have sandy turquoise shallows, cooler blue channels, broad swells, layere
 caustics and curved, broken pixel crests. Depth, nearby bank material and broad
 world-seeded clarity determine colour. Moving wave groups alternate with lulls;
 exposed shores receive more surf than sheltered lee coasts. Enclosed ponds use
-greener water, weaker ripples and stronger object reflections. Waves cover low
-sand, then retreat to expose a damp bank. Dry sand, floors and bridges are
-protected by the compiled material mask. Original terrain PNGs are unchanged.
+greener water, weaker ripples and stronger object reflections. Waves surge over lower
+sand, then drain back to expose a damp bank and a shallow sandy fringe. Inland
+sand stays dry. The compiled mask protects other ground, floors and bridges.
+Original terrain PNGs are unchanged.
 
 The surface layers draw on
 [Jess::codes' layered water](https://github.com/jess-hammer/2d-pixel-water-shader-godot):
@@ -30,15 +31,18 @@ identity. Protocol version 3 requires this field; there is no old-format reader.
 `WaterSurfaceBuilder` consumes an immutable snapshot on a mesh worker. Two
 bounded native distance transforms calculate distance to land and water. Where
 ponds occur, a third transform extends nearest-basin identity onto banks. A
-16-cell halo covers the full 14-cell reach. `WaterSurfaceBuilder.Fields` owns
-two 34×34 RGBA8 buffers:
+17-cell halo covers the full 14-cell reach, a one-cell bank-rounding filter,
+a one-cell normal stencil and the shared texture border.
+`WaterSurfaceBuilder.Fields` owns two 34×34 RGBA8 buffers:
 
 - Surface: square-root packed depth, signed shore distance, basin identity and
   seabed slope (four game units per cell at full scale).
 - Coast: outward shoreline direction in two channels, local exposure and sandy
   bank influence.
 
-Both shared borders agree between adjacent chunks. Together they use 9,248
+A bounded 3x3 binomial filter rounds the distance field around cell corners.
+Only the output and its normal stencil are filtered. Both shared borders agree
+between adjacent chunks. Together they use 9,248
 bytes per cached chunk before GPU upload. The native helper is constructed on
 the scheduling thread; its stateless transforms run on the worker. Engine
 textures are created only when installing a completed mesh job.
@@ -46,28 +50,40 @@ textures are created only when installing a completed mesh job.
 Exposure combines outward coast direction with a three-ray upwind fan, sampled
 at increasing distances up to twelve cells. It measures local shelter under the
 current southwest prevailing swell; it is not global ocean fetch or dynamic
-weather. All samples fit inside the existing snapshot halo. A small neighborhood
-at the nearest bank determines sandy seabed influence. Seabed slope comes from
+weather. Beach rays start up to three cells toward the incoming water, so the
+bank cannot block its own surf. All samples fit inside the snapshot halo. A small
+neighborhood at the nearest bank determines sandy seabed influence. Seabed slope comes from
 the authoritative elevation gradient and is cached, avoiding extra neighboring
 depth samples in the shader each frame.
 
 Half a cell is removed from source-center distances on both sides, so shore
 distance measures from the coastline. Adjacent submerged depth extends onto
 banks: interpolation cannot invent a shallow shelf beside a deep cliff.
-Authored dual-grid pixels define the receded coastline; the moving water mask
-extends over low sand. Depth uses existing game units. Cosmetic motion never
-changes terrain, domains, saves or network state. Construction cannot change
+At sandy shores the rounded distance field defines the moving waterline,
+including a few pixels of drawdown beyond the painted coast. The original sand
+texture supplies exposed seabed grain. Other coastlines retain authored edges.
+Depth uses existing game units. Cosmetic motion never changes terrain, domains,
+saves or network state. Construction cannot change
 coastlines, so basin identity remains valid throughout an island's life.
 
 ## Surface, waves and reflections
 
-`water_surface.gdshaderinc` and `water_waves.gdshaderinc` are shared by the spatial
-pass and 2D fallback. The wave include owns motion; the surface include owns
-colour, caustics and reflected light. One immutable 128×128 four-channel noise
-texture is compiled once and shared between renderers. A world seed offsets all
-surface fields consistently. Broad clarity and bottom patches vary colour
-across coves and shelves; nearby sandy banks warm clear shallows. Depth absorbs
-this bottom colour and transitions through turquoise and blue to deeper water.
+`water_surface.gdshaderinc`, `water_waves.gdshaderinc` and
+`water_coast.gdshaderinc` are shared by the spatial pass and 2D fallback. The
+wave bank owns offshore swells, the coast include transforms their arrival into
+breaking and swash, and the surface include owns colour and reflected light.
+One immutable 128×128 four-channel noise texture is compiled once and shared
+between renderers. A world seed offsets all surface fields consistently. Broad
+clarity and bottom patches vary colour across coves and shelves. The original
+damp sand texture continues beneath nearby ocean shallows. A shallow sandy
+fringe joins the thin beach sheet to cached bathymetry over four cells; deep
+cliffs keep their real depth. RGB absorption removes the bottom's red light
+first, then its grain fades into turquoise and deeper blue. Both sides of the
+painted waterline use the same optical model. Depth absorption stays continuous
+to avoid coarse colour bands; pixels, grain, wave faces and highlights remain
+sharply sampled at native world resolution.
+Sandy bank influence also stays continuous through mixed coast materials; it
+cannot switch a whole patch from opaque water to visible seabed at a cutoff.
 
 Distorted caustic masks remain attached to the seabed while an independently
 moving field fades patches. Two counter-moving specular fields use an overlay
@@ -78,22 +94,42 @@ energy, producing stronger sets and quieter intervals. Small glints gather on
 raised faces instead of covering the whole surface evenly. Pond energy,
 caustics and glints are much weaker, while object reflections are stronger.
 
-Coastal waves approach on an eight-second rhythm with world-space arrival
-offsets along the nearest shoreline. The same approaching front drives the
-breaking crest, translucent shoulder and sand coverage. Shore distance bends
-fronts around the coast; broad variation breaks rigid contour tracing. Exposure
-and the moving wave group control crest strength and continuity. Seabed slope
-narrows the incoming front and reduces run-up on steeper banks. Depth fades
-breaking between 7 and 18 game units and suppresses run-up into deep water.
-Deep cliffs and ponds do not receive ocean surf rings.
+The primary twelve-second swell supplies the coastal arrival phase. Its anchor
+projects onto the nearest shoreline from both water and sand. A finite-depth
+dispersion approximation provides phase and group speeds: one Newton correction
+of `kh` solves `omega^2 = g k tanh(kh)`. A local linear-bed travel approximation
+slows the incoming crest toward shore. Energy-flux shoaling changes its height
+with group speed; a height/depth breaking criterion around `H/h = 0.78` limits
+the crest and generates foam. Shallow steep shores can break strongly. Deep
+cliffs and enclosed ponds receive no ocean surf.
 
-Ocean run-up reaches up to 8.5 native pixels on gentle, exposed beaches; pond
-motion is capped at 0.7 pixels. Water retreats more slowly than it advances.
-A delayed envelope leaves wet sand behind. Sand grain remains visible beneath
-the shallow sheet, which receives the same caustics, glints, shadows and object
-reflections as the water. Colour and highlights use discrete intensity levels
-on native world pixels; animation time stays continuous. Pixel art does not
-require limiting playback to eight frames per second.
+A crest's arrival freezes its launch energy for the whole swash event. The
+leading sheet follows a ballistic curve: fast initial surge, constant effective
+uphill deceleration, zero velocity at its highest point, then slower accelerating
+backwash. Bed friction is tuned for readable game motion. Strong swash reaches
+up to 28 native pixels beyond the local waterline; broad variation makes unequal
+tongues along the bank. A few pixels of bank curvature and brief drawdown remove
+rigid cell plateaus between waves. Pond bank motion stays below 0.7 pixels.
+
+The terrain mask identifies both dry and damp sand separately. Wave reach
+selects what becomes wet, instead of clipping to prepainted damp tiles. Dry sand
+under the thin water sheet is normalized to the damp palette while retaining
+its grain; a static dry/damp tile boundary cannot cut across the wash. Retreat
+leaves temporary wet sand. The advancing front has a readable broken pixel lip,
+a translucent shoulder and a darker face; remaining foam moves with the bore
+and the returning sheet, fragments and fades. Foam retains a subdued first tone
+instead of disappearing below a coarse brightness threshold. Wave faces and
+highlights use discrete levels on native world pixels; time stays continuous.
+
+This is a physically informed local presentation model, not a mass-conserving
+hydrodynamic simulation. Gravity uses game scale rather than metres. It assumes
+a locally sloping seabed and infers a beach slope from nearby bathymetry; it does
+not trace full wave refraction, solve currents or pressure, or model interactions
+between successive swash sheets. The dispersion and breaking relationships are
+described in the [US Army Corps of Engineers coastal guidance](https://www.publications.usace.army.mil/Portals/76/Publications/EngineerManuals/EM_1110-2-1420.pdf).
+The fast uprush / longer backwash approach is informed by
+[Hughes and Baldock's observed swash trajectories](https://agupubs.onlinelibrary.wiley.com/doi/abs/10.1029/2003JC002213);
+our coefficients are artistic game settings, not field calibration.
 
 Water closes a seamless 240-second cycle. This divides Godot's default
 3,600-second shader clock rollover. Integer spatial frequencies also meet at
@@ -125,15 +161,24 @@ restoring authored pixels. `water_reflections` disables the extra object pass.
 `set_animation_time(seconds)` gives deterministic captures. Shader debug modes
 all disable object reflections:
 
-- `water_coverage_debug`: coverage, residual wetness and low-sand receiver mask.
+- `water_coverage_debug`: coverage, residual wetness and sandy receiver mask.
 - `water_wave_debug`: stepped breaking crest, supporting shoulder and coverage.
 - `water_coast_debug`: exposure, sandy bank influence and pond identity.
 - `water_energy_debug`: group energy, wave height and exposure.
+- `water_dynamics_debug`: run-up / 32 pixels, leading-edge velocity / 128 + 0.5,
+  and depth-limited breaking strength.
 
 `water_test.gd` checks classification, strict wire validation, snapshot isolation,
 both field borders, authoritative depth and slope, sandy banks and exposed/lee
 coasts. `water_render_test.gd` measures incoming crest movement, sand coverage,
-residual wetness, dry-sand protection and agreement between both render paths.
+residual wetness, protected inland sand and agreement between both render paths.
+It checks swash crossing the painted damp boundary, exposing the sandy seabed,
+a connected crest crossing the waterline, rapid decelerating uprush, slower
+accelerating backwash, and strong breaking on a shallow steep coast. A controlled
+constant-noise fixture isolates dynamics from changing wind energy, measures
+colour continuity at the painted waterline and verifies seabed absorption
+offshore. A mixed-bank check catches material cutoffs that expose square colour
+patches.
 It checks that ponds and deep cliffs have no ocean breakers, wave groups have
 lulls, water colours respond to depth, and ponds stay quieter and greener.
 It also checks adjacent-frame motion, reflections, cycle continuity, allocation

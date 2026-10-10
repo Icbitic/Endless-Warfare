@@ -74,12 +74,13 @@ void fragment() {
 		}
 	}
 	vec2 world_pixel = motion.xy + floor((UV - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE + vec2(0.001));
-	bool beach = motion.w < 3.5 && texture(terrain_surface_mask, safe_uv).b > 0.5;
+	float sand = texture(terrain_surface_mask, safe_uv).b;
+	bool beach = motion.w < 3.5 && sand > 0.25;
 	bool sea = motion.w > 0.5 && motion.w < 2.5 && is_water(pixel);
 	if (water_effects && (sea || beach)) {
 		vec2 distortion;
 		float reflection_amount;
-		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), pixel.rgb, float(beach), distortion, reflection_amount);
+		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), pixel.rgb, float(beach), step(0.75, sand), distortion, reflection_amount);
 	}
 	COLOR = pixel * tint;
 }

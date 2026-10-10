@@ -329,7 +329,7 @@ func _compile_receiver_masks() -> void:
 	for options in _terrain_blend_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
-	# One packed mask: R marks meadow, G natural mud, B wet beach sand.
+	# One packed mask: R meadow, G natural mud, B dry (0.5) / damp (1) sand.
 	# Regions are canonical terrain only, so identical colours in an object sprite,
 	# road, farm bed or floor cannot accidentally inherit surface treatments.
 	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGB8)
@@ -338,13 +338,12 @@ func _compile_receiver_masks() -> void:
 	var material = TerrainBlendAtlas.Surface.MUD
 	var mud_region: Rect2 = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
 	var mud = image.get_pixel(int(mud_region.position.x), int(mud_region.position.y))
-	var wet_colors: Array[int] = []
+	var sand_colors: Dictionary[int, float] = {}
 	var sand = TerrainBlendAtlas.SAND_ART.get_image()
 	for y in range(8):
-		for x in range(16, 32):
+		for x in range(32):
 			var color = sand.get_pixel(x, y).to_rgba32()
-			if not wet_colors.has(color):
-				wet_colors.append(color)
+			sand_colors[color] = 1.0 if x >= 16 else 0.5
 	var blade_colors: Array[int] = []
 	var poses: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://asset/animations/foliage-poses.json"))
 	for color in poses.grass.blade_colors:
@@ -371,7 +370,9 @@ func _compile_receiver_masks() -> void:
 					var point = Vector2i(target.position) + Vector2i(x, y)
 					var pixel = image.get_pixelv(point)
 					var meadow = pixel == grass or pixel.to_rgba32() in blade_colors
-					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), float(pixel.to_rgba32() in wet_colors)))
+					# The wave's reach determines which sand gets wet. Clipping to
+					# prepainted damp tiles made the advancing edge a rigid staircase.
+					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), sand_colors.get(pixel.to_rgba32(), 0.0)))
 	terrain_surface_mask = ImageTexture.create_from_image(surface)
 
 func grass_mask(region: Rect2) -> PackedByteArray:

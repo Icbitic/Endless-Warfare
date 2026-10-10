@@ -1,6 +1,6 @@
 # Terrain generation
 
-The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **31**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
+The runtime world is a signed ocean, not a finite map loaded into memory. The current generator is version **32**. A world manifest pins the seed, complete profile and built-in content fingerprint. The local launcher automatically discards incompatible saves; historical recipes and saves are not supported.
 
 ## Geographic hierarchy
 
@@ -32,7 +32,7 @@ Built-in providers implement `generate(plan, world_seed, profile)`. A region can
 
 `native/src/terrain.cpp` owns bounded sampling batches, shore distances and connected territory growth. Height and coastal-depth batches are capped at 1,048,576 cells; land connectivity and exterior-ocean scans also serve handcrafted test buffers up to 4096×4096. Scratch buffers and noise objects belong to each request. These batches have no duplicate GDScript implementations. `IslandTerrainGenerator`, domain allocation and the authoring sampler share finished geometry; decoration runs only when terrain is requested.
 
-Depth is in game world units, not calibrated metres. It is available through `depth X Y` and diagnostic previews. The [water presentation](WATER_RENDERING.md) uses depth for restrained color bands and shoreline fields for foam while retaining the original coastline artwork. Enclosed water carries pond identity through cached and streamed chunks. Ship draft, diving and underwater gameplay are not implemented.
+Depth is in game world units, not calibrated metres. It is available through `depth X Y` and diagnostic previews. The [water presentation](WATER_RENDERING.md) uses depth for seabed absorption, wave shoaling and breaking while retaining the original coastline artwork. Enclosed water carries pond identity through cached and streamed chunks. Ship draft, diving and underwater gameplay are not implemented.
 
 ## Cache and worker ownership
 
@@ -48,7 +48,7 @@ The island pipeline uses independent stage seeds and a strict `TerrainGeneration
 
 - Landscape refinement keeps land away from feature edges, preserves usable connected interiors and adds enclosed pools.
 - Soil uses slope, habitat and water proximity to place restrained wet banks and muddy pockets. Mud is a natural ground material, separate from paths.
-- Beaches flood-fill ocean-connected water and paint attached coastal stretches with wet sand at the water and dry sand inland. Pools retain an unsanded buffer. Materials do not change island geometry.
+- Beaches flood-fill ocean-connected water and plan attached coastal stretches with wet sand at the water and dry sand inland. A radius-one closing of sand and ocean removes narrow grass fingers and pinholes beside a strand, while broader grassy headlands remain. Only the bounded coastal frontier next to planned sand is eligible; lazy dilation samples avoid full-island morphology scans. The pass reads one immutable mask, so traversal order cannot change it. Pools retain an unsanded buffer, and the starting clearing remains protected. Materials do not change island geometry.
 - Vegetation uses broad forest patches and habitat eligibility. Grass, exposed beaches, wet banks and interior mud have different tree/bush densities; structure footprints and the starting clearing remain clear.
 - Sparse ruins use several room/courtyard families, mostly clean floors, damaged edges and purposeful entrances. Farms use bounded parcels, crop rows, fences, gates and access.
 - One-cell paths connect destinations through bounded routing. Bridges cross eligible local gaps. Infeasible links remain unpainted; paths are not random decorative scribbles.
@@ -75,4 +75,4 @@ Run `python3 tools/validate.py --visual` for the current complete suite. Diagnos
 
 `tools/benchmark_generation.gd` measures cold regional discovery, one finished island, four repeated geometry requests, one streamed region and a whole-archipelago domain partition in a fresh process. It exports checksums and timings to `builds/generation-benchmark.json`. Run Godot headless with `--script tools/benchmark_generation.gd -- 12345`; optional second argument selects the output path. Compare the same seed/profile/build environment and checksums before interpreting timing differences.
 
-The native finishing batches preserve the previous generator’s exact outputs. For seed 12345, the measured full partition changed from 17,009 ms to 3,229–3,279 ms and one cold island from 82 ms to 13.7–13.8 ms; archipelago, finished geometry, decorated region and partition checksums all matched. These are local M2 workload measurements, not server capacity estimates. Re-run the benchmark without other CPU-heavy validation for a controlled comparison. See [performance evidence](PERFORMANCE.md) for controlled samples and checksums. Shared-budget metrics separately report queue wait and generation duration, and cache stats report retained packed-buffer bytes.
+In the generator 31 native-finishing comparison, the new batches preserved exact outputs. For seed 12345, the measured full partition changed from 17,009 ms to 3,229–3,279 ms and one cold island from 82 ms to 13.7–13.8 ms; archipelago, finished geometry, decorated region and partition checksums all matched. Generator 32 subsequently changes beach materials, so decorated-region checksums differ. These are local M2 workload measurements, not server capacity estimates. Re-run the benchmark without other CPU-heavy validation for a controlled comparison. See [performance evidence](PERFORMANCE.md) for controlled samples and checksums. Shared-budget metrics separately report queue wait and generation duration, and cache stats report retained packed-buffer bytes.
