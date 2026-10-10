@@ -30,7 +30,7 @@ and shaders; it does not import the demos' artwork.
 | `FoliageChunkBuilder` | Seeded tuft distribution, clear roots, 3D ground coordinates and caster instance buffers |
 | `ObjectShadowBuilder` | Independent wall/fence/plant profiles, grounded tree trunks, silhouette cards, footprint boxes and shrub buffers |
 | `ShrubMeshBuilder` | Shared leaf-cluster geometry with broad facets and an anchored woody centre |
-| `CloudMeshBuilder` | Three composed cloud families with broad crowns, scalloped edges and tapering tails |
+| `CloudMeshBuilder` | Indexed, closed cumulus/bank/scud volumes with per-puff motion data |
 | `CloudLayer` | Seeded shadow-only sky fields, GPU drift and offscreen caster coverage |
 | `FoliageViewport` | Own the private 3D world, camera, light, shared geometry/materials and cached GPU instances |
 | `WorldRenderer` | Schedule jobs, reject stale results, enforce the cache and compose the native pixel pass |
@@ -150,10 +150,14 @@ not require a CPU lighting rebuild.
 
 ## Cloud shadows
 
-Cloud bodies are never drawn. Three composed silhouettes provide puffy cumulus,
-curved cloud banks and broken wisps. Each has eight unequal rounded masses and
-576 triangles, with broad crowns, smaller edge scallops and tapering upwind tails.
-Seeded size, orientation and spacing vary the composition. `SHADOWS_ONLY`
+Cloud bodies are never drawn. Three composed families provide puffy cumulus,
+broken stratocumulus banks and wind-stretched fragments. Ten or eleven unequal
+masses form crowns, open bays and loose edge puffs. Each closed puff uses 32
+longitude segments and eight latitude divisions, with broad contour variation
+to avoid regular polygon outlines. Indexed vertices keep the largest family at
+2,486 vertices and 4,928 triangles. Per-puff center/phase attributes let one
+shared family mesh produce different proportions and slowly evolving contours
+for every cloud instance. `SHADOWS_ONLY`
 geometry passes through the existing directional shadow
 map; there is no fullscreen darkening overlay or receiver noise mask. Grass and
 shrubs receive the shadow at their actual height, while terrain and sprite cards
@@ -161,13 +165,17 @@ use the same light and pixel palette. Shadow edges follow the native render grid
 
 Field spacing and periodic extent scale with the cloud bodies. At the default
 1536-pixel body size (192 cells), each field spans 32,768 native pixels and has
-64 potential instances, spread
-along loosely curved bands with generous clear space. Three family batches share
+64 potential instances, spread along loosely curved bands. A periodic, correlated
+weather field selects loose groups and generous sunny openings. Seeded body
+scales range from 0.55 to 1.35 of the base proportions, rather than repeating
+similarly sized stamps. Three family batches share
 their meshes, instance buffers and one material across nearby fields. Coverage
 selects which instances cast; GPU vertex motion wraps them between adjoining
-fields. Clouds drift at 12 Hz with slightly different speeds, slow crosswind
-meandering and coherent breathing and shear. Tails face upwind. There is no
-per-vertex noise or small-scale flicker. Streaming includes offscreen cloud bodies
+fields. Continuous GPU time drives a common wind, small speed differences,
+slow crosswind meandering and shear. Puffs grow and reshape separately over
+roughly a hundred seconds at the defaults, avoiding whole-cloud pulsing. Trails
+extend behind the wind. These coherent volume changes introduce no per-vertex
+noise, alpha dithering or soft screen blur. Streaming includes offscreen cloud bodies
 whose shadows can enter the view, using the current sun slope, altitude and size.
 The default native-pixel altitude is 2048 (256 cells), and drift is 16 native
 pixels per second (2 cells/second). Nominal cloud size is comparable to a home
@@ -240,9 +248,12 @@ boundaries. `dead_tree_shadow_test` covers the transparent-margin root gap on
 floors, grass and mud. `shrub_zoom_test` sweeps fractional zoom levels to detect
 flashing inside crowns separately from moving shadow edges.
 
+`cloud_geometry_test` checks closed, consistently wound volumes, vertex budgets,
+seeded instance reproducibility, size variation and periodic weather grouping.
 `cloud_scale_test` checks production-size clouds, caster depth, streaming bounds,
 shared buffers and exact rebasing. `cloud_render_test` verifies actual shadow-map
-casting on terrain and vegetation, sunny intervals, altitude and lighting toggles.
+casting on terrain and vegetation, sunny intervals, altitude and lighting toggles,
+continuous drift and puff evolution isolated from translation.
 `mud_render_test` covers confinement to natural mud, untouched banks and overlays,
 seeded detail, directional relief, object/cloud shadows, chunk seams and 2D/3D
 agreement. `camera_render_test` measures fast-pan coverage and bounded caches.
@@ -260,6 +271,12 @@ ffmpeg -framerate 24 -i /tmp/foliage-preview/frame-%04d.png \
 Optional preview arguments after the output directory select the starting clock
 and a common zoom, for example `-- /tmp/cloud-preview 96 2`. This captures a
 16-second excerpt of the production cloud phase rather than an animation loop.
+
+`tools/cloud_preview.gd` captures a landscape overview and pixel detail with
+the default cloud size, height, coverage and speed. It finds a real clock phase
+with both sunlight and shade, then records sixteen seconds at 24 fps. Run it
+at `--resolution 1280x768`, passing an output directory; `--still` saves a single
+gallery and `--time=128` selects a phase directly.
 
 This is still a terrain prototype. Its timings do not establish a colony-AI,
 4096×4096 world, or many-player performance guarantee. Tree/wall caster shapes

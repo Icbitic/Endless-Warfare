@@ -144,6 +144,22 @@ func _run() -> void:
 	renderer.refresh()
 	await settle()
 	check(first.get_data() == (await capture(0.0)).get_data(), "terrain rebuilds retain cloud geometry and phase")
+	# Silhouette evolution must be real puff motion rather than only rigid drift.
+	# A zero direction removes translation without stopping the wind clock.
+	renderer._set_environment_parameter("cloud_direction", Vector2.ZERO)
+	var shape = await capture(0.0, 1)
+	var evolved = await capture(64.0, 1)
+	shape.save_png(directory.path_join("cloud-shape-0.png"))
+	evolved.save_png(directory.path_join("cloud-shape-64.png"))
+	var shape_changes = changes(shape, evolved, pixels)
+	check(shape_changes > 100, "cloud puffs evolve coherently even when translation is isolated")
+	renderer._set_environment_parameter("cloud_direction", renderer.cloud_direction.normalized())
+	renderer.cloud_speed = 16.0
+	var drift = await capture(0.0, 1)
+	var adjacent = changes(drift, await capture(0.05, 1), pixels)
+	check(adjacent > 0 and adjacent < 5000, "cloud motion uses continuous time while retaining native pixel edges")
+	print("CLOUD_EVOLUTION changed_shape_pixels=", shape_changes, "; adjacent_frame_pixels=", adjacent)
+	renderer.cloud_speed = 2.5
 	# Native shadow-map coverage is two pixel tones, shared with other objects.
 	renderer.procedural_grass = false
 	renderer.cloud_shadows = false

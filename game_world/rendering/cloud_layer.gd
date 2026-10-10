@@ -62,10 +62,15 @@ func bind_seed(seed_value: int) -> void:
 		for x in range(BASE_PERIOD / SPACING):
 			var key = FoliageChunkBuilder._hash(x, y, seed_value ^ 0x434c4f55)
 			var variety = float(key & 65535) / 65535.0
-			var chance = float(FoliageChunkBuilder._hash(x, y, seed_value ^ 0x534b59) & 65535) / 65535.0
+			var scatter = float(FoliageChunkBuilder._hash(x, y, seed_value ^ 0x534b59) & 65535) / 65535.0
+			# Correlated sky cover creates loose groups and sunny openings. A
+			# periodic planning field meets exactly across every repeated sky tile.
+			var weather = _weather(Vector2(x, y) / 2.0, seed_value)
+			var chance = lerpf(scatter, weather, 0.60)
 			var px = (x + 0.5) * SPACING + (float((key >> 16) & 31) / 31.0 - 0.5) * 112.0
 			var py = (y + 0.5) * SPACING + (float((key >> 21) & 31) / 31.0 - 0.5) * 96.0 + sin(x * TAU / (BASE_PERIOD / SPACING) + band_phase) * 28.0
-			var scale_value = Vector3(76 + variety * 48, (26 + variety * 12) * FoliageChunkBuilder.HEIGHT_SCALE, (74 + chance * 38) * FoliageChunkBuilder.GROUND_SCALE)
+			var body_size = lerpf(0.55, 1.35, variety * variety)
+			var scale_value = Vector3(104 * body_size, (26 + variety * 12) * FoliageChunkBuilder.HEIGHT_SCALE, (82 + scatter * 30) * body_size * FoliageChunkBuilder.GROUND_SCALE)
 			var family = FoliageChunkBuilder._hash(x, y, seed_value ^ 0x46414d49) % CloudMeshBuilder.FAMILIES
 			FoliageChunkBuilder._append_instance(buffers[family], Vector3(px * field_scale, 0, py * field_scale * FoliageChunkBuilder.GROUND_SCALE), scale_value, Vector4(px * field_scale, py * field_scale, variety, chance))
 	for family in range(CloudMeshBuilder.FAMILIES):
@@ -77,6 +82,18 @@ func bind_seed(seed_value: int) -> void:
 		batch.buffer = buffers[family]
 		instances.append(batch)
 	_update_bounds()
+
+static func _weather(point: Vector2, seed_value: int) -> float:
+	var cell = Vector2i(point.floor())
+	var blend = point - Vector2(cell)
+	blend = blend * blend * (Vector2.ONE * 3.0 - blend * 2.0)
+	var values = PackedFloat32Array()
+	for corner in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+		var address: Vector2i = cell + corner
+		var weather_period = BASE_PERIOD / SPACING / 2
+		var wrapped = Vector2i(posmod(address.x, weather_period), posmod(address.y, weather_period))
+		values.append(float(FoliageChunkBuilder._hash(wrapped.x, wrapped.y, seed_value ^ 0x57454154) & 65535) / 65535.0)
+	return lerpf(lerpf(values[0], values[1], blend.x), lerpf(values[2], values[3], blend.x), blend.y)
 
 func set_parameter(key: String, value: Variant) -> void:
 	if key in ["animation_time", "environmental_animation", "cloud_coverage", "cloud_scale", "cloud_speed", "cloud_direction", "cloud_altitude"] and material:
