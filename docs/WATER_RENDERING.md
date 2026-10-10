@@ -2,7 +2,7 @@
 
 Water uses the original coastline artwork with an animated presentation layer.
 Oceans have turquoise shallows, blue depths, broad swells, layered caustics and
-short pixel crests. Depth, caustics and highlights use restrained discrete
+curved, broken pixel crests. Depth, caustics and highlights use restrained discrete
 colour steps on the native world-pixel grid.
 Enclosed ponds use greener water, small ripples, a quiet bank and stronger
 reflections. Waves cover the lower sand with a translucent water surface, then
@@ -44,23 +44,33 @@ change coastlines, so basin identity remains valid throughout an island's life.
 
 ## Waves and reflections
 
-`water_surface.gdshaderinc` is shared by the spatial pass and 2D fallback.
+`water_surface.gdshaderinc` and `water_waves.gdshaderinc` are shared by the spatial
+pass and 2D fallback. The wave include owns motion; the surface include owns
+depth colour, caustics and reflected colour.
 One immutable 128×128 four-channel noise texture is compiled once and shared
 between renderers. Distorted caustic masks and junction highlights follow one
 flow; another moving field fades patches. Two independent, stretched specular
 fields travel in opposite directions and form sparse light ribbons. Depth
-attenuates caustics, leaving deep water quiet. Low-contrast swells animate the
-body color without creating large flat terraces. Pond caustics are fainter,
+attenuates caustics, leaving deep water quiet. Two unequal directional swells
+drive stepped body shading, sparse curved highlights and integer reflection
+distortion. Small glints gather on their raised faces. Pond caustics are fainter,
 waves smaller and reflections stronger.
 
-One shore-distance coverage mask drives the ocean edge, submerged sand and
-reflections. Each six-second wave advances quickly and recedes more slowly,
-with broad spatial variation in phase and reach. Ocean run-up reaches up to
-7.5 native pixels; pond motion is capped at one. A delayed envelope leaves a
-wet band after water withdraws. Sand grain remains visible beneath the shallow
-sheet, which receives the same caustics, glints, shadows and object reflections
-as the rest of the surface. Short, broken one-pixel crests mark parts of the
-advancing edge; there are no repeated soft foam ribbons offshore. Caustic masks,
+Each six-second coastal wave approaches from 36 native pixels offshore,
+slows toward the shore, spreads over low sand and retreats more slowly. The
+same continuous front drives its breaking crest, translucent shoulder and sand
+coverage. Shore distance bends fronts around the coast, with a second broad
+bend preventing rigid contour tracing. Depth fades breaking between 8 and 18
+game units; deep cliffs and enclosed ponds do not receive surf rings. Long
+gaps break the cream crest into deliberate strokes above a three-tone aqua
+shoulder. Breakers dissolve on retreat rather than moving back offshore.
+
+A thirty-second envelope varies wave reach across successive arrivals, with
+broad spatial variation in phase and strength. Ocean run-up reaches up to
+7.5 native pixels; pond motion is capped at one. A delayed envelope leaves
+wet sand after the water withdraws. Sand grain remains visible beneath the
+shallow sheet, which receives the same caustics, glints, shadows and object
+reflections as the rest of the surface. Caustic masks,
 their fading, swell brightness and highlights use discrete intensity levels.
 Both distance and texture sampling use the native world pixel grid. Time is continuous;
 pixel art does not require limiting playback to eight frames per second.
@@ -92,11 +102,16 @@ restoring authored pixels. `water_reflections` disables only the extra pass.
 `set_animation_time(seconds)` gives deterministic captures.
 The `water_coverage_debug` shader parameter displays water coverage in red,
 residual wetness in green and the low-sand receiver mask in blue.
+`water_wave_debug` displays breaking-crest strength in red, the supporting
+shoulder in green and water coverage in blue. Both disable reflection blending.
 
 `water_test.gd` checks basin classification, snapshot isolation, strict wire
 validation, depth precision and both chunk borders. `water_render_test.gd`
 checks actual beach coverage advancing and receding, trailing wet sand, binary
 pixel edges, dry-sand protection and identical masks in both render paths.
+It measures rendered crest movement toward the coast, checks that ponds and
+steep deep-water coasts have no breakers, and compares incoming wave pixels
+across chunk seams in both render paths.
 It also checks adjacent-frame motion, ocean/pond differences, actual reflections,
 the long animation cycle, allocation bounds and stable pixels after rebuilding at
 several zooms. `ocean_render_test.gd`
@@ -106,7 +121,7 @@ disable water effects. Run `python3 tools/validate.py --visual`; captures go to
 
 For an art review on production-generated coastlines and ponds, run
 `godot --path . --resolution 1280x720 --script tools/water_preview.gd -- builds/water-preview`.
-This saves a gallery, individual stills and eight seconds of 24-fps PNG frames.
+This saves a gallery, individual stills and twelve seconds of 24-fps PNG frames.
 Add `--still` after the output directory to skip the frame sequence,
 `--time=1.5` to choose a starting time, or `--coverage` to inspect shore masks. Encode the
 frames with `ffmpeg -framerate 24 -i builds/water-preview/frame-%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p builds/water-preview/water.mp4`.

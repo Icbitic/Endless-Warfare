@@ -105,6 +105,7 @@ func _run() -> void:
 	await settle()
 	(await capture(1.25)).save_png(directory.path_join("shore-detail.png"))
 	await _check_sand_wash()
+	await _check_breakers(world)
 	await _check_rebase(world)
 	print("WATER_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; reflected_pixels=", changed, "; ", directory)
 	quit(0 if failures == 0 else 1)
@@ -113,12 +114,16 @@ func _check_sand_wash() -> void:
 	renderer.scale = Vector2.ONE
 	renderer.position = Vector2.ZERO
 	renderer.foliage_lighting = false # Isolate swash from moving object shadows.
+	renderer.procedural_grass = false # Wind-bent tips can overlap the dry sand.
 	renderer.water_effects = false
 	await settle()
 	var authored = await capture(0.0)
 	renderer.water_effects = true
 	var first = await capture(0.0)
-	var second = await capture(1.25)
+	var second = await capture(2.8)
+	authored.save_png(directory.path_join("authored-coast.png"))
+	first.save_png(directory.path_join("wash-start.png"))
+	second.save_png(directory.path_join("wash-peak.png"))
 	var pattern: Image = load("res://asset/terrain/beach-sand.png").get_image()
 	var wet = {}
 	var dry = {}
@@ -174,10 +179,56 @@ func _check_sand_wash() -> void:
 	renderer._set_environment_parameter("water_coverage_debug", false)
 	renderer.volumetric_foliage = true
 	await settle()
-	(await capture(1.5)).save_png(directory.path_join("sand-submerged.png"))
+	(await capture(2.8)).save_png(directory.path_join("sand-submerged.png"))
 	(await capture(4.5)).save_png(directory.path_join("sand-receded.png"))
 	print("WATER_SAND: wet_changes=", moving_wet, "; dry_changes=", moving_dry)
 	print("WATER_COVERAGE: areas=", covered, "; receded_wet=", receded_wet, "; fallback_mismatches=", mismatch)
+
+func _crest(image: Image, area: Rect2i) -> Vector2:
+	var weight = 0.0
+	var moment = 0.0
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var pixel = image.get_pixel(x, y)
+			# The debug blue channel identifies water, excluding authored land.
+			if pixel.b > 0.99 and pixel.r > 0.1:
+				weight += pixel.r
+				moment += x * pixel.r
+	return Vector2(moment / maxf(1.0, weight), weight)
+
+func _check_breakers(world: WorldData) -> void:
+	renderer._set_environment_parameter("water_wave_debug", true)
+	var coast = Rect2i(76 * 8, 30 * 8, 18 * 8, 12 * 8)
+	var pond = Rect2i(24 * 8, 23 * 8, 20 * 8, 10 * 8)
+	var centers: Array[float] = []
+	var weights: Array[float] = []
+	for time in [0.5, 1.0, 1.5]:
+		var image = await capture(time)
+		var crest = _crest(image, coast)
+		centers.append(crest.x)
+		weights.append(crest.y)
+		check(crest.y > 20.0, "incoming ocean wave has a measurable broken crest")
+		check(_crest(image, pond).y == 0.0, "sheltered ponds have no ocean breakers")
+		image.save_png(directory.path_join("breaker-%.1f.png" % time))
+	check(centers[0] > centers[1] + 3.0 and centers[1] > centers[2] + 3.0, "breaking crests travel toward the east-facing beach before run-up")
+	var spatial = await capture(1.0)
+	renderer.volumetric_foliage = false
+	await settle()
+	check(differences(spatial, await capture(1.0), coast) == 0, "both render paths agree on every incoming wave pixel across the chunk seam")
+	renderer.volumetric_foliage = true
+	# A steep submerged coast must not manufacture a shallow-water surf ring.
+	var steep = fixture()
+	for chunk: WorldChunkData in steep.chunks.values():
+		for index in range(chunk.terrain.size()):
+			if chunk.terrain[index] == WorldTypes.Tile.WATER and chunk.water_bodies[index] == WorldTypes.WaterBody.OCEAN:
+				chunk.elevation[index] = -128.0
+	renderer.bind_world(steep)
+	await settle()
+	check(_crest(await capture(1.0), coast).y == 0.0, "depth suppresses breakers over a steep deep-water coast")
+	renderer.bind_world(world)
+	await settle()
+	renderer._set_environment_parameter("water_wave_debug", false)
+	print("WATER_BREAKERS: centers=", centers, "; weights=", weights)
 
 func _check_rebase(world: WorldData) -> void:
 	# Reuse the known shoreline in an unbounded address space, so this compares
@@ -185,6 +236,7 @@ func _check_rebase(world: WorldData) -> void:
 	world.map_size = 0
 	renderer.position = Vector2.ZERO
 	renderer.foliage_lighting = true
+	renderer.procedural_grass = true
 	renderer.bind_world(world)
 	await settle()
 	var first = await capture(1.25)

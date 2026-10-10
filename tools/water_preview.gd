@@ -4,7 +4,7 @@ extends SceneTree
 # --still skips the frame sequence; --time=seconds chooses its first frame.
 # --coverage displays the production shoreline masks instead of surface color.
 const FPS = 24
-const DURATION = 8
+const DURATION = 12
 var renderers: Array[WorldRenderer] = []
 
 func _initialize() -> void:
@@ -38,7 +38,7 @@ func _run() -> void:
 	background.size = Vector2(canvas.size)
 	background.color = Color("19282e")
 	canvas.add_child(background)
-	_panel(canvas, Vector2(12, 52), world, focuses.coast, 3.0, "Ocean · pixel swash & submerged sand")
+	_panel(canvas, Vector2(12, 52), world, focuses.coast, 3.0, "Ocean · rolling swells & breaking crests")
 	_panel(canvas, Vector2(652, 52), world, focuses.pond, 4.0, "Pond · quiet ripples & reflections")
 	var display = TextureRect.new()
 	display.texture = canvas.get_texture()
