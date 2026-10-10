@@ -30,6 +30,7 @@ func build() -> void:
 	# Flatten immutable chunk snapshots including a one-cell neighbor halo.
 	for layer in range(6):
 		cells.append(_flatten_layer(origin, layer))
+	water = WaterSurfaceBuilder.build(snapshot, coords, _water_kernel)
 	var ground_builder = MeshBuilder.new(visuals.texture_size)
 	var plant_builder = MeshBuilder.new(visuals.texture_size)
 	_build_terrain(ground_builder, origin)
@@ -65,8 +66,7 @@ func build() -> void:
 		ground_3d = FoliageChunkBuilder.ground_arrays(ground)
 		plants_3d = FoliageChunkBuilder.plant_arrays(plants, coords, visuals.texture_size)
 		reflections_3d = FoliageChunkBuilder.reflection_arrays(ground)
-		foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed)
-	water = WaterSurfaceBuilder.build(snapshot, coords, _water_kernel)
+		foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed, water.profiles)
 	snapshot = null
 
 func _flatten_layer(origin: Vector2i, layer: int) -> PackedInt32Array:
@@ -194,7 +194,9 @@ func _build_terrain(builder: MeshBuilder, origin: Vector2i) -> void:
 			corners |= int(visuals.terrain_is_land(cells[0][index + 1])) << 1
 			corners |= int(visuals.terrain_is_land(cells[0][index + STRIDE])) << 2
 			corners |= int(visuals.terrain_is_land(cells[0][index + STRIDE + 1])) << 3
-			var key = visuals.terrain_key(cells[0][index], cells[0][index + 1], cells[0][index + STRIDE], cells[0][index + STRIDE + 1])
+			var profile = int(water.profiles[index]) | (int(water.profiles[index + 1]) << 1)
+			profile |= (int(water.profiles[index + STRIDE]) << 2) | (int(water.profiles[index + STRIDE + 1]) << 3)
+			var key = visuals.terrain_key(cells[0][index], cells[0][index + 1], cells[0][index + STRIDE], cells[0][index + STRIDE + 1], profile)
 			var animation = visuals.animation_region(visuals.material_region(key, origin + Vector2i(x, y)))
 			var region: Rect2 = animation.region
 			var texture_rect = Rect2(region.position + clipped.position - rect.position, clipped.size)

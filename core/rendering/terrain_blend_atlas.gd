@@ -4,12 +4,24 @@ extends RefCounted
 # A material per corner, rather than one bitmask per terrain pair. All four
 # materials can meet in one display tile; workers read this immutable table.
 # Reuse every original grass/mud/water rectangle exactly, including variants.
-enum Surface { WATER, GRASS, MUD, SAND }
+enum Surface { WATER, GRASS, MUD, SAND, GENTLE_GRASS, GENTLE_MUD }
 const COUNT = 4
+const PROFILE_COUNT = 6
+const MATERIALS = [0, 1, 2, 3, 1, 2]
+const GENTLE = [false, false, false, true, true, true]
 const SAND_ART = preload("res://asset/terrain/beach-sand.png")
 
 static func key(a: int, b: int, c: int, d: int) -> int:
 	return a | (b << 3) | (c << 6) | (d << 9)
+
+static func profiled(material: int, gentle: bool) -> int:
+	if material == Surface.GRASS:
+		return Surface.GENTLE_GRASS if gentle else Surface.GRASS
+	if material == Surface.MUD:
+		return Surface.GENTLE_MUD if gentle else Surface.MUD
+	if material == Surface.SAND:
+		return Surface.SAND
+	return Surface.WATER
 
 static func compile(original: Image, shores: Array, mud: Dictionary) -> Dictionary:
 	var art = SAND_ART.get_image()
@@ -65,7 +77,93 @@ static func compile(original: Image, shores: Array, mud: Dictionary) -> Dictiona
 	atlas.blit_rect(original, Rect2i(Vector2i.ZERO, original.get_size()), Vector2i.ZERO)
 	for index in range(additions.size()):
 		atlas.blit_rect(additions[index], Rect2i(0, 0, 8, 8), Vector2i((index % columns) * 8, original.get_height() + (index / columns) * 8))
-	return {"image": atlas, "lookup": lookup}
+	return _compile_profiles(atlas, lookup, shores, mud, art)
+
+static func _compile_profiles(base: Image, materials: Dictionary, shores: Array, mud: Dictionary, art: Image) -> Dictionary:
+	var lookup = {}
+	var receivers = {}
+	var additions: Array[Image] = []
+	var identical = {}
+	var columns = base.get_width() / 8
+	var water = base.get_pixel(64, 24)
+	var grass = base.get_pixel(0, 0)
+	var mud_rect: Rect2 = mud[15 | (15 << 4)][0]
+	var soil = base.get_pixelv(Vector2i(mud_rect.position))
+	var empty = PackedByteArray()
+	empty.resize(64)
+	for a in range(PROFILE_COUNT):
+		for b in range(PROFILE_COUNT):
+			for c in range(PROFILE_COUNT):
+				for d in range(PROFILE_COUNT):
+					var types = [a, b, c, d]
+					var ground = [MATERIALS[a], MATERIALS[b], MATERIALS[c], MATERIALS[d]]
+					var id = key(a, b, c, d)
+					var options: Array = materials[key(ground[0], ground[1], ground[2], ground[3])]
+					if types.all(func(value): return value < 3):
+						lookup[id] = options
+						for region in options:
+							receivers[region] = empty
+						continue
+					var land = 0
+					for bit in range(4):
+						land |= int(ground[bit] != Surface.WATER) << bit
+					lookup[id] = []
+					for variant in range(mini(2, options.size())):
+						var image = base.get_region(Rect2i(options[variant]))
+						var face = base.get_region(Rect2i(shores[land][variant % shores[land].size()]))
+						var mask = PackedByteArray()
+						mask.resize(64)
+						for y in range(8):
+							for x in range(8):
+								if face.get_pixel(x, y) == water:
+									continue
+								var u = (x + 0.5) / 8.0
+								var v = (y + 0.5) / 8.0
+								var weights = [(1.0-u)*(1.0-v), u*(1.0-v), (1.0-u)*v, u*v]
+								var mass = 0.0
+								var raised = 0.0
+								for bit in range(4):
+									if ground[bit] != Surface.WATER:
+										mass += weights[bit]
+										raised += weights[bit] * float(not GENTLE[types[bit]])
+								var steep = raised / maxf(0.001, mass)
+								var material = _material_at(ground, x, y)
+								if material == Surface.SAND:
+									steep = 0.0
+								# The original corner silhouette is immutable. Layer ranks
+								# lower the bank in whole pixels and taper its end cap.
+								var source = face.get_pixel(x, y)
+								var rank = _face_rank(source)
+								if rank >= 0.0:
+									if rank >= 1.0 - steep * 0.9:
+										image.set_pixel(x, y, source)
+									else:
+										image.set_pixel(x, y, grass if material == Surface.GRASS else (soil if material == Surface.MUD else art.get_pixel(variant * 8 + x, y)))
+								if steep < 0.5:
+									mask[y * 8 + x] = material * 85
+						var fingerprint = image.get_data()
+						fingerprint.append_array(mask)
+						if not identical.has(fingerprint):
+							var position = Vector2i((additions.size() % columns) * 8, base.get_height() + (additions.size() / columns) * 8)
+							var region = Rect2(position, Vector2i(8, 8))
+							identical[fingerprint] = region
+							receivers[region] = mask
+							additions.append(image)
+						lookup[id].append(identical[fingerprint])
+	var atlas = Image.create(base.get_width(), base.get_height() + ceili(float(additions.size()) / columns) * 8, false, Image.FORMAT_RGBA8)
+	atlas.fill(Color(0, 0, 0, 0))
+	atlas.blit_rect(base, Rect2i(Vector2i.ZERO, base.get_size()), Vector2i.ZERO)
+	for index in range(additions.size()):
+		atlas.blit_rect(additions[index], Rect2i(0, 0, 8, 8), Vector2i((index % columns) * 8, base.get_height() + (index / columns) * 8))
+	return {"image": atlas, "lookup": lookup, "receivers": receivers}
+
+static func _face_rank(color: Color) -> float:
+	if color == Color8(139, 127, 92): return 0.25
+	if color == Color8(120, 105, 86): return 0.5
+	if color == Color8(88, 77, 63): return 0.75
+	if color == Color8(57, 50, 41): return 0.9
+	if color == Color8(54, 99, 101) or color == Color8(42, 78, 79): return 1.0
+	return -1.0
 
 static func _material_at(materials: Array, x: int, y: int) -> int:
 	var u = (x + 0.5) / 8.0

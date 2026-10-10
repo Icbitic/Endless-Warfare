@@ -12,7 +12,7 @@ const SIZE = WorldTypes.CHUNK_SIZE
 const PIXELS = SIZE * WorldTypes.CELL_SIZE
 const INSTANCE_FLOATS = 16 # Transform3D (12) plus custom data (4).
 
-static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int) -> Dictionary:
+static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int, profiles: PackedByteArray) -> Dictionary:
 	var grass = PackedFloat32Array()
 	grass.resize(SIZE * SIZE * 2 * INSTANCE_FLOATS)
 	var count = 0
@@ -26,7 +26,9 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 	for y in range(-1, SIZE):
 		for x in range(-1, SIZE):
 			var index = (y + 1) * STRIDE + x + 1
-			var key = visuals.terrain_key(cells[0][index], cells[0][index + 1], cells[0][index + STRIDE], cells[0][index + STRIDE + 1])
+			var profile = int(profiles[index]) | (int(profiles[index + 1]) << 1)
+			profile |= (int(profiles[index + STRIDE]) << 2) | (int(profiles[index + STRIDE + 1]) << 3)
+			var key = visuals.terrain_key(cells[0][index], cells[0][index + 1], cells[0][index + STRIDE], cells[0][index + STRIDE + 1], profile)
 			masks[(y + 1) * (SIZE + 1) + x + 1] = visuals.grass_mask(visuals.material_region(key, coords * SIZE + Vector2i(x, y)))
 	for y in range(SIZE):
 		for x in range(SIZE):

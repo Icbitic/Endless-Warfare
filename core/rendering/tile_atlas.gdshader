@@ -66,7 +66,7 @@ void fragment() {
 	}
 	vec4 pixel = texture(TEXTURE, safe_uv);
 	vec2 world_pixel = motion.xy + floor((UV - atlas_bounds.xy) / TEXTURE_PIXEL_SIZE + vec2(0.001));
-	vec3 surface = texture(terrain_surface_mask, safe_uv).rgb;
+	vec4 surface = texture(terrain_surface_mask, safe_uv);
 	if (mud_detail_enabled && motion.w < 3.5 && surface.g > 0.5) {
 		vec3 normal;
 		mud_surface(world_pixel, pixel.rgb, pixel.rgb, normal);
@@ -76,12 +76,13 @@ void fragment() {
 	}
 	float sand = surface.b;
 	bool beach = motion.w < 3.5 && sand > 0.25;
+	float receiver = motion.w < 3.5 ? floor(surface.a * 3.0 + 0.5) : 0.0;
 	bool sea = motion.w > 0.5 && motion.w < 2.5 && is_water(pixel);
-	// Keep the same authored bank faces and corner silhouettes as the 3D pass.
-	if (water_effects && (sea || beach)) {
+	// Same compiled edge profiles and native corner silhouettes as the 3D pass.
+	if (water_effects && (sea || beach || receiver > 0.5)) {
 		vec2 distortion;
 		float reflection_amount;
-		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), float(beach), distortion, reflection_amount);
+		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), pixel.rgb, receiver, float(beach), distortion, reflection_amount);
 	}
 	COLOR = pixel * tint;
 }

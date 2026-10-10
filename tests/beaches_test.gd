@@ -142,7 +142,7 @@ func _check_bathymetry() -> void:
 func _check_materials() -> void:
 	var registry = ContentCatalog.new()
 	var visuals = TileVisuals.new(registry)
-	check(visuals.valid and visuals._terrain_blend_lookup.size() == 256, "all four-material corners compile")
+	check(visuals.valid and visuals._terrain_blend_lookup.size() == 1296, "all supported material and gentle/steep corner combinations compile")
 	var atlas = visuals.texture.get_image()
 	var original: Image = load("res://asset/Tiles.png").get_image()
 	original.convert(Image.FORMAT_RGBA8)

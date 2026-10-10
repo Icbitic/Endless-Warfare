@@ -63,15 +63,19 @@ through the red channel of a packed terrain mask compiled from the existing
 atlas. Only grass pixels in canonical terrain regions are marked, including
 their animation copies. The mask includes the atlas's bright `84ad42` blade
 colour, so baked upright tufts cannot survive underneath the procedural meadow.
-Rocks, overlays and shoreline bank faces keep their artwork, including the
-original cliff shading and rounded block corners, with water effects enabled.
+Rocks, overlays and raised shoreline faces keep their artwork, including the
+original cliff shading and rounded block corners. Low grass/mud banks use
+matching transition tiles and can receive water wash.
 Hiding procedural tufts
 retains the quiet ground colours; art regression checks explicitly disable the
 `meadow_enabled` shader parameter. Mask compilation changes no PNG and imports
 no reference artwork.
 
 The mask's green channel marks only the flat interior colour of natural mud;
-blue marks sand. It is a three-channel RGB mask with no bank-face treatment.
+blue marks sand. Alpha encodes the gentle-bank receiver material: 1/3 for grass,
+2/3 for mud and 1 for sand. Zero protects raised banks and overlays. This RGBA
+mask is compiled with the atlas; it adds no per-chunk GPU texture. See
+[water rendering](WATER_RENDERING.md) for edge classification and wash.
 `mud_surface.gdshaderinc` adds broken sediment strokes, asymmetric clods and
 occasional stones in a restrained earth palette. Broad noise controls the
 spacing of marks, never large dark blobs. Pixel relief normals respond to the

@@ -109,6 +109,7 @@ func _run() -> void:
 	await _check_wave_sets()
 	await _check_coastal_dynamics()
 	await _check_authored_banks()
+	await _check_low_banks()
 	await _check_seabed_field()
 	await _check_large_pool()
 	await _check_rebase(world)
@@ -531,6 +532,73 @@ func _check_authored_banks() -> void:
 	renderer._set_environment_parameter("meadow_enabled", true)
 	renderer.mud_detail_enabled = true
 	renderer.environmental_animation = true
+
+func _check_low_banks() -> void:
+	# Same material on both sides of a profile join: only bank height changes.
+	# The join crosses the shared mesh border; no shore-specific overlay is used.
+	for material in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD]:
+		var world = _straight_coast(0.3)
+		for coords in world.chunks:
+			var chunk: WorldChunkData = world.chunks[coords]
+			for y in range(32):
+				for x in range(32):
+					var pos: Vector2i = coords * 32 + Vector2i(x, y)
+					if pos.x < 64:
+						chunk.terrain[y * 32 + x] = material
+						chunk.elevation[y * 32 + x] = 0.25 if pos.y < 64 else 3.0
+		renderer.bind_world(world)
+		renderer.foliage_lighting = false
+		renderer.water_reflections = false
+		renderer.procedural_grass = false
+		renderer.mud_detail_enabled = false
+		await settle()
+		renderer._set_environment_parameter("meadow_enabled", false)
+		renderer.water_effects = false
+		var authored = await capture(0.0)
+		renderer.water_effects = true
+		var styled = await capture(3.0)
+		styled.save_png(directory.path_join("low-to-raised-%s.png" % ("grass" if material == WorldTypes.Tile.LAND else "mud")))
+		renderer._set_environment_parameter("water_coverage_debug", true)
+		var areas: Array[int] = []
+		var low_receivers = 0
+		for frame in range(12):
+			var mask = await capture(frame * 0.75)
+			var covered = 0
+			for y in range(256, 448):
+				for x in range(488, 512):
+					if authored.get_pixel(x, y) == renderer._visuals.water_color:
+						continue
+					var pixel = mask.get_pixel(x, y)
+					covered += int(pixel.r > 0.9 and pixel.b > 0.9)
+					if frame == 0:
+						low_receivers += int(pixel.b > 0.9)
+			areas.append(covered)
+		check(low_receivers > 128 and areas.max() - areas.min() > 32, "low grass and mud banks have native-pixel wash receivers and a moving waterline")
+		renderer._set_environment_parameter("water_coverage_debug", false)
+		var protected = 0
+		var changed = 0
+		for y in range(560, 640):
+			for x in range(488, 512):
+				if authored.get_pixel(x, y) != renderer._visuals.water_color:
+					protected += 1
+					changed += int(authored.get_pixel(x, y) != styled.get_pixel(x, y))
+		check(protected > 128 and changed == 0, "raised banks of the same material remain dry below the profile join")
+		renderer.volumetric_foliage = false
+		await settle()
+		var fallback = await capture(3.0)
+		var maximum_error = 0.0
+		for y in range(256, 640):
+			for x in range(480, 528):
+				var a = styled.get_pixel(x, y)
+				var b = fallback.get_pixel(x, y)
+				maximum_error = maxf(maximum_error, maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))))
+		check(maximum_error <= 1.01 / 255.0, "both render paths agree at low/raised joins across a four-chunk junction")
+		print("WATER_LOW_BANK: material=", material, "; receivers=", low_receivers, "; coverage=", areas.min(), "..", areas.max(), "; protected=", protected, "; changed=", changed, "; fallback_error=", maximum_error)
+		renderer.volumetric_foliage = true
+		await settle()
+		renderer.water_reflections = true
+		renderer.mud_detail_enabled = true
+		renderer._set_environment_parameter("meadow_enabled", true)
 
 func _check_seabed_field() -> void:
 	# Opposing grassy/sandy shores share a flat submerged channel. Its middle

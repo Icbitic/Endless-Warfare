@@ -1,17 +1,14 @@
 class_name WaterVisuals
 extends RefCounted
 
-# Shared by both render paths. Four independent channels drive flow, fading and
-# specular patterns; no procedural noise loops run per fragment or per frame.
+# Shared by both render paths. Four independent channels drive swell groups,
+# coast variation and foam; no procedural noise loops run per fragment or frame.
 const CYCLE_SECONDS = 240.0
-const CAUSTICS = preload("res://asset/water/caustics.png")
-const CAUSTIC_HIGHLIGHTS = preload("res://asset/water/caustic-highlights.png")
 static var _noise: Texture2D
 
 static func configure(material: ShaderMaterial, noise: Texture2D) -> void:
 	material.set_shader_parameter("water_noise", noise)
-	material.set_shader_parameter("water_caustics", CAUSTICS)
-	material.set_shader_parameter("water_caustic_highlights", CAUSTIC_HIGHLIGHTS)
+	material.set_shader_parameter("water_pattern", PixelWaterPattern.texture())
 	material.set_shader_parameter("water_sand", SandSurfaceTexture.texture())
 
 static func noise_texture() -> Texture2D:

@@ -24,6 +24,7 @@ var _regions: Dictionary = {}
 var _terrain_lookup: Array = []
 var _mud_terrain_lookup: Dictionary = {}
 var _terrain_blend_lookup: Dictionary = {}
+var _shore_receivers: Dictionary = {}
 var plant_regions: Dictionary = {}
 var animation_regions: Dictionary = {}
 var foliage_halo = Vector2i.ONE
@@ -83,6 +84,7 @@ func _init(registry: ContentCatalog = null) -> void:
 			_mud_terrain_lookup = mud_atlas.lookup
 			var blended = TerrainBlendAtlas.compile(mud_atlas.image, _terrain_lookup, _mud_terrain_lookup)
 			_terrain_blend_lookup = blended.lookup
+			_shore_receivers = blended.receivers
 			texture = ImageTexture.create_from_image(blended.image)
 	_compile_path_overlays()
 	_compile_farm_overlays()
@@ -328,12 +330,12 @@ func _compile_receiver_masks() -> void:
 	for options in _terrain_blend_lookup.values():
 		regions.append_array(options)
 	var image = texture.get_image()
-	# R meadow, G natural mud, B sand. Bank faces remain authored artwork;
-	# the continuous shore field controls water optics and sand wetness only.
+	# R meadow, G natural mud, B sand. A identifies a gentle swash receiver:
+	# 1/3 grass, 2/3 mud, 1 sand. Raised faces never receive wash.
 	# Regions are canonical terrain only, so identical colours in an object sprite,
 	# road, farm bed or floor cannot accidentally inherit surface treatments.
-	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGB8)
-	surface.fill(Color.BLACK)
+	var surface = Image.create(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8)
+	surface.fill(Color(0, 0, 0, 0))
 	var grass = image.get_pixel(0, 0)
 	var material = TerrainBlendAtlas.Surface.MUD
 	var mud_region: Rect2 = _terrain_blend_lookup[TerrainBlendAtlas.key(material, material, material, material)][0]
@@ -372,7 +374,7 @@ func _compile_receiver_masks() -> void:
 					var meadow = pixel == grass or pixel.to_rgba32() in blade_colors
 					# The wave's reach determines which sand gets wet. Clipping to
 					# prepainted damp tiles made the advancing edge a rigid staircase.
-					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), sand_colors.get(pixel.to_rgba32(), 0.0)))
+					surface.set_pixelv(point, Color(float(meadow), float(pixel == mud), sand_colors.get(pixel.to_rgba32(), 0.0), _shore_receivers[region][y * 8 + x] / 255.0))
 	terrain_surface_mask = ImageTexture.create_from_image(surface)
 
 func grass_mask(region: Rect2) -> PackedByteArray:
@@ -407,8 +409,14 @@ func terrain_is_land(tile: int) -> bool:
 func terrain_material(tile: int) -> int:
 	return _terrain_materials[tile] if has_tile(tile) else TerrainBlendAtlas.Surface.WATER
 
-func terrain_key(a: int, b: int, c: int, d: int) -> int:
-	return TerrainBlendAtlas.key(terrain_material(a), terrain_material(b), terrain_material(c), terrain_material(d))
+func terrain_key(a: int, b: int, c: int, d: int, gentle_mask: int = -1) -> int:
+	# Authored previews without elevation use raised grass/mud and gentle sand.
+	if gentle_mask < 0:
+		return TerrainBlendAtlas.key(terrain_material(a), terrain_material(b), terrain_material(c), terrain_material(d))
+	return TerrainBlendAtlas.key(TerrainBlendAtlas.profiled(terrain_material(a), bool(gentle_mask & 1)),
+		TerrainBlendAtlas.profiled(terrain_material(b), bool(gentle_mask & 2)),
+		TerrainBlendAtlas.profiled(terrain_material(c), bool(gentle_mask & 4)),
+		TerrainBlendAtlas.profiled(terrain_material(d), bool(gentle_mask & 8)))
 
 func material_region(key: int, position: Vector2i) -> Rect2:
 	var options: Array = _terrain_blend_lookup[key]

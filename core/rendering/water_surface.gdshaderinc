@@ -1,6 +1,5 @@
-// Layered pixel water. Jess::codes' two authored caustic masks are credited in
-// asset/water/LICENSE-Jess-Hammer.txt. The water character, waves and reflected
-// scene are our own; they share native world pixels and a continuous GPU clock.
+// Pixel coast and water presentation. Native tile silhouettes remain the source
+// of bank geometry; physics supplies timing, depth and wash, never blurred rims.
 uniform bool water_effects = true;
 uniform bool water_reflections = true;
 uniform bool water_coverage_debug = false;
@@ -13,8 +12,7 @@ uniform float water_seed = 0.0;
 uniform sampler2D water_field : filter_linear, repeat_disable;
 uniform sampler2D water_coast : filter_linear, repeat_disable;
 uniform sampler2D water_noise : filter_linear, repeat_enable;
-uniform sampler2D water_caustics : filter_nearest, repeat_enable;
-uniform sampler2D water_caustic_highlights : filter_nearest, repeat_enable;
+uniform sampler2D water_pattern : filter_nearest, repeat_enable;
 uniform sampler2D water_sand : source_color, filter_nearest, repeat_enable;
 
 #include "res://core/rendering/water_waves.gdshaderinc"
@@ -31,7 +29,27 @@ float water_steps(float value, float levels) {
 	return floor(clamp(value, 0.0, 1.0) * levels + 0.001) / levels;
 }
 
-vec3 water_surface(vec2 point, vec2 field_uv, float beach, out vec2 distortion, out float reflection_amount) {
+vec3 water_palette(float level, float pond) {
+	float band = clamp(floor(level * 4.0) * 0.25, 0.0, 6.0);
+	vec3 sea = vec3(0.15, 0.29, 0.39);
+	vec3 pool = vec3(0.20, 0.29, 0.27);
+	sea = mix(sea, vec3(0.17, 0.34, 0.43), clamp(band, 0.0, 1.0));
+	pool = mix(pool, vec3(0.23, 0.32, 0.29), clamp(band, 0.0, 1.0));
+	sea = mix(sea, vec3(0.19, 0.40, 0.47), clamp(band - 1.0, 0.0, 1.0));
+	pool = mix(pool, vec3(0.27, 0.36, 0.32), clamp(band - 1.0, 0.0, 1.0));
+	sea = mix(sea, vec3(0.23, 0.47, 0.51), clamp(band - 2.0, 0.0, 1.0));
+	pool = mix(pool, vec3(0.30, 0.40, 0.35), clamp(band - 2.0, 0.0, 1.0));
+	sea = mix(sea, vec3(0.29, 0.54, 0.54), clamp(band - 3.0, 0.0, 1.0));
+	pool = mix(pool, vec3(0.33, 0.44, 0.38), clamp(band - 3.0, 0.0, 1.0));
+	sea = mix(sea, vec3(0.36, 0.60, 0.57), clamp(band - 4.0, 0.0, 1.0));
+	pool = mix(pool, vec3(0.37, 0.48, 0.41), clamp(band - 4.0, 0.0, 1.0));
+	sea = mix(sea, vec3(0.45, 0.65, 0.58), clamp(band - 5.0, 0.0, 1.0));
+	pool = mix(pool, vec3(0.42, 0.52, 0.43), clamp(band - 5.0, 0.0, 1.0));
+	return mix(sea, pool, pond);
+}
+
+vec3 water_surface(vec2 point, vec2 field_uv, vec3 ground, float receiver, float sand,
+		out vec2 distortion, out float reflection_amount) {
 	vec4 field = texture(water_field, field_uv);
 	vec4 coast = texture(water_coast, field_uv);
 	float pond = step(0.5, field.b);
@@ -42,12 +60,9 @@ vec3 water_surface(vec2 point, vec2 field_uv, float beach, out vec2 distortion, 
 	vec2 broad = texture(water_noise, point / 512.0 + seed).rg;
 	float seabed_slope = field.a * 4.0;
 	WaterMotion motion = water_motion(point, shore, depth, seabed_slope, pond, t, broad, coast, seed);
-	// A shallow sandy fringe can also recede beyond the painted waterline.
-	// Otherwise a rigid tile silhouette remains visible between every wave.
-	// This local receiver only permits sub-pixel backwash beside actual sand.
-	// It never supplies the seabed's colour or its depth.
+	float low = step(0.5, receiver);
 	float sandy_water = step(0.08, coast.a) * (1.0 - pond) * (1.0 - step(4.0, depth));
-	float bank = max(beach, sandy_water);
+	float bank = max(low, sandy_water);
 	float coverage = mix(1.0, step(0.0, motion.edge), bank);
 	distortion = vec2(0.0);
 	reflection_amount = 0.0;
@@ -56,91 +71,62 @@ vec3 water_surface(vec2 point, vec2 field_uv, float beach, out vec2 distortion, 
 	if (water_coast_debug) { return vec3(coast.b, coast.a, pond); }
 	if (water_energy_debug) { return vec3(motion.energy, motion.height * 0.5 + 0.5, coast.b); }
 	if (water_dynamics_debug) { return vec3(motion.runup / 32.0, motion.flow / 128.0 + 0.5, motion.breaking); }
-	// One larger, sharply sampled pattern continues from dry beach to seabed.
-	// Seed offsets are integral, so fractional presentation phases cannot blur it.
+
 	vec2 grain = (floor(point) + vec2(0.5) + floor(seed * 256.0) * vec2(37.0, 71.0)) / 256.0;
 	vec3 dry_sand = texture(water_sand, grain).rgb;
-	vec3 damp = dry_sand * vec3(0.766, 0.806, 0.863);
-	vec3 sand_bottom = damp;
-	// A submerged sediment field follows the same local bathymetry everywhere,
-	// including channels between unlike banks and the shelf beyond an island.
-	// Broad variation changes sediment gradually; it cannot inherit a different
-	// coast from a nearest-source lookup or stop at a shore-distance cutoff.
+	vec3 sand_bottom = dry_sand * vec3(0.766, 0.806, 0.863);
+	float sand_material = max(sand, step(2.5, receiver));
+	vec3 dry = mix(ground, dry_sand, sand_material);
+	vec3 wet_tint = receiver > 1.5 && receiver < 2.5 ? vec3(0.69, 0.74, 0.77) : vec3(0.80, 0.85, 0.79);
+	wet_tint = mix(wet_tint, vec3(0.766, 0.806, 0.863), sand_material);
 	float bottom_patch = texture(water_noise, point / 1024.0 + seed).g;
 	float sediment = (1.0 - smoothstep(14.0, mix(32.0, 48.0, bottom_patch), depth))
 		* (1.0 - smoothstep(1.2, 3.8, seabed_slope)) * (1.0 - pond);
 	if (water_bed_debug) { return vec3(depth / 128.0, sediment, seabed_slope / 4.0); }
+	// All beach pixels share one sand material and a gentle bank profile.
 	if (coverage < 0.5) {
-		if (beach < 0.5) {
-			return sand_bottom;
-		}
-		return mix(dry_sand, damp, water_steps(motion.wet, 4.0));
+		if (low < 0.5) { return sand_bottom; }
+		return mix(dry, dry * wet_tint, water_steps(motion.wet, 4.0));
 	}
-	// Inland coverage is a thin moving sheet. One half-cell at the coastline
-	// joins it to the sampled seabed, independent of bank material. Everywhere
-	// farther offshore uses the actual depth without a painted sand apron.
 	float sheet_depth = 0.08 + min(0.70, max(0.0, motion.edge) * 0.035);
 	float sheet = (1.0 - smoothstep(0.0, 4.0, max(0.0, shore)))
 		* (1.0 - smoothstep(4.0, 12.0, depth)) * (1.0 - pond);
 	depth = mix(depth, sheet_depth, sheet);
 
-	// Water character varies over whole coves and shelves. Depth and sediment
-	// give the colour a geographical cause; the broad clarity field
-	// changes absorption gently, never assigning random colours to individual tiles.
-	float region = texture(water_noise, point / 4096.0 + seed).r;
-	float clarity = mix(0.85, 1.15, region);
-	// Red light disappears first. The same seabed grain fades into turquoise,
-	// then blue, rather than switching from a sand overlay to opaque tile water.
-	vec3 absorption = mix(vec3(0.30, 0.14, 0.095), vec3(0.45, 0.28, 0.32), pond);
-	vec3 transmission = exp2(-depth * absorption * clarity);
-	float shelf = exp2(-depth / 22.0);
-	vec3 body = mix(vec3(0.18, 0.59, 0.68), vec3(0.22, 0.48, 0.37), pond);
-	vec3 deep = mix(vec3(0.12, 0.30, 0.45), vec3(0.19, 0.36, 0.32), pond);
-	vec3 medium = mix(deep, body, shelf);
-	vec3 bottom_color = mix(vec3(0.27, 0.43, 0.38), vec3(0.36, 0.48, 0.40), bottom_patch);
-	bottom_color = mix(bottom_color, sand_bottom, sediment);
-	vec3 color = bottom_color * transmission + medium * (vec3(1.0) - transmission);
-	color *= mix(vec3(0.98, 0.99, 1.02), vec3(1.02, 1.01, 0.98), region);
+	// Seven related colour anchors, quiet native-pixel mottles, and a small set of
+	// drawn ripple marks replace the glossy caustic mesh and full-screen facets.
+	float band = 6.3 - log2(1.0 + depth) * mix(0.90, 1.15, pond);
+	band += (water_steps(broad.g, 3.0) - 0.5) * 0.65;
+	vec3 body = water_palette(band, pond);
+	vec4 bottom = texture(water_pattern, grain);
+	vec3 substrate = mix(vec3(0.30, 0.40, 0.36), vec3(0.34, 0.43, 0.38), step(0.5, bottom_patch));
+	vec3 stone = mix(vec3(0.29, 0.43, 0.44), vec3(0.38, 0.49, 0.44), step(0.5, bottom.r));
+	substrate = mix(substrate, stone, step(0.20, bottom.r) * mix(0.40, 0.90, pond));
+	substrate = mix(substrate, sand_bottom, water_steps(sediment, 4.0));
+	substrate = mix(substrate, dry * wet_tint, low * (1.0 - step(0.0, shore)));
+	float visible_bottom = water_steps(exp2(-depth * mix(0.24, 0.17, pond)), 4.0);
+	vec3 color = mix(body, substrate, visible_bottom * mix(0.88, 0.72, pond));
 
-	// Caustics stay attached to the seabed while their edges deform. Independent
-	// broad fading reveals and hides cells instead of sliding the whole pattern.
-	vec2 flow = texture(water_noise, point / 256.0 + seed + vec2(t, -t) / 120.0).rg * 2.0 - 1.0;
-	vec2 caustic_u = mix(vec2(109.0, 13.0), vec2(167.0, 19.0), pond);
-	vec2 caustic_v = mix(vec2(-11.0, 113.0), vec2(-17.0, 173.0), pond);
-	vec2 caustic_uv = vec2(dot(point, caustic_u), dot(point, caustic_v)) / 65536.0 + seed
-		+ flow * mix(0.026, 0.012, pond);
-	float caustic = texture(water_caustics, caustic_uv).a;
-	float junction = texture(water_caustic_highlights, caustic_uv).a;
-	float fade = texture(water_noise, point / 512.0 + seed + vec2(-t, t * 2.0) / 240.0).r;
-	fade = water_steps(smoothstep(0.25, 0.72, fade), 3.0);
-	float caustic_visibility = fade * mix(0.30, 0.10, pond) * water_steps(exp2(-depth * 0.17), 8.0);
-	color = mix(color, vec3(0.65, 0.83, 0.68), caustic * caustic_visibility);
-	color = mix(color, vec3(0.82, 0.89, 0.73), junction * caustic_visibility);
-
-	// Five broad face tones carry volume; the bright accents occupy much less
-	// area. Reflected sky colour follows wave orientation, including open ocean
-	// where there are no trees or structures to reflect.
-	float face = water_steps(motion.height * 0.5 + 0.5, 5.0) - 0.5;
-	color *= 1.0 + face * mix(0.22, 0.05, pond);
-	float sky = texture(water_noise, point / 2048.0 + seed + vec2(t, 0.0) / 240.0).r;
-	float sky_light = water_steps(smoothstep(-0.25, 0.85, -motion.slope.y), 4.0) * (0.35 + sky * 0.65);
-	color = mix(color, mix(vec3(0.40, 0.61, 0.72), vec3(0.64, 0.75, 0.78), sky), sky_light * mix(0.17, 0.06, pond));
-	vec2 specular_uv = point * vec2(509.0, 2053.0) / 65536.0 + seed;
-	float a = texture(water_noise, specular_uv + vec2(t, 0.0) / 60.0).b;
-	float b = texture(water_noise, point * vec2(541.0, 1027.0) / 65536.0 + seed + vec2(-t, t) / 120.0).a;
-	float overlay = mix(2.0 * a * b, 1.0 - 2.0 * (1.0 - a) * (1.0 - b), step(0.5, a));
-	float glint = water_steps(smoothstep(0.75, 0.89, overlay), 2.0);
-	glint *= mix(smoothstep(0.0, 0.6, motion.height) * motion.energy, 0.18, pond);
-	color = mix(color, vec3(0.75, 0.85, 0.74), glint * 0.38);
-	color = mix(color, vec3(0.63, 0.79, 0.74), motion.glint * 0.46);
-	color *= 1.0 - motion.hollow * 0.22;
-	color = mix(color, vec3(0.57, 0.78, 0.70), water_steps(motion.face, 4.0) * 0.65);
-	// A weak crest keeps one readable tone instead of disappearing below the
-	// first quantization level. Strong heads receive two brighter pixel tones.
-	float foam_tone = step(0.045, motion.foam) * (0.35 + water_steps(motion.foam, 3.0) * 0.65);
-	color = mix(color, vec3(0.82, 0.90, 0.84), foam_tone * 0.88);
-	color *= 1.0 - (1.0 - step(2.0, max(0.0, shore))) * pond * 0.07;
+	vec2 drift = floor(vec2(t, -t) * (256.0 / 240.0) * mix(4.0, 1.0, pond));
+	vec4 ripple = texture(water_pattern, (floor(point) + vec2(0.5) + drift + floor(seed * 256.0) * vec2(37.0, 71.0)) / 256.0);
+	float shimmer = sin(TAU * (t / 8.0 + ripple.b));
+	float stroke = step(0.5, ripple.g) * step(0.25, shimmer);
+	float face = step(0.40, motion.height) * motion.energy;
+	float ripple_amount = stroke * mix(face * 0.75, 0.20, pond);
+	vec3 ripple_color = mix(water_palette(band + 1.0, pond), vec3(0.52, 0.70, 0.66), (1.0 - pond) * 0.45);
+	color = mix(color, ripple_color, ripple_amount);
+	float spark = stroke * step(0.98, ripple.b) * step(0.70, shimmer);
+	color = mix(color, vec3(0.73, 0.81, 0.73), spark * mix(0.45, 0.25, pond));
+	color = mix(color, water_palette(band - 1.0, pond), step(0.48, -motion.height) * (1.0 - pond) * 0.12);
+	color *= 1.0 - water_steps(motion.hollow, 3.0) * 0.10;
+	color = mix(color, vec3(0.48, 0.65, 0.61), water_steps(motion.face, 3.0) * 0.30);
+	float foam = step(0.045, motion.foam);
+	color = mix(color, vec3(0.57, 0.72, 0.65), foam * 0.40);
+	color = mix(color, vec3(0.79, 0.85, 0.74), step(0.36, motion.foam) * 0.78);
+	// Quantize final colour as well as shapes; no antialiasing, specular sheet,
+	// per-fragment caustic warp or smooth tonal haze survives the art pass.
+	color = floor(color * 48.0 + 0.5) / 48.0;
 	distortion = motion.distortion;
-	reflection_amount = mix(mix(0.62, 0.40, motion.energy), 0.70, pond) * (1.0 - motion.foam * 0.8);
+	reflection_amount = mix(0.24, 0.36, pond) * (1.0 - motion.foam * 0.8);
 	return color;
 }

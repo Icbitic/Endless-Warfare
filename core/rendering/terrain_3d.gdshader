@@ -33,7 +33,7 @@ void fragment() {
 	vec2 texel_size = 1.0 / vec2(textureSize(atlas, 0));
 	vec2 safe_uv = clamp(UV, atlas_bounds.xy + texel_size * 0.5, atlas_bounds.zw - texel_size * 0.5);
 	vec4 pixel = texture(atlas, safe_uv);
-	vec3 surface = texture(terrain_surface_mask, safe_uv).rgb;
+	vec4 surface = texture(terrain_surface_mask, safe_uv);
 	mud_relief = 0.0;
 	if (mud_detail_enabled && motion.w < 3.5 && surface.g > 0.5) {
 		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / texel_size + vec2(0.001));
@@ -48,14 +48,15 @@ void fragment() {
 		pixel.rgb = meadow_color(world_point);
 	}
 	bool beach = motion.w < 3.5 && surface.b > 0.25;
+	float receiver = motion.w < 3.5 ? floor(surface.a * 3.0 + 0.5) : 0.0;
 	bool sea = motion.w > 0.5 && motion.w < 2.5 && distance(pixel.rgb, water_color.rgb) < 0.002;
-	// Authored bank faces and rounded tile corners stay intact. Only water and
-	// sand receive the optical/swash layer; the shore field cannot reshape cliffs.
-	if (water_effects && (sea || beach)) {
+	// Steep faces retain their authored height. Only compiled gentle receivers
+	// accept wash; all materials use the same pixel optics and wetness history.
+	if (water_effects && (sea || beach || receiver > 0.5)) {
 		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / texel_size + vec2(0.001));
 		vec2 distortion;
 		float reflection_amount;
-		pixel.rgb = water_surface(point, water_field_uv(local_point), float(beach), distortion, reflection_amount);
+		pixel.rgb = water_surface(point, water_field_uv(local_point), pixel.rgb, receiver, float(beach), distortion, reflection_amount);
 		if (water_reflections && environment_debug == 0 && reflection_amount > 0.0) {
 			// A mirrored camera sees the same world, including objects beyond the
 			// main screen. Flip its vertical projection back onto the water plane.

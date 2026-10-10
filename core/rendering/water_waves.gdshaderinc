@@ -7,7 +7,6 @@ struct WaterMotion {
 	float face;
 	float hollow;
 	float height;
-	float glint;
 	float energy;
 	float runup;
 	float flow;
@@ -41,10 +40,6 @@ WaterMotion water_motion(vec2 point, float shore, float depth, float seabed_slop
 	motion.flow = 0.0;
 	motion.breaking = 0.0;
 	water_coastal_motion(motion, point, outward, shore, depth, seabed_slope, exposure, pond, t, seed);
-	float ribbon = texture(water_noise, point / vec2(128.0, 64.0) + seed).b;
-	float crest = fract(primary / TAU);
-	motion.glint = step(0.98, crest) * step(0.56, ribbon)
-		* smoothstep(20.0, 64.0, shore) * motion.energy * (1.0 - pond);
 	motion.distortion = round(motion.slope * vec2(3.5, 1.8) + vec2(sin(ripple), 0.0) * mix(0.7, 0.35, pond));
 	return motion;
 }

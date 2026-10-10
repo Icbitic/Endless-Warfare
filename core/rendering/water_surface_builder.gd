@@ -20,6 +20,7 @@ const FETCH_RAYS = [
 class Fields:
 	var surface = PackedByteArray()
 	var coast = PackedByteArray()
+	var profiles = PackedByteArray() # 34x34 corner-cell edge profiles; worker-only.
 
 static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> Fields:
 	var origin = coords * WorldTypes.CHUNK_SIZE - Vector2i.ONE * HALO
@@ -28,6 +29,11 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 	land.resize(INPUT_SIZE * INPUT_SIZE)
 	var sand = PackedByteArray()
 	sand.resize(land.size())
+	var materials = PackedInt32Array()
+	materials.resize(land.size())
+	materials.fill(WorldTypes.Tile.WATER)
+	var known = PackedByteArray()
+	known.resize(land.size())
 	var elevations = PackedFloat32Array()
 	elevations.resize(land.size())
 	elevations.fill(NAN)
@@ -43,9 +49,11 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 				var input = (y - origin.y) * INPUT_SIZE + x - origin.x
 				var cell = (y - base.y) * WorldTypes.CHUNK_SIZE + x - base.x
 				land[input] = int(chunk.terrain[cell] != WorldTypes.Tile.WATER)
+				materials[input] = chunk.terrain[cell]
 				sand[input] = int(chunk.terrain[cell] == WorldTypes.Tile.SAND)
 				if not chunk.elevation.is_empty():
 					elevations[input] = chunk.elevation[cell]
+					known[input] = 1
 				if land[input] == 0 and chunk.water_bodies[cell] == WorldTypes.WaterBody.POND:
 					pond_sources[input] = 1
 					has_pond = true
@@ -60,6 +68,7 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 	var data = result.surface
 	data.resize(FIELD_SIZE * FIELD_SIZE * 4)
 	result.coast.resize(data.size())
+	result.profiles.resize(FIELD_SIZE * FIELD_SIZE)
 	var signed = PackedFloat32Array()
 	signed.resize(land.size())
 	for index in range(land.size()):
@@ -71,6 +80,9 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 		for x in range(FIELD_SIZE):
 			var input = (y + HALO - 1) * INPUT_SIZE + x + HALO - 1
 			var normal = Vector2(shoreline[input + 1] - shoreline[input - 1], shoreline[input + INPUT_SIZE] - shoreline[input - INPUT_SIZE]).normalized()
+			if land[input] != 0:
+				result.profiles[y * FIELD_SIZE + x] = ShoreProfile.classify(land, elevations, known,
+					INPUT_SIZE, input, normal, banks[input], materials[input])
 			var point = coords * WorldTypes.CHUNK_SIZE + Vector2i(x - 1, y - 1)
 			var chunk_coords = WorldData.chunk_at(point)
 			var local = point - chunk_coords * WorldTypes.CHUNK_SIZE
