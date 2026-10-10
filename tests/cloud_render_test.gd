@@ -81,6 +81,7 @@ func _run() -> void:
 	renderer.cloud_speed = 2.5
 	renderer.position = Vector2(16, 16)
 	renderer.wind_strength = 0.0
+	renderer.water_effects = false # Isolate cloud drift from independent water flow.
 	renderer.cloud_coverage = 1.0
 	viewport.add_child(renderer)
 	renderer.set_animation_time(0.0)

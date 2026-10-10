@@ -71,7 +71,7 @@ func _run() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
 	renderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
-	renderer.cloud_shadows = false # Isolate the 16-second foliage loop.
+	renderer.cloud_shadows = false # Isolate repeatable foliage/water from cloud drift.
 	renderer.position = Vector2(16, 16)
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	viewport.add_child(renderer)
@@ -88,7 +88,7 @@ func _run() -> void:
 	# This patch is below every tree sprite, so changes can only be cast shadows.
 	check(differences(first, second, Rect2i(32 * 8 + 16, 34 * 8 + 16, 16, 16)) > 0, "swaying crowns change shadows on clean floors away from sprite pixels")
 	check(world.snapshot() == saved and renderer.meshes_built == builds and get_node_count() == nodes, "wind changes no simulation data, mesh builds or node count")
-	check(first.get_data() == (await capture(16.0)).get_data(), "wind, shadows and water share an exact repeatable loop")
+	check(first.get_data() == (await capture(WaterVisuals.CYCLE_SECONDS)).get_data(), "wind, shadows and water meet at the shared long cycle")
 	renderer.set_foliage_interactors([Vector4(160, 280, 24, 1)])
 	check(differences(first, await capture(0.0), Rect2i(140, 260, 56, 56)) > 20, "presentation interactors bend grass locally without adding pawn state")
 	check(world.snapshot() == saved and renderer.meshes_built == builds, "grass interaction does not mutate the simulation or rebuild chunks")

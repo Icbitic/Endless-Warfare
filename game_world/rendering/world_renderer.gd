@@ -130,7 +130,7 @@ func _set_environment_parameter(key: String, value: Variant) -> void:
 		_foliage_pass.set_parameter(key, value)
 
 func _set_animation_textures() -> void:
-	_atlas_material.set_shader_parameter("water_noise", _visuals.water_noise)
+	WaterVisuals.configure(_atlas_material, _visuals.water_noise)
 	_atlas_material.set_shader_parameter("water_color", _visuals.water_color)
 	_atlas_material.set_shader_parameter("terrain_surface_mask", _visuals.terrain_surface_mask)
 	if _foliage_pass:

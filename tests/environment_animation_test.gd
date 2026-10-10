@@ -118,7 +118,23 @@ func _run() -> void:
 	renderer.set_animation_time(16.0)
 	await process_frame
 	RenderingServer.force_draw(false)
-	check(loop_start == viewport.get_texture().get_image().get_data(), "all environmental loops close exactly after sixteen seconds")
+	var short_loop = viewport.get_texture().get_image()
+	var loop_image = Image.create_from_data(544, 544, false, Image.FORMAT_RGBA8, loop_start)
+	var foliage_changes = 0
+	var water_changes = 0
+	for y in range(544):
+		for x in range(544):
+			var point = Vector2i(x, y)
+			if short_loop.get_pixelv(point) != loop_image.get_pixelv(point):
+				if water_pixels.has(point):
+					water_changes += 1
+				else:
+					foliage_changes += 1
+	check(foliage_changes == 0 and water_changes > 100, "foliage keeps its sixteen-second cycle while water follows an independent longer flow")
+	renderer.set_animation_time(WaterVisuals.CYCLE_SECONDS)
+	await process_frame
+	RenderingServer.force_draw(false)
+	check(loop_start == viewport.get_texture().get_image().get_data(), "all environmental loops close at the shared long cycle")
 	renderer.set_animation_time(1.25)
 	await process_frame
 	RenderingServer.force_draw(false)

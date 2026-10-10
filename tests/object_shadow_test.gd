@@ -175,7 +175,7 @@ func _run() -> void:
 	first.save_png(directory.path_join("objects-rest.png"))
 	second.save_png(directory.path_join("objects-wind.png"))
 	check(changed(first, second, sample_at(Vector2i(10, 42))) > 1, "shrub foliage and its shadow sway")
-	check(first.get_data() == (await capture(16.0)).get_data(), "object animation repeats exactly")
+	check(first.get_data() == (await capture(WaterVisuals.CYCLE_SECONDS)).get_data(), "objects and water repeat exactly at the shared long cycle")
 	check(saved == world.snapshot() and nodes == get_node_count() and builds == renderer.meshes_built, "object wind changes no simulation state, nodes or chunk builds")
 	renderer.refresh()
 	await settle()

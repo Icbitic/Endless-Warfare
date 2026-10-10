@@ -123,7 +123,7 @@ func _ready() -> void:
 func configure(visuals: TileVisuals) -> void:
 	terrain_material.set_shader_parameter("atlas", visuals.texture)
 	terrain_material.set_shader_parameter("terrain_surface_mask", visuals.terrain_surface_mask)
-	terrain_material.set_shader_parameter("water_noise", visuals.water_noise)
+	WaterVisuals.configure(terrain_material, visuals.water_noise)
 	terrain_material.set_shader_parameter("water_color", visuals.water_color)
 	plant_material.set_shader_parameter("atlas", visuals.texture)
 	for material in sprite_shadow_materials:

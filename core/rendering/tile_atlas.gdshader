@@ -80,7 +80,7 @@ void fragment() {
 	if (water_effects && motion.w > 0.5 && motion.w < 2.5 && is_water(pixel)) {
 		vec2 distortion;
 		float reflection_amount;
-		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), pixel.rgb, distortion, reflection_amount);
+		pixel.rgb = water_surface(world_pixel, water_field_uv(local_point), distortion, reflection_amount);
 	}
 	COLOR = pixel * tint;
 }

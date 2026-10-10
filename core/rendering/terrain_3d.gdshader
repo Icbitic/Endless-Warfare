@@ -54,7 +54,7 @@ void fragment() {
 		vec2 point = motion.xy + floor((UV - atlas_bounds.xy) / texel_size + vec2(0.001));
 		vec2 distortion;
 		float reflection_amount;
-		pixel.rgb = water_surface(point, water_field_uv(local_point), pixel.rgb, distortion, reflection_amount);
+		pixel.rgb = water_surface(point, water_field_uv(local_point), distortion, reflection_amount);
 		if (water_reflections && environment_debug == 0) {
 			// A mirrored camera sees the same world, including objects beyond the
 			// main screen. Flip its vertical projection back onto the water plane.
@@ -62,7 +62,7 @@ void fragment() {
 			reflection_uv += distortion / water_view_size * water_reflection_scale;
 			vec4 reflection = texture(water_reflection_texture, reflection_uv);
 			float inside = float(all(greaterThanEqual(reflection_uv, vec2(0.0))) && all(lessThanEqual(reflection_uv, vec2(1.0))));
-			vec3 reflected_color = mix(reflection.rgb, pixel.rgb, 0.20);
+			vec3 reflected_color = mix(reflection.rgb, pixel.rgb, 0.12);
 			pixel.rgb = mix(pixel.rgb, reflected_color, reflection.a * reflection_amount * inside);
 		}
 	}

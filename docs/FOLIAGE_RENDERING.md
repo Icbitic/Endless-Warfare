@@ -101,7 +101,8 @@ Two travelling gust fields and local flutter bend the three-dimensional leaves
 in X/Z and reduce their apparent height. Updates are staggered at 12 Hz, then
 rasterized at native resolution. Tree caster geometry moves in the same wind
 field as its sprite crown; shrub geometry drives both its visible and shadow
-passes. Foliage and water share a 16-second loop. Clouds use the unwrapped
+passes. Foliage loops every 16 seconds; water follows its own continuous
+240-second cycle. Clouds use the unwrapped
 presentation clock so their drift continues across that boundary. The clock can
 be frozen for reproducible captures.
 

@@ -69,7 +69,8 @@ to select frames without mesh rebuilds or per-plant callbacks. Nearest filtering
 discrete poses and texel-center sampling retain hard pixel edges at fractional
 zoom. Wind phases vary in world space; rest poses are held longer than leaning
 poses. Trees/grass loop every 16/3 seconds, and crop tips every four seconds.
-These sprite loops and the water shader close together after sixteen seconds.
+Sprite loops close after sixteen seconds. Water uses its own continuous
+240-second cycle; see [water rendering](WATER_RENDERING.md).
 The default foliage pass selects crown/crop poses from its shared 3D wind field.
 Cloud drift uses the unwrapped clock and continues across the foliage loop.
 
