@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Controller = preload("res://addons/local_cluster/controller.gd")
+const ClusterPanel = preload("res://addons/local_cluster/panel.gd")
 const LaunchArguments = preload("res://addons/local_cluster/launch_arguments.gd")
 var failures = 0
 
@@ -38,6 +39,7 @@ func _run():
 		var path = "user://identities/" + profile + ".identity"
 		check(FileAccess.get_unix_permissions(path) == 384, "test bearer credentials are owner-only")
 		DirAccess.remove_absolute(path)
+	await _check_map_panel()
 	if "--unit-only" in OS.get_cmdline_user_args():
 		_finish()
 		return
@@ -46,17 +48,43 @@ func _run():
 	var port = listener.get_local_port()
 	listener.stop()
 	var controller = Controller.new()
-	var options = {"directory": ProjectSettings.globalize_path("res://.cluster/editor-test-" + suffix), "hosts": 1, "workers": 2, "port": port, "tls": true, "python": Controller.default_python()}
+	var options = {"directory": ProjectSettings.globalize_path("res://.cluster/editor-test-" + suffix), "hosts": 1, "workers": 2, "port": port, "seed": 42, "tls": true, "python": Controller.default_python()}
 	check(controller.start("cluster", options), "Godot starts the Python bridge without blocking")
 	var ready = await wait_phase(controller, ["ready", "failed"])
 	check(ready and controller.ready(), "real TLS gateway, PostgreSQL and host report readiness: " + str(controller.snapshot))
 	if controller.ready():
 		check(controller.snapshot.services.size() == 3 and "--tls-ca" in controller.snapshot.client_args, "service statuses and verified TLS arguments reach the editor")
+		check(controller.snapshot.map.exists and int(controller.snapshot.map.seed) == 42, "saved map metadata and its chosen seed reach the editor")
 		controller.stop()
 		check(await wait_phase(controller, ["stopped", "failed"]), "graceful stop completes through the nonblocking bridge")
 		check(controller.snapshot.phase == "stopped" and not FileAccess.file_exists(options.directory + "/running.json"), "stopping removes only live process state and preserves the world")
+		check(controller.start("remove_map", options), "map removal uses the same nonblocking bridge")
+		check(await wait_phase(controller, ["removed", "failed"]) and controller.snapshot.phase == "removed", "removal has a distinct successful terminal phase: " + str(controller.snapshot))
+		check(not controller.snapshot.map.exists and not FileAccess.file_exists(options.directory + "/postgres/PG_VERSION"), "removed map disappears from the panel and disk")
 	controller.dispose()
 	_finish()
+
+func _check_map_panel():
+	var panel = ClusterPanel.new()
+	root.add_child(panel)
+	await process_frame
+	var operations: Array[String] = []
+	panel.command.connect(func(operation): operations.append(operation))
+	panel.update_status({"phase": "stopped", "map": {"exists": false}}, false, false)
+	check(panel.seed.editable and panel._buttons.remove_map.disabled, "a new map permits seed selection and cannot be removed")
+	panel.update_status({"phase": "stopped", "map": {"exists": true, "seed": 99}}, false, false)
+	check(not panel.seed.editable and int(panel.seed.value) == 99 and not panel._buttons.remove_map.disabled, "a saved map pins its seed and offers removal")
+	panel._buttons.remove_map.pressed.emit()
+	check(panel.remove_dialog.visible and operations.is_empty(), "remove map opens a confirmation without deleting anything")
+	panel.remove_dialog.hide()
+	panel.remove_dialog.confirmed.emit()
+	check(operations == ["remove_map"], "confirmed removal targets the saved editor map")
+	for state in [[true, false], [false, true]]:
+		panel.update_status({"phase": "ready", "map": {"exists": true}}, state[0], state[1])
+		check(panel._buttons.remove_map.disabled, "running servers or client prevent map removal")
+	panel.update_status({"phase": "removing", "map": {"exists": true}}, true, false)
+	check(panel._buttons.run.disabled and panel._buttons.start.disabled and panel._buttons.stop.disabled, "removal cannot race play, startup or a second operation")
+	panel.free()
 
 func _finish():
 	print("EDITOR_LAUNCHER_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")

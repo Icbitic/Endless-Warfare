@@ -71,6 +71,13 @@ func _command(operation: String):
 		"build":
 			if not EditorInterface.is_playing_scene():
 				controller.start("build", panel.options())
+		"remove_map":
+			_pending_client = false
+			if not EditorInterface.is_playing_scene():
+				controller.start("remove_map", panel.options())
+		"map_folder":
+			DirAccess.make_dir_recursive_absolute(controller.map_directory)
+			OS.shell_open(controller.map_directory)
 		"folder":
 			var directory: String = controller.session_directory
 			if directory.is_empty():
@@ -91,12 +98,12 @@ func _process(delta: float):
 		elif not controller.busy():
 			_pending_client = false
 	panel.update_status(controller.snapshot, controller.busy(), EditorInterface.is_playing_scene())
-	toolbar_button.disabled = EditorInterface.is_playing_scene() or controller.snapshot.get("phase") in ["building", "stopping"]
+	toolbar_button.disabled = EditorInterface.is_playing_scene() or controller.snapshot.get("phase") in ["building", "stopping", "removing"]
 	if panel.is_visible_in_tree():
 		panel.show_log(controller.read_log(panel.selected_log()))
 
 func _build() -> bool:
-	return controller.snapshot.get("phase") != "building"
+	return controller.snapshot.get("phase") not in ["building", "removing"]
 
 func _run_scene(scene: String, args: PackedStringArray) -> PackedStringArray:
 	if not panel.use_local.button_pressed or not controller.ready():

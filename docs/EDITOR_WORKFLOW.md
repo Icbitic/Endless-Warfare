@@ -28,6 +28,27 @@ Open `project.godot` in Godot 4.7.2. The **Local Cluster** editor plugin is enab
 
 Host/worker/port/TLS changes take effect at the next start and are locked while running. Restarting immediately may briefly wait for previous host leases to expire; the launcher preserves the normal fencing rules.
 
+## Manage the local map
+
+The map row shows whether this editor has a saved ocean and displays its seed.
+For a new map, enter a **Seed** or click **Random Seed**, then **Run Client** or
+**Start Servers**. A saved map retains its seed across restarts; remove it to
+choose another. **Open Map Folder** opens `.cluster/editor/`.
+
+To start over, stop the servers and debugger client, click **Remove Map…** and
+confirm. This permanently removes the editor's complete local world, including
+island claims, entities and terrain changes. The next run creates a fresh map.
+Player identities, development certificates and logs are retained. The CLI
+world in `.cluster/dev/` and external databases are unaffected.
+
+Removal runs in the background and holds the launcher's directory lock. A
+running cluster, an unmanaged PostgreSQL instance or a path outside this
+project's private `.cluster/` saves blocks deletion. Symlinked world/database
+directories are rejected. The database directory is detached atomically before
+cleanup, so interrupted deletion cannot leave a partially readable save. The
+public `map.json` caches the launch/display seed. It is read under that same lock;
+PostgreSQL still validates the full world manifest and owns all saved game state.
+
 ## Native builds
 
 Stop servers and the debugger client, then click **Build Native**. It runs the existing pinned C++ build and native tests in a background process, with output in the Launcher log. It skips opening a second editor to import resources. New game/server processes use the new library; restart Godot to load native changes inside the editor because this extension is not reloadable.
@@ -40,4 +61,4 @@ The Python supervisor owns the private database, gateway, hosts and extra client
 
 The editor addon and its Python tools are excluded from game exports. Runtime mod loading remains absent.
 
-Validation covers launch argument preservation, identity isolation/permissions, Godot-to-Python startup/stop, real TLS clients, distinct island claims, competing launchers, immediate restart, startup cancellation, EOF cleanup, occupied ports and unexpected host failure. Run `python3 tools/validate.py` or the focused `python3 tools/test_editor_cluster.py`.
+Validation covers launch argument preservation, identity isolation/permissions, Godot-to-Python startup/stop, real TLS clients, distinct island claims, competing launchers, immediate restart, startup cancellation, EOF cleanup, occupied ports and unexpected host failure. Map checks cover confirmation, disabled controls during play/removal, seed retention, locked deletion, path/symlink containment and a fresh world with no previous claims or entities. Run `python3 tools/validate.py` or the focused `python3 tools/test_editor_cluster.py` and `python3 tools/test_local_map.py`.

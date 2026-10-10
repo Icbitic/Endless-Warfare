@@ -2,7 +2,6 @@
 """Run the real gateway + simulation hosts against a private development PG."""
 from __future__ import annotations
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,8 @@ import signal
 import socket
 import subprocess
 import time
+
+from local_map import acquire_map_lock, map_info, record_map
 
 ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = json.loads((ROOT / "protocol/contracts.json").read_text())["version"]
@@ -72,13 +73,10 @@ class Cluster:
     def start(self):
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.directory.chmod(0o700)
-        lock = (self.directory / 'launcher.lock').open('a')
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            lock.close()
-            raise RuntimeError(f'Another launcher is using {self.directory}; stop it first') from None
-        self._lock = lock
+        self._lock = acquire_map_lock(self.directory)
+        # Resolve the launch seed while holding the same lock as removal. A
+        # stale editor or a second launcher cannot change a saved map's seed.
+        self.seed = map_info(self.directory).get('seed', self.seed)
         self.checkpoint('Preparing private PostgreSQL')
         native = 'bin/endless_world.framework/endless_world' if os.uname().sysname == 'Darwin' else 'bin/libendless_world.so'
         if not (ROOT / native).is_file():
@@ -144,6 +142,7 @@ class Cluster:
                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True)
             self.checkpoint()
             self.start_process('control')
+        record_map(self.directory, self.seed)
         # A quick stop/restart must respect the same fencing as physical hosts.
         # Wait out old registrations rather than weakening their lease checks.
         previous = subprocess.check_output([pg_binary('psql'), '-XAt', '-v', 'ON_ERROR_STOP=1', '-c',

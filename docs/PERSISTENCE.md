@@ -26,6 +26,12 @@ Outbox delivery can repeat. Presentation uses domain versions and chunk snapshot
 
 The launcher stores its private database and secrets in an ignored owner-only `.cluster/` directory, binds PostgreSQL to loopback with SCRAM authentication, and never changes a system service. Compatible restarts resume the world. On an explicit manifest or storage architecture mismatch, it stops the gateway, atomically discards the saved data in its exclusively owned private database, and starts a fresh world for the current build. Other startup failures do not trigger a reset. This development policy is shared by the command-line and editor launchers; external dedicated deployments remain strict and are not automatically erased.
 
+The editor's **Local Cluster → Remove Map…** explicitly deletes its stopped private
+world after confirmation. Removal acquires the launcher's lock, refuses active
+PostgreSQL and symlink/out-of-project targets, then detaches the database
+directory before cleanup. Identities, certificates and logs survive. A new seed
+can be selected for the next map. See [editor workflow](EDITOR_WORKFLOW.md).
+
 For deployment configure a PostgreSQL service DSN with verified TLS (`sslmode=verify-full`, `sslrootcert`), backup/WAL retention and tested restores. The local launcher does not provide database high availability, external account recovery or public service deployment.
 
 Schema creation is idempotent for this current build. `storage_version` rejects a different architecture before gameplay queries. Manifest compatibility is strict. There are no migrations/readers for old SQLite/JSON saves, mod state or old generation versions.

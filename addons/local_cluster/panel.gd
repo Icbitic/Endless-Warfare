@@ -15,6 +15,9 @@ var port: SpinBox
 var tls: CheckBox
 var use_local: CheckBox
 var python: LineEdit
+var map_label: Label
+var seed: SpinBox
+var remove_dialog: ConfirmationDialog
 var _buttons: Dictionary = {}
 var _last_services = ""
 var _last_logs = ""
@@ -61,6 +64,28 @@ func _init():
 	python.tooltip_text = "Python 3 executable. Homebrew is detected even when Godot was opened from Finder or Steam."
 	python.text_changed.connect(func(_value): options_changed.emit())
 	python_row.add_child(python)
+	var map_row = HFlowContainer.new()
+	add_child(map_row)
+	map_label = Label.new()
+	map_label.text = "Map · No saved map"
+	map_row.add_child(map_label)
+	seed = _number(map_row, "Seed", 0, 2147483647, 12345)
+	seed.tooltip_text = "Seed for the next map. Remove the saved map to choose another seed."
+	for entry in [["random_seed", "Random Seed"], ["map_folder", "Open Map Folder"], ["remove_map", "Remove Map…"]]:
+		var button = Button.new()
+		button.text = entry[1]
+		map_row.add_child(button)
+		_buttons[entry[0]] = button
+	_buttons.random_seed.pressed.connect(func(): seed.value = randi_range(0, 2147483647))
+	_buttons.map_folder.pressed.connect(func(): command.emit("map_folder"))
+	_buttons.remove_map.tooltip_text = "Stop servers and the client first. Removes the saved world, including all islands, claims and changes."
+	_buttons.remove_map.pressed.connect(func(): remove_dialog.popup_centered(Vector2i(440, 0)))
+	remove_dialog = ConfirmationDialog.new()
+	remove_dialog.title = "Remove local map?"
+	remove_dialog.dialog_text = "Permanently remove this editor's saved map, including all island claims, entities and terrain changes?\n\nPlayer identities and logs are kept. Run again to create a fresh map."
+	remove_dialog.ok_button_text = "Remove Map"
+	remove_dialog.confirmed.connect(func(): command.emit("remove_map"))
+	add_child(remove_dialog)
 	notice_label = Label.new()
 	notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice_label.text = "Stop the debugger client freely; local servers keep running between plays."
@@ -107,12 +132,13 @@ func _number(parent: Node, title: String, minimum: int, maximum: int, value: int
 	return number
 
 func options() -> Dictionary:
-	return {"hosts": int(hosts.value), "workers": int(workers.value), "port": int(port.value), "tls": tls.button_pressed, "local": use_local.button_pressed, "python": python.text.strip_edges()}
+	return {"hosts": int(hosts.value), "workers": int(workers.value), "port": int(port.value), "seed": int(seed.value), "tls": tls.button_pressed, "local": use_local.button_pressed, "python": python.text.strip_edges()}
 
 func configure(value: Dictionary):
 	hosts.value = value.get("hosts", 3)
 	workers.value = value.get("workers", 2)
 	port.value = value.get("port", 24567)
+	seed.value = value.get("seed", 12345)
 	tls.button_pressed = value.get("tls", true)
 	use_local.button_pressed = value.get("local", true)
 	python.text = value.get("python", "")
@@ -132,10 +158,10 @@ func update_status(value: Dictionary, busy: bool, playing: bool):
 	notice_label.text = value.get("notice", "")
 	if notice_label.text.is_empty():
 		notice_label.text = "Player 1 uses Godot's debugger. Servers remain running when the client stops."
-	_buttons.run.disabled = phase in ["building", "stopping"] or playing
+	_buttons.run.disabled = phase in ["building", "stopping", "removing"] or playing
 	_buttons.start.disabled = busy
 	_buttons.stop.text = "Cancel Build" if phase == "building" else "Stop Servers"
-	_buttons.stop.disabled = not busy or phase == "stopping"
+	_buttons.stop.disabled = not busy or phase in ["stopping", "removing"]
 	_buttons.add_client.disabled = phase != "ready"
 	_buttons.stop_clients.disabled = phase != "ready" or value.get("clients", []).is_empty()
 	_buttons.build.disabled = busy or playing
@@ -143,6 +169,15 @@ func update_status(value: Dictionary, busy: bool, playing: bool):
 		number.editable = not busy
 	tls.disabled = busy
 	python.editable = not busy
+	var map: Dictionary = value.get("map", {})
+	var saved: bool = map.get("exists", false)
+	map_label.text = "Map · Saved ocean" if saved else "Map · No saved map"
+	map_label.tooltip_text = map.get("directory", "")
+	if saved and map.has("seed"):
+		seed.set_value_no_signal(map.seed)
+	seed.editable = not busy and not saved
+	_buttons.random_seed.disabled = not seed.editable
+	_buttons.remove_map.disabled = not saved or busy or playing
 	var services = JSON.stringify(value.get("services", []))
 	if services != _last_services:
 		_last_services = services

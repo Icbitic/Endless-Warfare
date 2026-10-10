@@ -16,6 +16,7 @@ import threading
 import time
 
 from cluster import Cluster, ROOT, godot, private_json
+from local_map import map_info, remove_map
 
 
 class EditorSupervisor:
@@ -93,7 +94,8 @@ class EditorSupervisor:
             services.append({'name': 'Native build', 'state': 'Running' if self.build.poll() is None else f'Exited ({self.build.returncode})', 'pid': self.build.pid})
         value = {'phase': self.phase, 'detail': self.detail, 'notice': self.notice,
                  'services': services, 'logs': logs, 'client_args': client_args,
-                 'clients': [n for n, p in self.clients.items() if p.poll() is None]}
+                 'clients': [n for n, p in self.clients.items() if p.poll() is None],
+                 'map': map_info(self.args.directory)}
         temporary = self.session / 'status.tmp'
         private_json(temporary, value)
         temporary.replace(self.session / 'status.json')
@@ -130,7 +132,7 @@ class EditorSupervisor:
 
     def run_cluster(self):
         self.cluster = Cluster(self.args.directory, self.args.hosts, self.args.port,
-                               self.args.workers, tls=self.args.tls,
+                               self.args.workers, seed=self.args.seed, tls=self.args.tls,
                                on_progress=self.progress, cancelled=self.cancelled)
         try:
             self.cluster.start()
@@ -156,6 +158,16 @@ class EditorSupervisor:
             self.progress('Stopping clients and local servers; saved world stays on disk')
             self.stop_clients()
             self.cluster.stop()
+
+    def run_remove_map(self):
+        self.phase = 'removing'
+        self.progress('Removing the saved local map')
+        if self.cancelled():
+            raise InterruptedError('Map removal cancelled')
+        removed = remove_map(self.args.directory)
+        self.phase = 'removed'
+        self.detail = 'Local map removed. Choose a seed and run to create a new map.' if removed else 'No saved local map to remove.'
+        self.notice = 'Player identities, certificates and logs are kept.'
 
     def run_build(self):
         self.phase = 'building'
@@ -197,6 +209,8 @@ class EditorSupervisor:
                 try:
                     if self.args.mode == 'build':
                         self.run_build()
+                    elif self.args.mode == 'remove_map':
+                        self.run_remove_map()
                     else:
                         self.run_cluster()
                         self.phase = 'stopped'
@@ -215,7 +229,7 @@ class EditorSupervisor:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=['cluster', 'build'])
+    parser.add_argument('mode', choices=['cluster', 'build', 'remove_map'])
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--session', type=Path, required=True)
     parser.add_argument('--parent-pid', type=int, required=True)
@@ -223,11 +237,12 @@ def main():
     parser.add_argument('--hosts', type=int, default=3)
     parser.add_argument('--workers', type=int, default=2)
     parser.add_argument('--port', type=int, default=24567)
+    parser.add_argument('--seed', type=int, default=12345, help='Seed for a new map; an existing map retains its seed')
     parser.add_argument('--tls', action='store_true')
     parser.add_argument('--headless-clients', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if not 1 <= args.hosts <= 32 or not 1 <= args.workers <= 64 or not 1024 <= args.port <= 65535:
-        parser.error('Invalid hosts, workers or port')
+    if not 1 <= args.hosts <= 32 or not 1 <= args.workers <= 64 or not 1024 <= args.port <= 65535 or not 0 <= args.seed <= 2147483647:
+        parser.error('Invalid hosts, workers, port or seed')
     os.environ['GODOT_BIN'] = args.godot
     # Finder/Steam-launched macOS editors often have only /usr/bin:/bin in PATH.
     os.environ['PATH'] = os.pathsep.join([str(Path(sys.executable).parent), '/opt/homebrew/bin', '/usr/local/bin', os.environ.get('PATH', '')])

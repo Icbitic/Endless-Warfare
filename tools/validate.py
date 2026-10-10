@@ -29,6 +29,7 @@ def main():
         print('PASS', name, flush=True)
 
     run("protocol-contract", [sys.executable, "tools/generate_protocol.py", "--check"])
+    run('local-map-management', [sys.executable, 'tools/test_local_map.py'])
     if args.build:
         run('native-build', [sys.executable, 'tools/build_native.py'], timeout=600)
     run('native-unit', ['ctest', '--test-dir', 'builds/native/cmake', '--output-on-failure'])
