@@ -67,6 +67,7 @@ func _run() -> void:
 	_check_warped_identity()
 	_check_native_geometry()
 	_check_coastal_profiles()
+	_check_submerged_shoals()
 	_check_final_domain_depth()
 	print("BATHYMETRY_RESULT: ", "PASS" if failures == 0 else "FAIL", "; basin_range=", low, "..", high, "; max_step_per_16_cells=", max_step)
 	quit(0 if failures == 0 else 1)
@@ -221,11 +222,11 @@ func _check_native_geometry() -> void:
 	heights.resize(81)
 	for cell in range(81):
 		heights[cell] = 20.0 if land[cell] else -800.0
-	var depths = kernel.coast_depth_grid(size, heights, land, ocean, 4)
+	var depths = kernel.coast_profile_grid(size, heights, land, ocean, 4)
 	check(depths[4 * 9 + 7] > -3.4 and depths[4 * 9 + 7] < -3.0 and depths[4 * 9 + 4] > -12.0,
 		"native coast depth retains steep relief and bounded pool bottoms")
-	check(depths[8 * 9 + 8] == -800.0 and depths[3 * 9 + 4] == 20.0 and heights[4 * 9 + 7] == -800.0,
-		"native finishing preserves deep feature edges, land heights and its input buffer")
+	check(depths[8 * 9 + 8] == -800.0 and depths[3 * 9 + 4] == 5.0 and heights[4 * 9 + 7] == -800.0 and heights[3 * 9 + 4] == 20.0,
+		"native finishing weathers coastal relief without changing its sign, deep feature edges or input buffer")
 	var column = kernel.land_topology(Vector2i(1, 3), PackedByteArray([1, 1, 1]), Vector2i(0, 1))
 	check(column.islands.size() == 1 and column.mainland_cells == 3, "single-column grids retain vertical connectivity")
 	var authored = PackedByteArray()
@@ -237,7 +238,7 @@ func _check_native_geometry() -> void:
 	check(kernel.ocean_grid(Vector2i(2048, 1024), authored).count(1) == authored.size(), "handcrafted exterior-ocean scans retain the full supported grid")
 	check(kernel.land_topology(size, PackedByteArray([1]), Vector2i.ZERO).is_empty()
 		and kernel.ocean_grid(Vector2i.ZERO, land).is_empty()
-		and kernel.coast_depth_grid(size, heights, land, ocean, 0).is_empty(),
+		and kernel.coast_profile_grid(size, heights, land, ocean, 0).is_empty(),
 		"native geometry rejects malformed and unbounded requests")
 
 func _check_coastal_profiles() -> void:
@@ -252,14 +253,15 @@ func _check_coastal_profiles() -> void:
 			land[y * size.x + x] = int(x < 32)
 			ocean[y * size.x + x] = int(x >= 32)
 	var depths = []
-	for gradient in [0.4, 6.0]:
+	for gradient in [0.4, 24.0]:
 		var heights = PackedFloat32Array()
 		for y in range(size.y):
 			for x in range(size.x):
 				heights.append((31.5 - x) * gradient)
-		var finished = TerrainKernel.new().coast_depth_grid(size, heights, land, ocean, 48)
+		var finished = TerrainKernel.new().coast_profile_grid(size, heights, land, ocean, 48)
 		depths.append(finished)
-		check(finished[48 * size.x + 16] == heights[48 * size.x + 16] and finished[48 * size.x + 95] == heights[48 * size.x + 95], "coastal profiles preserve land and meet regional ocean at the sampling boundary")
+		check(finished[48 * size.x + 16] == heights[48 * size.x + 16] and finished[48 * size.x + 95] == heights[48 * size.x + 95], "coastal profiles preserve the island interior and meet regional ocean at the sampling boundary")
+		check(finished[48 * size.x + 31] == heights[48 * size.x + 31] * 0.25, "moderate coasts acquire a low landward apron in the same signed field as underwater slopes")
 	check(-depths[0][48 * size.x + 32] < 0.3 and -depths[1][48 * size.x + 32] > 2.0, "gentle beach and steep bank have distinct depths at the very first water cell")
 	check(-depths[1][48 * size.x + 36] > -depths[0][48 * size.x + 36] * 8.0, "regional slope variation continues offshore instead of becoming a uniform beach skirt")
 
@@ -280,6 +282,29 @@ func _check_native_grids() -> void:
 	check(is_equal_approx(distances[6 * 9 + 7], sqrt(13.0)), "native shore distances are Euclidean rather than grid-walking distances")
 	check(distances[0] > 4.0, "native distances beyond the requested range remain outside the belt")
 	check(kernel.distance_grid(Vector2i(8, 8), sources, 4).is_empty(), "native distance batches reject a mismatched source mask")
+
+func _check_submerged_shoals() -> void:
+	# Rejected islands and submerged peaks remain bathymetric relief, but cannot
+	# look almost exposed in passages far from any accepted island or islet.
+	var kernel = TerrainKernel.new()
+	var inspected = 0
+	for seed_value in [1, 42, 12345, 99]:
+		var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, seed_value)
+		var land = kernel.land_mask(arch.elevation)
+		var distances = kernel.distance_grid(arch.field_size, land, 6)
+		check(arch.elevation[0] == kernel.elevation_grid(arch.field_origin, Vector2i.ONE, seed_value, [])[0],
+			"shoal finishing leaves the deep regional perimeter exactly equal to the shared ocean background")
+		var submerged = true
+		for cell in range(land.size()):
+			if land[cell] == 0 and distances[cell] >= 6.0:
+				submerged = submerged and arch.elevation[cell] <= -64.0
+				inspected += 1
+		check(submerged, "unsupported shoals are deeply submerged outside the island/islet coastal apron")
+	check(inspected > 10000, "offshore regression covers extensive production ocean across four seeds")
+	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, 12345)
+	var source = WorldEnvironmentSampler.sample(Vector2i(1344, -2448), Vector2i.ONE, 12345, TerrainGenerationProfile.new(), [arch])
+	check(source.heights[0] <= -63.0, "the reported phantom shoal stays submerged in the final composed depth field")
+	print("SUBMERGED_SHOALS: verified_samples=", inspected, "; former_peak_depth=", -source.heights[0])
 
 func _check_final_domain_depth() -> void:
 	var seed_value = 12345

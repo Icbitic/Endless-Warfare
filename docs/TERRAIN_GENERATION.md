@@ -71,11 +71,25 @@ finishing never cuts coasts to a proportional rectangular margin. Global
 coordinates remain integers; only local offsets use floats, retaining tile
 precision at distant signed addresses.
 
+Accepted islands and islets retain their nearshore depth field. Beyond a
+32-tile apron, unsupported submerged peaks gradually acquire additional depth,
+reaching at least 64 depth units at 96 tiles from retained land samples. A
+quadrature combination preserves underwater relief without leaving almost
+exposed phantom islands where candidate landforms were rejected. The correction
+fades out below 128 depth units, leaving the deep-ocean background unchanged.
+
+`coast_profile_grid` then weathers the finished island's signed relief on both
+sides of the waterline. The nearest six cells retain one quarter of the regional
+height; the profile smoothly rejoins the interior and offshore relief by fourteen
+cells. Moderate slopes become low banks while sufficiently abrupt headlands
+remain steep. Signs, island outlines and interior elevations are preserved.
+Both beaches and rendered grass/mud banks survey this same finished field.
+
 The island pipeline uses independent stage seeds and a strict `TerrainGenerationProfile`:
 
 - Landscape refinement preserves usable connected interiors and adds enclosed pools. Recipe padding keeps land away from sampling edges without clipping it.
 - Soil uses slope, habitat and water proximity to place restrained wet banks and muddy pockets. Mud is a natural ground material, separate from paths.
-- Beaches use one `SAND` ground material. `ShoreProfile` surveys the shared finished elevation/depth up to six cells offshore: beaches need a small waterline drop, shallow nearshore water and a gentle shelf. Rendering uses the same rule for low grass/mud banks, so a shallow shelf below a raised headland cannot create a beach. Broad suitability and habitat shelter fields set continuously varying widths; native distance to raised/protected headlands tapers those widths before rasterization. The native `shore_band` then unions bounded, coast-attached discs. Overlap closes narrow grass interruptions, and ends taper into arcs without clipping coastal pixels and stranding sand behind a cliff. A minimum seed radius suppresses tiny strands. Pools retain an unsanded buffer, and the starting clearing remains protected. Materials never change the island's land/water mask. Wetness belongs to the water renderer, not a second terrain ID.
+- Beaches use one `SAND` ground material. `ShoreProfile` surveys the shared finished elevation/depth up to six cells offshore: beaches need a small waterline drop, shallow nearshore water and a gentle shelf. Rendering uses the same rule for low grass/mud banks, so a shallow shelf below a raised headland cannot create a beach. A broad field selects substantial stretches; a separate width field and habitat shelter vary their breadth between three and six cells. Geometry adjusts breadth after admission rather than multiplying several rejection scores. Native distance to raised/protected headlands tapers widths before rasterization. The native `shore_band` then unions bounded, coast-attached discs. Overlap closes narrow grass interruptions, and ends taper into arcs without clipping coastal pixels and stranding sand behind a cliff. A minimum seed radius suppresses tiny strands. Pools retain an unsanded buffer, and the starting clearing remains protected. Materials never change the island's land/water mask. Wetness belongs to the water renderer, not a second terrain ID.
 - Vegetation uses broad forest patches and habitat eligibility. Grass, exposed beaches, wet banks and interior mud have different tree/bush densities; structure footprints and the starting clearing remain clear.
 - Sparse ruins use several room/courtyard families, mostly clean floors, damaged edges and purposeful entrances. Farms use bounded parcels, crop rows, fences, gates and access.
 - One-cell paths connect destinations on the same connected landmass through bounded routing, detouring around pools. Separate islands are rejected before path search; generation never places bridges or partial approach roads. Bridge assets and manual placement remain available for future use. Infeasible links remain unpainted; paths are not random decorative scribbles.

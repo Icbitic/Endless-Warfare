@@ -124,7 +124,7 @@ PackedByteArray TerrainKernel::ocean_grid(Vector2i size, const PackedByteArray &
     return result;
 }
 
-PackedFloat32Array TerrainKernel::coast_depth_grid(Vector2i size, const PackedFloat32Array &heights,
+PackedFloat32Array TerrainKernel::coast_profile_grid(Vector2i size, const PackedFloat32Array &heights,
                                                    const PackedByteArray &land, const PackedByteArray &ocean,
                                                    int64_t radius) {
     PackedFloat32Array result;
@@ -132,16 +132,18 @@ PackedFloat32Array TerrainKernel::coast_depth_grid(Vector2i size, const PackedFl
     if (size.x < 1 || size.y < 1 || count > 1048576 || heights.size() != count || land.size() != count ||
         ocean.size() != count || radius < 1 || radius > 512)
         return result;
-    std::vector<float> distance(count);
+    std::vector<float> distance(count), inland_distance(count);
     auto ground = land.ptr();
     for (int i = 0; i < count; ++i) {
         if (!std::isfinite(heights[i]))
             return result;
         distance[i] = ground[i] ? 0.0f : 100000.0f;
+        inland_distance[i] = ground[i] ? 100000.0f : 0.0f;
     }
     constexpr double diagonal = 1.4142135623730951;
     auto relax = [&](int cell, int next, double step) {
         distance[cell] = std::min(double(distance[cell]), double(distance[next]) + step);
+        inland_distance[cell] = std::min(double(inland_distance[cell]), double(inland_distance[next]) + step);
     };
     // Linear-time octile transform of the finished coast, never a circular
     // approximation to an island or a noise-dependent shore measurement.
@@ -171,12 +173,22 @@ PackedFloat32Array TerrainKernel::coast_depth_grid(Vector2i size, const PackedFl
                     relax(i, i + size.x + 1, diagonal);
             }
         }
-    result = heights;
+    // Weather the near-water relief on both sides of sea level. Scaling a
+    // signed height preserves every land/water cell while giving moderate
+    // regional slopes a low bank and keeping abrupt headlands raised. The
+    // profile rejoins the unmodified interior/ocean within fourteen cells.
+    std::vector<float> relief(count);
+    for (int i = 0; i < count; ++i) {
+        double d = (ground[i] ? inland_distance[i] : distance[i]) - .5;
+        relief[i] = heights[i] * (.25 + .75 * smooth(6, 14, d));
+    }
+    result.resize(count);
     auto out = result.ptrw();
     auto exterior = ocean.ptr();
     for (int y = 0; y < size.y; ++y)
         for (int x = 0; x < size.x; ++x) {
             int i = y * size.x + x;
+            out[i] = relief[i];
             if (ground[i])
                 continue;
             double d = distance[i], depth = -out[i];
@@ -185,8 +197,8 @@ PackedFloat32Array TerrainKernel::coast_depth_grid(Vector2i size, const PackedFl
             // fine coast grain while retaining gentle shelves and steep banks.
             const int left = std::max(0, x - 4), right = std::min(size.x - 1, x + 4);
             const int above = std::max(0, y - 4), below = std::min(size.y - 1, y + 4);
-            const double gx = (heights[y * size.x + right] - heights[y * size.x + left]) / std::max(1, right - left);
-            const double gy = (heights[below * size.x + x] - heights[above * size.x + x]) / std::max(1, below - above);
+            const double gx = (relief[y * size.x + right] - relief[y * size.x + left]) / std::max(1, right - left);
+            const double gy = (relief[below * size.x + x] - relief[above * size.x + x]) / std::max(1, below - above);
             const double grade = std::clamp(std::hypot(gx, gy), .2, 8.0);
             const double shore = std::max(0.0, d - .5);
             double shoal = std::min(depth, shore * (.2 + grade * .8) + shore * shore * .055);
@@ -195,7 +207,7 @@ PackedFloat32Array TerrainKernel::coast_depth_grid(Vector2i size, const PackedFl
             else {
                 int border = std::min({x, y, size.x - 1 - x, size.y - 1 - y});
                 double edge = d <= 1.01 ? 0 : 1 - smooth(0, std::min(12.0, radius * .12), border);
-                out[i] = -(shoal + (depth - shoal) * edge);
+                out[i] = -(shoal + (-heights[i] - shoal) * edge);
             }
         }
     return result;

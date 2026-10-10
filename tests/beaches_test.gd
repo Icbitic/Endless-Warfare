@@ -16,7 +16,7 @@ func _run() -> void:
 	var beach_cells = 0
 	for seed_value in [1, 42, 12345, 99]:
 		beach_cells += _check_generation(seed_value)
-	check(beach_cells > 500, "production geography includes substantial beaches while permitting steep islands without sand")
+	check(beach_cells > 2000, "production geography includes substantial beaches while permitting steep islands without sand")
 	check(pool_cells > 100, "production beach checks also cover enclosed freshwater banks")
 	_check_coherent_strands()
 	_check_bathymetry()
@@ -38,6 +38,7 @@ func _check_generation(seed_value: int) -> int:
 	for y in range(world.map_size):
 		for x in range(world.map_size):
 			context.land[y * context.size + x] = int(world.get_cell(x, y, 0) != WorldTypes.Tile.WATER)
+	context.find_islands()
 	var ocean = context.ocean_water()
 	var habitat = context.habitat()
 	var sand = 0
@@ -56,6 +57,16 @@ func _check_generation(seed_value: int) -> int:
 		if habitat.coast_distance[cell] == 0:
 			var sample = ShoreProfile.survey(context.land, generated.heights, PackedByteArray(), context.size, cell, ShoreProfile.outward(context.land, context.size, cell), 1.0)
 			raised[cell] = int(ShoreProfile.edge(sample) == ShoreProfile.Edge.STEEP)
+	var clearance = TerrainKernel.new().distance_grid(Vector2i.ONE * context.size, raised, 5)
+	var available_coast = 0
+	var sandy_coast = 0
+	var beach_pass = BeachesPass.new()
+	for cell in context.shores:
+		var pos = Vector2i(cell % context.size, cell / context.size)
+		if habitat.coast_distance[cell] != 0 or clearance[cell] < 4.0 or context.reserved(pos, 4) or beach_pass._near_pool(pos, context, ocean):
+			continue
+		available_coast += 1
+		sandy_coast += int(world.get_cell(pos.x, pos.y, WorldTypes.Layer.TERRAIN) == WorldTypes.Tile.SAND)
 	for y in range(context.size):
 		for x in range(context.size):
 			var tile = world.get_cell(x, y, 0)
@@ -94,10 +105,11 @@ func _check_generation(seed_value: int) -> int:
 	check(same_geography and coast_only, "beaches preserve islands and remain within six cells of ocean water")
 	check(gentle_beaches, "every ocean-facing beach agrees with the shared gentle-bank geometry")
 	check(headland_buffer, "beach widths taper before raised headlands instead of leaving sand behind clipped coastal cells")
+	check(available_coast < 50 or sandy_coast >= available_coast * 0.45, "seed %d gives sustained gentle stretches substantial beach coverage" % seed_value)
 	check(pool_banks, "enclosed pools retain their original muddy/grass banks")
 	pool_cells += pools
 	check(clear_lower and plants <= sand * 0.02 and supports, "lower sand stays clear; upper beaches have sparse vegetation and supports construction")
-	print("BEACHES_GENERATION: seed=", seed_value, "; sand=", sand, "; ms=", generated.report.timings_ms.beaches_ms)
+	print("BEACHES_GENERATION: seed=", seed_value, "; sand=", sand, "; suitable_coast=", available_coast, "; sandy_coast=", sandy_coast, "; ms=", generated.report.timings_ms.beaches_ms)
 	return sand
 
 func _check_coherent_strands() -> void:
@@ -157,6 +169,25 @@ func _check_bathymetry() -> void:
 		check(heights == before, "beach placement cannot modify the shared depth field")
 	check(generated[0] > 20 and generated[1] == 0 and generated[2] == 0,
 		"beaches need both gentle landward banks and shallow shelves; shallow water below a cliff cannot create a beach")
+	for y in range(64):
+		for x in range(64):
+			heights[y * 64 + x] = 0.8 if context.land[y * 64 + x] != 0 else -(0.5 + maxf(0.0, x - 32) * 0.4)
+	var previous = PackedByteArray()
+	var previous_count = 0
+	for density in [0.5, 1.0, 2.0]:
+		context.profile.beach_density = density
+		var world = WorldData.new(64, 42)
+		TerrainDecorationPipeline.new()._materialize(world, context)
+		var report = BeachesPass.new().generate(world, context, heights)
+		var sand = PackedByteArray()
+		sand.resize(context.land.size())
+		var includes_previous = true
+		for cell in range(sand.size()):
+			sand[cell] = int(world.get_cell(cell % 64, cell / 64, WorldTypes.Layer.TERRAIN) == WorldTypes.Tile.SAND)
+			includes_previous = includes_previous and (previous.is_empty() or previous[cell] == 0 or sand[cell] != 0)
+		check(includes_previous and report.sand_cells > previous_count, "increasing beach density extends existing strands instead of moving or deleting them")
+		previous = sand
+		previous_count = report.sand_cells
 
 func _check_materials() -> void:
 	var registry = ContentCatalog.new()

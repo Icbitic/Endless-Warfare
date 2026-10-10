@@ -15,7 +15,7 @@ func generate(world: WorldData, context: TerrainGenerationContext, heights: Pack
 	var habitat = context.habitat()
 	var stretches = context.noise(27, 96.0, 2)
 	var width = context.noise(28, 32.0)
-	var threshold = 0.02 - (context.profile.beach_density - 1.0) * 0.18
+	var threshold = -0.16 - (context.profile.beach_density - 1.0) * 0.18
 	var candidates = PackedInt32Array()
 	var radii = PackedFloat32Array()
 	var headlands = PackedByteArray()
@@ -29,10 +29,12 @@ func generate(world: WorldData, context: TerrainGenerationContext, heights: Pack
 		if ShoreProfile.edge(survey) != ShoreProfile.Edge.GENTLE or context.reserved(pos, 4) or _near_pool(pos, context, ocean):
 			headlands[cell] = 1
 			continue
-		var suitability = smoothstep(threshold - 0.08, threshold + 0.12, stretches.get_noise_2dv(pos))
+		var suitability = smoothstep(threshold - 0.16, threshold + 0.12, stretches.get_noise_2dv(pos))
 		var shelter = TerrainHabitat._shelter(pos, context, ocean)
-		suitability *= ShoreProfile.beach_suitability(survey) * lerpf(0.8, 1.0, shelter)
-		var breadth = clampf(3.5 + width.get_noise_2dv(pos) * 4.0 + shelter * 1.5, 2.0, REACH)
+		# Geometry already excludes cliffs. Its soft score adjusts breadth instead
+		# of multiplying several admission tests down to invisible slivers.
+		suitability *= lerpf(0.65, 1.0, ShoreProfile.beach_suitability(survey))
+		var breadth = clampf(4.5 + width.get_noise_2dv(pos) * 3.0 + shelter, 3.0, REACH)
 		var radius = (breadth - 0.5) * suitability
 		if radius >= 1.5:
 			candidates.append(cell)

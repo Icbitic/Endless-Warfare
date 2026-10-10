@@ -20,6 +20,9 @@ fits inside the existing 17-cell snapshot halo and changes no authoritative data
 Beach suitability tapers within those same geometry limits. Shallow water below
 a raised headland cannot create a flat beach. Shelter and coherent width fields
 choose beach stretches only after that geometry check.
+The native coastal profile weathers moderate relief on both sides of sea level
+before this survey. Default beach selection favours sustained gentle stretches;
+it no longer reduces otherwise suitable banks to negligible widths.
 
 `TerrainBlendAtlas` compiles 1,296 four-corner material/profile combinations.
 The original water silhouette remains exact in every tile. Raised grass/mud

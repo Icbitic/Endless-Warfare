@@ -48,7 +48,7 @@ class TerrainKernel : public RefCounted {
                            const PackedInt32Array &ids, int64_t main);
     Dictionary land_topology(Vector2i size, const PackedByteArray &land, Vector2i center);
     PackedByteArray ocean_grid(Vector2i size, const PackedByteArray &land);
-    PackedFloat32Array coast_depth_grid(Vector2i size, const PackedFloat32Array &heights,
+    PackedFloat32Array coast_profile_grid(Vector2i size, const PackedFloat32Array &heights,
                                         const PackedByteArray &land, const PackedByteArray &ocean,
                                         int64_t radius);
 };

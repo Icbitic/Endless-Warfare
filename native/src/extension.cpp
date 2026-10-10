@@ -66,8 +66,8 @@ void TerrainKernel::_bind_methods() {
                          &TerrainKernel::finish_land);
     ClassDB::bind_method(D_METHOD("land_topology", "size", "land", "center"), &TerrainKernel::land_topology);
     ClassDB::bind_method(D_METHOD("ocean_grid", "size", "land"), &TerrainKernel::ocean_grid);
-    ClassDB::bind_method(D_METHOD("coast_depth_grid", "size", "heights", "land", "ocean", "radius"),
-                         &TerrainKernel::coast_depth_grid);
+    ClassDB::bind_method(D_METHOD("coast_profile_grid", "size", "heights", "land", "ocean", "radius"),
+                         &TerrainKernel::coast_profile_grid);
 }
 static void initialize(ModuleInitializationLevel level) {
     if (level != MODULE_INITIALIZATION_LEVEL_SCENE)

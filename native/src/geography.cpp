@@ -587,6 +587,21 @@ Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, 
     for (int i = 0; i < count; ++i)
         if (values[i] > 0 && (labels[i] < 0 || !keep[labels[i]]))
             values[i] = -std::max(4.0f, values[i]);
+    // A removed candidate or a barely submerged ridge must not leave a bright
+    // phantom island. Retain relief, but drown unsupported shoals smoothly into
+    // the surrounding shelf. Accepted islets protect their coasts too.
+    PackedByteArray retained_land;
+    retained_land.resize(count);
+    auto retained = retained_land.ptrw();
+    for (int i = 0; i < count; ++i)
+        retained[i] = values[i] > 0;
+    auto shore_distance = distance_grid(size, retained_land, 6);
+    for (int i = 0; i < count; ++i)
+        if (values[i] <= 0 && values[i] > -128) {
+            double submergence = 64 * smooth(2, 6, shore_distance[i]);
+            submergence *= 1 - smooth(64, 128, -values[i]);
+            values[i] = -std::hypot(values[i], submergence);
+        }
     Dictionary out;
     out["family"] = form.family;
     out["composition"] = form.composition;
