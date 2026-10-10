@@ -76,6 +76,9 @@ func _run() -> void:
 	if "--coverage" in args:
 		for renderer in renderers:
 			renderer._set_environment_parameter("water_coverage_debug", true)
+	if "--bed" in args:
+		for renderer in renderers:
+			renderer._set_environment_parameter("water_bed_debug", true)
 	for frame in range(1 if still_only else FPS * DURATION):
 		var time = start_time + float(frame) / FPS
 		for renderer in renderers:
@@ -171,7 +174,7 @@ func _focuses(world: WorldData) -> Dictionary:
 					plants += int(chunk.get_cell(local, WorldTypes.Layer.PLANT) in [WorldTypes.Tile.TREE, WorldTypes.Tile.BUSH])
 			if water < 12 or land < 12:
 				continue
-			var coast_score = minf(water - pond, land) * 2.0 + sand * 1.2 + plants
+			var coast_score = minf(water - pond, land) * 2.0 + sand * 5.0 + plants
 			if water - pond > 16 and coast_score > scores.coast:
 				scores.coast = coast_score
 				best.coast = Vector2i(x, y)

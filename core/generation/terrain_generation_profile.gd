@@ -3,7 +3,7 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 34
+const VERSION = 35
 const DEFAULTS = {
 	"pond_density": 1.0,
 	"mud_density": 1.0, "farm_density": 1.0,

@@ -2,7 +2,7 @@
 
 Water uses the original coastline artwork with an animated presentation layer.
 Oceans have sandy turquoise shallows, cooler blue channels, broad swells, layered
-caustics and curved, broken pixel crests. Depth, nearby bank material and broad
+caustics and curved, broken pixel crests. Depth, seabed slope and broad
 world-seeded clarity determine colour. Moving wave groups alternate with lulls;
 exposed shores receive more surf than sheltered lee coasts. Enclosed ponds use
 greener water, weaker ripples and stronger object reflections. Waves surge over lower
@@ -26,8 +26,10 @@ sheet has no runtime dependency.
 island's exterior-ocean mask. Each chunk carries a 1,024-byte `water_bodies`
 buffer alongside authoritative elevation. Region assembly, cached decoration,
 worker snapshots and `ChunkCodec` preserve it. Before slicing, the native
-compositor resolves feature IDs for the entire finished land and enclosed-water
-footprint, so coarse planning boundaries cannot turn parts of a lake into ocean. A partly loaded pond retains its
+compositor resolves exclusive feature IDs for finished land and enclosed water
+only. Open-water profiles combine with the regional seabed independently of
+coarse planning IDs, which cannot cut lakes or create rectangular depth steps.
+A partly loaded pond retains its
 identity. Protocol version 3 requires this field; there is no old-format reader.
 
 `WaterSurfaceBuilder` consumes an immutable snapshot on a mesh worker. Two
@@ -39,8 +41,8 @@ a one-cell normal stencil and the shared texture border.
 
 - Surface: square-root packed depth, signed shore distance, basin identity and
   seabed slope (four game units per cell at full scale).
-- Coast: outward shoreline direction in two channels, local exposure and sandy
-  bank influence.
+- Coast: outward shoreline direction in two channels, local exposure and a local
+  sand receiver for swash coverage.
 
 A bounded 3x3 binomial filter rounds the distance field around cell corners.
 Only the output and its normal stencil are filtered. Both shared borders agree
@@ -54,7 +56,8 @@ at increasing distances up to twelve cells. It measures local shelter under the
 current southwest prevailing swell; it is not global ocean fetch or dynamic
 weather. Beach rays start up to three cells toward the incoming water, so the
 bank cannot block its own surf. All samples fit inside the snapshot halo. A small
-neighborhood at the nearest bank determines sandy seabed influence. Seabed slope comes from
+3x3 neighborhood identifies local sand receivers; it is never projected from
+the nearest bank onto offshore water. Seabed slope comes from
 the authoritative elevation gradient and is cached, avoiding extra neighboring
 depth samples in the shader each frame.
 
@@ -76,16 +79,22 @@ wave bank owns offshore swells, the coast include transforms their arrival into
 breaking and swash, and the surface include owns colour and reflected light.
 One immutable 128×128 four-channel noise texture is compiled once and shared
 between renderers. A world seed offsets all surface fields consistently. Broad
-clarity and bottom patches vary colour across coves and shelves. The original
-damp sand texture continues beneath nearby ocean shallows. A shallow sandy
-fringe joins the thin beach sheet to cached bathymetry over twelve native pixels; deep
-cliffs keep their real depth. RGB absorption removes the bottom's red light
+clarity and bottom patches vary colour across coves and shelves. Submerged
+sediment uses the authoritative depth and slope at each location: gentle,
+shallow seabed favours sand; steep or deeper seabed transitions to darker
+substrate. Broad world-space variation changes its depth range smoothly.
+No bank-material projection or shore-distance cutoff supplies bottom colour,
+so opposing grass and sand banks share a consistent underwater field. Damp
+grain comes from the same original dry sand texture and wetness tint used above
+water. A half-cell optical transition joins the thin moving beach sheet to
+cached bathymetry; deep cliffs keep their real depth. RGB absorption removes
+the bottom's red light
 first, then its grain fades into turquoise and deeper blue. Both sides of the
 painted waterline use the same optical model. Depth absorption stays continuous
 to avoid coarse colour bands; pixels, grain, wave faces and highlights remain
 sharply sampled at native world resolution.
-Sandy bank influence also stays continuous through mixed coast materials; it
-cannot switch a whole patch from opaque water to visible seabed at a cutoff.
+Only swash coverage reads the local sand receiver. Changing a dry bank's material
+cannot recolour the underwater sediment field.
 
 Distorted caustic masks remain attached to the seabed while an independently
 moving field fades patches. Two counter-moving specular fields use an overlay
@@ -110,7 +119,9 @@ leading sheet follows a ballistic curve: fast initial surge, constant effective
 uphill deceleration, zero velocity at its highest point, then slower accelerating
 backwash. Bed friction is tuned for readable game motion. Strong swash reaches
 up to 28 native pixels beyond the local waterline; broad variation makes unequal
-tongues along the bank. Bank variation and brief drawdown are bounded to 0.75
+tongues along the bank. Smooth saturation bounds their reach without clipping
+neighbouring tongues into a flat cap. Bank variation and brief drawdown are
+bounded to 0.75
 native pixels seaward of the generated coast; waves cannot expose artificial
 sand headlands. Pond bank motion stays below 0.7 pixels.
 
@@ -118,8 +129,9 @@ The terrain mask identifies one sand material. The current sheet and the last
 crest's reach determine wetness in three pixel-art tones, preserving the original
 grain; inland sand beyond the wave's reach retains its authored pixels. There
 is no dry/damp terrain boundary or saved wetness tile. Retreat leaves temporary
-wet sand. The shallow optical fringe blends back to authoritative bathymetry
-within twelve native pixels, avoiding a pale seabed tongue resembling dry land.
+wet sand. Its highest wetted footprint dries in place with locally varied timing,
+rather than shrinking into a parallel retreating outline. The optical transition
+blends back to authoritative bathymetry within four native pixels.
 The advancing front has a readable broken pixel lip,
 a translucent shoulder and a darker face; remaining foam moves with the bore
 and the returning sheet, fragments and fades. Foam retains a subdued first tone
@@ -172,18 +184,22 @@ all disable object reflections:
 - `water_energy_debug`: group energy, wave height and exposure.
 - `water_dynamics_debug`: run-up / 32 pixels, leading-edge velocity / 128 + 0.5,
   and depth-limited breaking strength.
+- `water_bed_debug`: depth / 128, sediment suitability and packed seabed slope.
 
 `water_test.gd` checks classification, strict wire validation, snapshot isolation,
 both field borders, authoritative depth and slope, sandy banks and exposed/lee
 coasts. `water_render_test.gd` measures incoming crest movement, sand coverage,
 residual wetness, protected inland sand and agreement between both render paths.
-It checks swash across uniformly authored sand, bounded seabed exposure,
+It checks swash across uniformly authored sand, a retained footprint that dries
+in place before the next crest, bounded seabed exposure,
 a connected crest crossing the waterline, rapid decelerating uprush, slower
 accelerating backwash, and strong breaking on a shallow steep coast. A controlled
 constant-noise fixture isolates dynamics from changing wind energy, measures
 colour continuity at the painted waterline and verifies seabed absorption
 offshore. A mixed-bank check catches material cutoffs that expose square colour
-patches.
+patches. An opposing-bank channel checks equal-depth sediment across chunk seams
+and the distance-field limit, its independence from dry bank materials, and its
+response to increased depth.
 It checks that ponds and deep cliffs have no ocean breakers, wave groups have
 lulls, water colours respond to depth, and ponds stay quieter and greener.
 It also checks adjacent-frame motion, reflections, cycle continuity, allocation
@@ -201,7 +217,9 @@ The tool selects a generated coast and pond, then loads actual storage regions
 at their world coordinates, including authoritative bathymetry. It saves a
 gallery and 24 seconds of 24-fps PNG frames. Add `--still` to skip the sequence,
 `--time=4.0` to choose its start, `--overview` for wider views, `--no-clouds` to
-isolate water from cloud shadows, or `--coverage` to inspect shoreline masks.
+isolate water from cloud shadows, `--coverage` to inspect shoreline masks, or
+`--bed` to inspect depth and sediment. `--seed=N` selects geography and
+`--coast=x,y` fixes the coast focus for comparisons.
 Encode with:
 
 ```

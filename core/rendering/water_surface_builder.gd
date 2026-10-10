@@ -128,9 +128,10 @@ static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> 
 			var near = clampf(1.0 - absf(signed[input]) / REACH, 0.0, 1.0)
 			var exposure = lerpf(1.0, (0.18 + facing * 0.82) * fetch, near)
 			result.coast[output + 2] = 0 if body == WorldTypes.WaterBody.POND else roundi(exposure * 255.0)
-			# The nearest bank's material colours the visible seabed. A small
-			# neighborhood tolerates concave corners in the distance gradient.
-			var bank = Vector2i(x + HALO - 1, y + HALO - 1) - Vector2i((normal * distances[input]).round()) if water else Vector2i(x + HALO - 1, y + HALO - 1)
+			# Sand here is only a local swash receiver. Submerged sediment uses
+			# depth and slope in the shared shader, never a nearest-bank lookup
+			# whose Voronoi boundaries would colour large rectangular water patches.
+			var bank = Vector2i(x + HALO - 1, y + HALO - 1)
 			var sandy = 0
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):

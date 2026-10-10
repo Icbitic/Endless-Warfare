@@ -45,7 +45,7 @@ func _run() -> void:
 					var next = Vector2i(x, y) + offset
 					if world.contains(next) and world.get_cell(next.x, next.y, 0) != WorldTypes.Tile.WATER:
 						shore_samples += 1
-						check(height >= -1.6, "shore water is shallow after final coast cleanup")
+						check(height >= -3.4, "finished shoreline depth remains bounded while allowing steep banks")
 						break
 				if ocean[index] == 0:
 					check(height >= -12.0, "enclosed pools have a shallow bottom")
@@ -64,6 +64,7 @@ func _run() -> void:
 	_check_native_grids()
 	_check_elevation_curves()
 	_check_native_geometry()
+	_check_coastal_profiles()
 	_check_final_domain_depth()
 	print("BATHYMETRY_RESULT: ", "PASS" if failures == 0 else "FAIL", "; basin_range=", low, "..", high, "; max_step_per_16_cells=", max_step)
 	quit(0 if failures == 0 else 1)
@@ -149,8 +150,8 @@ func _check_native_geometry() -> void:
 	for cell in range(81):
 		heights[cell] = 20.0 if land[cell] else -800.0
 	var depths = kernel.coast_depth_grid(size, heights, land, ocean, 4)
-	check(depths[4 * 9 + 7] > -1.6 and depths[4 * 9 + 7] < -1.4 and depths[4 * 9 + 4] > -12.0,
-		"native coast depth creates shallow shores and bounded pool bottoms")
+	check(depths[4 * 9 + 7] > -3.4 and depths[4 * 9 + 7] < -3.0 and depths[4 * 9 + 4] > -12.0,
+		"native coast depth retains steep relief and bounded pool bottoms")
 	check(depths[8 * 9 + 8] == -800.0 and depths[3 * 9 + 4] == 20.0 and heights[4 * 9 + 7] == -800.0,
 		"native finishing preserves deep feature edges, land heights and its input buffer")
 	var column = kernel.land_topology(Vector2i(1, 3), PackedByteArray([1, 1, 1]), Vector2i(0, 1))
@@ -166,6 +167,29 @@ func _check_native_geometry() -> void:
 		and kernel.ocean_grid(Vector2i.ZERO, land).is_empty()
 		and kernel.coast_depth_grid(size, heights, land, ocean, 0).is_empty(),
 		"native geometry rejects malformed and unbounded requests")
+
+func _check_coastal_profiles() -> void:
+	# The same land outline over two distinct regional gradients must not finish
+	# as the same shallow collar. No decoration/noise can supply this difference.
+	var size = Vector2i(96, 96)
+	var land = PackedByteArray()
+	land.resize(size.x * size.y)
+	var ocean = land.duplicate()
+	for y in range(size.y):
+		for x in range(size.x):
+			land[y * size.x + x] = int(x < 32)
+			ocean[y * size.x + x] = int(x >= 32)
+	var depths = []
+	for gradient in [0.4, 6.0]:
+		var heights = PackedFloat32Array()
+		for y in range(size.y):
+			for x in range(size.x):
+				heights.append((31.5 - x) * gradient)
+		var finished = TerrainKernel.new().coast_depth_grid(size, heights, land, ocean, 48)
+		depths.append(finished)
+		check(finished[48 * size.x + 16] == heights[48 * size.x + 16] and finished[48 * size.x + 95] == heights[48 * size.x + 95], "coastal profiles preserve land and meet regional ocean at the sampling boundary")
+	check(-depths[0][48 * size.x + 32] < 0.3 and -depths[1][48 * size.x + 32] > 2.0, "gentle beach and steep bank have distinct depths at the very first water cell")
+	check(-depths[1][48 * size.x + 36] > -depths[0][48 * size.x + 36] * 8.0, "regional slope variation continues offshore instead of becoming a uniform beach skirt")
 
 func _check_native_grids() -> void:
 	var kernel = TerrainKernel.new()

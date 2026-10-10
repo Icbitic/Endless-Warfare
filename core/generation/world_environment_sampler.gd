@@ -19,7 +19,10 @@ static func sample(origin: Vector2i, size: Vector2i, seed_value: int, profile: T
 		var recipes: Array = region.get("landforms", [])
 		if recipes.is_empty():
 			continue
-		var identities = kernel.feature_grid(origin, size, [region], stride)
+		# Coarse planning IDs select island recipes, not submerged seabed. Only
+		# finished land and enclosed basins acquire exclusive composition ownership.
+		var identities = PackedInt32Array()
+		identities.resize(size.x * size.y)
 		var records = []
 		for recipe in recipes:
 			if not recipe.bounds.intersects(area):

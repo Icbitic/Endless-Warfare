@@ -180,7 +180,16 @@ PackedFloat32Array TerrainKernel::coast_depth_grid(Vector2i size, const PackedFl
             if (ground[i])
                 continue;
             double d = distance[i], depth = -out[i];
-            double shoal = std::min(depth, .6 + d * .85 + d * d * .055);
+            // Preserve the regional relief instead of giving every island
+            // the same shallow collar. A centred eight-cell survey suppresses
+            // fine coast grain while retaining gentle shelves and steep banks.
+            const int left = std::max(0, x - 4), right = std::min(size.x - 1, x + 4);
+            const int above = std::max(0, y - 4), below = std::min(size.y - 1, y + 4);
+            const double gx = (heights[y * size.x + right] - heights[y * size.x + left]) / std::max(1, right - left);
+            const double gy = (heights[below * size.x + x] - heights[above * size.x + x]) / std::max(1, below - above);
+            const double grade = std::clamp(std::hypot(gx, gy), .2, 8.0);
+            const double shore = std::max(0.0, d - .5);
+            double shoal = std::min(depth, shore * (.2 + grade * .8) + shore * shore * .055);
             if (!exterior[i])
                 out[i] = -std::min(shoal, 4.0 + d * .18);
             else {

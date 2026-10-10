@@ -84,9 +84,7 @@ Dictionary TerrainKernel::compose_island_grid(Vector2i origin, Vector2i size,
             if (!exterior[local]) {
                 identity[index] = code;
                 out[index] = height;
-            } else if (identity[index] == code)
-                out[index] = height;
-            else if (identity[index] == 0)
+            } else if (identity[index] == 0)
                 out[index] = std::max(out[index], height);
         }
     }

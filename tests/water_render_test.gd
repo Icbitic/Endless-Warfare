@@ -108,6 +108,7 @@ func _run() -> void:
 	await _check_breakers(world)
 	await _check_wave_sets()
 	await _check_coastal_dynamics()
+	await _check_seabed_field()
 	await _check_large_pool()
 	await _check_rebase(world)
 	print("WATER_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; reflected_pixels=", changed, "; ", directory)
@@ -326,27 +327,29 @@ func _check_coastal_dynamics() -> void:
 	renderer.water_reflections = false
 	var transition = await capture(0.0)
 	transition.save_png(directory.path_join("sand-to-deep-water.png"))
-	renderer._set_environment_parameter("water_wave_debug", true)
-	var crests = await capture(0.0)
-	renderer._set_environment_parameter("water_wave_debug", false)
 	# Compare visible seabed, excluding passing foam/shoulders which can rightly
 	# change colour over these strips. Average the original sand grain as well.
 	var bank_sum = Vector3.ZERO
 	var fringe_sum = Vector3.ZERO
 	var samples = 0
-	for y in range(288, 416):
-		var clear_bed = true
-		for x in range(508, 516):
-			var crest = crests.get_pixel(x, y)
-			clear_bed = clear_bed and crest.r == 0.0 and crest.g == 0.0 and crest.b > 0.5
-		if not clear_bed:
-			continue
-		for x in range(4):
-			var left = transition.get_pixel(508 + x, y)
-			var right = transition.get_pixel(512 + x, y)
-			bank_sum += Vector3(left.r, left.g, left.b)
-			fringe_sum += Vector3(right.r, right.g, right.b)
-			samples += 1
+	for sample_time in [0.0, 4.0, 8.0]:
+		var surface = await capture(sample_time)
+		renderer._set_environment_parameter("water_wave_debug", true)
+		var crests = await capture(sample_time)
+		renderer._set_environment_parameter("water_wave_debug", false)
+		for y in range(288, 416):
+			var clear_bed = true
+			for x in range(508, 516):
+				var crest = crests.get_pixel(x, y)
+				clear_bed = clear_bed and crest.r == 0.0 and crest.g == 0.0 and crest.b > 0.5
+			if not clear_bed:
+				continue
+			for x in range(4):
+				var left = surface.get_pixel(508 + x, y)
+				var right = surface.get_pixel(512 + x, y)
+				bank_sum += Vector3(left.r, left.g, left.b)
+				fringe_sum += Vector3(right.r, right.g, right.b)
+				samples += 1
 	check(samples > 128, "the waterline continuity check includes enough visible submerged sand")
 	bank_sum /= maxi(1, samples)
 	fringe_sum /= maxi(1, samples)
@@ -356,7 +359,7 @@ func _check_coastal_dynamics() -> void:
 	check(boundary_gap < 0.055, "the sandy seabed continues across the painted waterline without a color seam")
 	var offshore_color = _mean(transition, Rect2i(704, 288, 24, 128))
 	check(bank.r > offshore_color.r + 0.10 and offshore_color.b - offshore_color.r > fringe.b - fringe.r + 0.10, "seabed colour is progressively absorbed into blue water with depth")
-	print("WATER_TRANSITION: bank=", bank, "; fringe=", fringe, "; boundary_gap=", boundary_gap, "; offshore=", offshore_color)
+	print("WATER_TRANSITION: bank=", bank, "; fringe=", fringe, "; boundary_gap=", boundary_gap, "; samples=", samples, "; offshore=", offshore_color)
 	renderer.water_reflections = true
 	renderer._set_environment_parameter("water_dynamics_debug", true)
 	var runups: Array[float] = []
@@ -397,9 +400,28 @@ func _check_coastal_dynamics() -> void:
 		print("WATER_ARRIVAL: offshore=", offshore, "; inland=", inland)
 	renderer._set_environment_parameter("water_wave_debug", false)
 	renderer._set_environment_parameter("water_coverage_debug", true)
+	var highest = await capture(peak * 0.125)
+	var wet_footprint = PackedInt32Array()
+	for x in range(480, 508):
+		if highest.get_pixel(x, 384).g > 0.99:
+			wet_footprint.append(x)
+	var retained_wet = 0
+	var dried_wet = 0
 	for frame in range(24):
 		var edge = await capture(frame * 0.5)
 		check(edge.get_pixel(514, 384).r > 0.99, "retreat never invents a dry sand extension beyond the coast")
+		if frame in [18, 22]:
+			var count = 0
+			for x in wet_footprint:
+				count += int(edge.get_pixel(x, 384).g > 0.99)
+			if frame == 18:
+				retained_wet = count
+				edge.save_png(directory.path_join("drying-footprint.png"))
+			else:
+				dried_wet = count
+	check(wet_footprint.size() > 10 and retained_wet >= wet_footprint.size() - 2, "backwash leaves the highest wetted footprint in place while its colour fades")
+	check(dried_wet < wet_footprint.size() * 0.5, "the retained footprint dries before the next arriving wave")
+	print("WATER_DRYING: peak_cells=", wet_footprint.size(), "; retained=", retained_wet, "; remaining=", dried_wet)
 	renderer._set_environment_parameter("water_coverage_debug", false)
 	renderer.bind_world(_straight_coast(2.4))
 	await settle()
@@ -423,6 +445,56 @@ func _check_coastal_dynamics() -> void:
 	renderer._set_environment_parameter("water_noise", WaterVisuals.noise_texture())
 	print("WATER_BANK_BLEND: patch_jump=", patch_jump)
 	print("WATER_DYNAMICS: runup=", runups[peak], "; arrival_s=", arrival * 0.125, "; peak_s=", peak * 0.125, "; end_s=", end * 0.125, "; flow=", flows.min(), "..", flows.max(), "; steep_breaking=", steep.b)
+
+func _check_seabed_field() -> void:
+	# Opposing grassy/sandy shores share a flat submerged channel. Its middle
+	# crosses both chunk seams and the saturated shoreline-distance belt.
+	var world = _straight_coast(0.8)
+	for coords: Vector2i in world.chunks:
+		var chunk: WorldChunkData = world.chunks[coords]
+		for index in range(1024):
+			var x = coords.x * 32 + index % 32
+			if x >= 110:
+				chunk.terrain[index] = WorldTypes.Tile.LAND
+				chunk.elevation[index] = 3.0
+			elif x >= 64:
+				chunk.elevation[index] = -4.0
+	renderer.scale = Vector2.ONE
+	renderer.position = Vector2.ZERO
+	renderer.bind_world(world)
+	await settle()
+	renderer._set_environment_parameter("water_bed_debug", true)
+	var shallow = await capture(0.0)
+	shallow.save_png(directory.path_join("channel-seabed.png"))
+	var area = Rect2i(70 * 8, 32 * 8, 35 * 8, 24 * 8)
+	var same = true
+	var reference = shallow.get_pixel(area.position.x, area.position.y)
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			same = same and shallow.get_pixel(x, y) == reference
+	check(same and reference.g > 0.99 and reference.b < 0.01, "equal-depth shallows have one continuous sediment field across different banks, distance limits and chunk seams")
+	for chunk: WorldChunkData in world.chunks.values():
+		for index in range(1024):
+			if chunk.terrain[index] == WorldTypes.Tile.WATER:
+				continue
+			chunk.terrain[index] = WorldTypes.Tile.LAND if chunk.terrain[index] == WorldTypes.Tile.SAND else WorldTypes.Tile.SAND
+	renderer.bind_world(world)
+	await settle()
+	renderer._set_environment_parameter("water_bed_debug", true)
+	check(differences(shallow, await capture(0.0), area) == 0, "changing dry shore materials cannot recolour the underwater sediment field")
+	for chunk: WorldChunkData in world.chunks.values():
+		for index in range(1024):
+			if chunk.terrain[index] == WorldTypes.Tile.WATER:
+				chunk.elevation[index] = -32.0
+	renderer.bind_world(world)
+	await settle()
+	renderer._set_environment_parameter("water_bed_debug", true)
+	var deeper = await capture(0.0)
+	var mean = _mean(deeper, area)
+	check(mean.r > reference.r + 0.20 and mean.g < reference.g - 0.35, "depth changes both the seabed field and its sediment suitability without changing the coast")
+	renderer._set_environment_parameter("water_bed_debug", false)
+	(await capture(10.0)).save_png(directory.path_join("channel-depth-water.png"))
+	print("WATER_SEDIMENT: shallow=", reference, "; deeper=", mean)
 
 func _check_large_pool() -> void:
 	# Reproduce the reported patchwork lake: a complete basin covers several

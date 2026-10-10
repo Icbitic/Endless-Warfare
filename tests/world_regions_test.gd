@@ -38,6 +38,19 @@ func _run() -> void:
 	first.context.islands[0].cells = -1
 	first.heights[0] = 123.0
 	check(second.context.land[0] == 0 and second.context.islands[0].cells > 0 and second.heights[0] < 0.0, "caller mutations cannot change cached geometry or another worker")
+	var local_region = arch.duplicate()
+	local_region.landforms = [recipe]
+	var sampled = WorldEnvironmentSampler.sample(recipe.bounds.position, recipe.bounds.size, 12345, profile, [local_region])
+	var ids: PackedInt32Array = sampled.landforms[0].identities
+	var coarse_ids = TerrainKernel.new().feature_grid(recipe.bounds.position, recipe.bounds.size, [arch])
+	var ocean = second.context.ocean_water()
+	var exclusive_ocean = 0
+	var formerly_exclusive = 0
+	for cell in range(ids.size()):
+		if ocean[cell] != 0:
+			exclusive_ocean += int(ids[cell] != 0)
+			formerly_exclusive += int(coarse_ids[cell] != 0)
+	check(formerly_exclusive > 100 and exclusive_ocean == 0, "production open water ignores coarse island-ID rectangles while keeping finished land and pools exclusive")
 	var decoration_only = profile.copy()
 	decoration_only.tree_density = 0.0
 	IslandGeometry.generate(recipe, 12345, decoration_only, arch)
@@ -69,6 +82,12 @@ func _check_native_composition() -> void:
 	var composed = kernel.compose_island_grid(Vector2i(-2, -1), Vector2i(4, 1), base, identities, Rect2i(-2, -1, 4, 1), 1, overlay, ocean)
 	check(composed.heights == PackedFloat32Array([-9, -100, 7, -5]) and composed.features == PackedInt32Array([1, 2, 1, 0]), "finished pools and land resolve their identity outside coarse feature footprints")
 	check(base == PackedFloat32Array([-100, -100, -100, -100]) and overlay[0] == -9, "composition does not mutate source buffers")
+	var open_water = PackedByteArray([1, 1, 1, 1])
+	var first = kernel.compose_island_grid(Vector2i.ZERO, Vector2i(4, 1), base, PackedInt32Array([0, 0, 0, 0]), Rect2i(0, 0, 4, 1), 1, PackedFloat32Array([-12, -11, -10, -9]), open_water)
+	var second = kernel.compose_island_grid(Vector2i.ZERO, Vector2i(4, 1), first.heights, first.features, Rect2i(0, 0, 4, 1), 2, PackedFloat32Array([-8, -9, -10, -11]), open_water)
+	var reverse = kernel.compose_island_grid(Vector2i.ZERO, Vector2i(4, 1), base, PackedInt32Array([0, 0, 0, 0]), Rect2i(0, 0, 4, 1), 2, PackedFloat32Array([-8, -9, -10, -11]), open_water)
+	reverse = kernel.compose_island_grid(Vector2i.ZERO, Vector2i(4, 1), reverse.heights, reverse.features, Rect2i(0, 0, 4, 1), 1, PackedFloat32Array([-12, -11, -10, -9]), open_water)
+	check(second.heights == PackedFloat32Array([-8, -9, -10, -9]) and second.heights == reverse.heights and second.features == PackedInt32Array([0, 0, 0, 0]), "overlapping open-water slopes combine continuously in either order without acquiring island IDs")
 	var coarse = kernel.compose_island_grid(Vector2i(-2, -1), Vector2i(2, 1), PackedFloat32Array([-100, -100]), PackedInt32Array([1, 2]), Rect2i(-2, -1, 4, 1), 1, overlay, ocean, 2)
 	check(coarse.heights == PackedFloat32Array([composed.heights[0], composed.heights[2]]), "strided composition samples exactly the same finished heights")
 	check(kernel.compose_island_grid(Vector2i.ZERO, Vector2i(2, 1), base, identities, Rect2i(0, 0, 4, 1), 1, overlay, ocean).is_empty(), "malformed sample buffers are rejected")

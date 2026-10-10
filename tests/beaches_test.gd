@@ -12,8 +12,10 @@ func check(condition: bool, message: String) -> void:
 		push_error("BEACHES: " + message)
 
 func _run() -> void:
+	var beach_cells = 0
 	for seed_value in [1, 42, 12345, 99]:
-		_check_generation(seed_value)
+		beach_cells += _check_generation(seed_value)
+	check(beach_cells > 500, "production geography includes substantial beaches while permitting steep islands without sand")
 	_check_coherent_strands()
 	_check_bathymetry()
 	_check_profile()
@@ -21,7 +23,7 @@ func _run() -> void:
 	print("BEACHES_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
 
-func _check_generation(seed_value: int) -> void:
+func _check_generation(seed_value: int) -> int:
 	var generated = IslandFixture.create(seed_value)
 	var world: WorldData = generated.world
 	var reported: Dictionary = generated.report.beaches
@@ -69,12 +71,13 @@ func _check_generation(seed_value: int) -> void:
 						continue
 					nearby = nearby or ocean[(y + dy) * context.size + x + dx] != 0
 			coast_only = coast_only and nearby
-	check(sand == reported.sand_cells and sand > 100, "seed %d contains the reported single-material beach stretches" % seed_value)
+	check(sand == reported.sand_cells, "seed %d contains exactly the reported single-material beach stretches" % seed_value)
 	check(sand < context.size * context.size * 0.08, "beaches remain a sparse part of the world")
 	check(same_geography and coast_only, "beaches preserve islands and remain within six cells of ocean water")
 	check(pools > 0 and pool_banks, "enclosed pools retain their original muddy/grass banks")
-	check(clear_lower and plants < sand * 0.02 and supports, "lower sand stays clear; upper beaches have sparse vegetation and supports construction")
+	check(clear_lower and plants <= sand * 0.02 and supports, "lower sand stays clear; upper beaches have sparse vegetation and supports construction")
 	print("BEACHES_GENERATION: seed=", seed_value, "; sand=", sand, "; ms=", generated.report.timings_ms.beaches_ms)
+	return sand
 
 func _check_coherent_strands() -> void:
 	var context = TerrainGenerationContext.new(32, 42, TerrainGenerationProfile.new())

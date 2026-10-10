@@ -54,7 +54,7 @@ void water_coastal_motion(inout WaterMotion motion, vec2 point, vec2 outward, fl
 	float gravity = TAU * deep_speed / (WATER_SWELL_PERIOD * 8.0);
 	// Approximate the travel integral over a locally sloping seabed. It becomes
 	// the shallow-water linear-profile integral as c approaches sqrt(g h).
-	float shore_depth = max(0.18, depth - max(shore, 0.0) * seabed_slope * 0.5);
+	float shore_depth = max(0.18, depth - max(shore, 0.0) * seabed_slope / 8.0);
 	float shore_speed = min(deep_speed, 8.0 * sqrt(gravity * shore_depth));
 	float travel = 2.0 * max(shore, 0.0) / (speeds.x + shore_speed);
 	float local_phase = TAU * (shore_cycle + travel / WATER_SWELL_PERIOD);
@@ -77,11 +77,13 @@ void water_coastal_motion(inout WaterMotion motion, vec2 point, vec2 outward, fl
 	// during a retreat cannot inflate a swash sheet which is already draining.
 	float event_energy = water_packet(anchor, seed, t - shore_age) * mix(0.30, 1.0, exposure);
 	float event_height = 0.28 + 1.65 * event_energy;
-	float bank_slope = 0.20 + seabed_slope * 0.65;
-	float reach = min(28.0, event_height * 0.80 * 8.0 / bank_slope);
+	float bank_slope = 0.16 + seabed_slope * 0.18;
+	float reach = event_height * 0.80 * 8.0 / bank_slope;
 	reach *= (1.0 - smoothstep(3.0, 10.0, shore_depth)) * mix(0.20, 1.0, exposure);
 	float tongue = texture(water_noise, anchor / 256.0 + seed + vec2(t - shore_age, shore_age - t) / 120.0).g;
-	reach = min(28.0, reach * mix(0.70, 1.15, smoothstep(0.20, 0.80, tongue)));
+	// Smooth saturation keeps unequal tongues even in a strong set. Clamping
+	// many neighbouring launch heights to 28 produced flat, artificial caps.
+	reach = 28.0 * (1.0 - exp(-reach * mix(0.55, 1.35, smoothstep(0.20, 0.80, tongue)) * 1.5 / 28.0));
 	float deceleration = 8.0 * (gravity * bank_slope + 3.0);
 	float uprush_time = sqrt(2.0 * reach / deceleration);
 	float backwash_time = clamp(sqrt(2.0 * reach / (8.0 * gravity * bank_slope * 0.55)), 1.4, 4.4);
@@ -99,8 +101,12 @@ void water_coastal_motion(inout WaterMotion motion, vec2 point, vec2 outward, fl
 	float outline = (bank_shape.x + bank_shape.y - 1.0) * 1.5 * smoothstep(0.20, 0.75, exposure);
 	float drawdown = smoothstep(end - 0.7, end, shore_age) * (1.0 - smoothstep(end + 1.0, end + 2.0, shore_age)) * 0.75;
 	motion.edge = shore + max(-0.75, outline + runup - drawdown);
-	float wetted = max(runup, reach * up * (1.0 - smoothstep(end, end + 2.0, shore_age)));
-	motion.wet = smoothstep(-1.0, 2.0, shore + outline + wetted + 0.75);
+	// The highest wetted footprint dries in place. Shrinking its radius as it
+	// faded made a second, perfectly parallel shoreline slide down the beach.
+	float drying = texture(water_noise, point / 128.0 + seed).r;
+	float retained = smoothstep(-1.0, 2.0, shore + outline + reach * up + 0.75)
+		* (1.0 - smoothstep(end, end + 2.6 + drying * 1.4, shore_age));
+	motion.wet = max(smoothstep(-1.0, 2.0, motion.edge + 0.75), retained);
 
 	// Foam samples move with the bore and then with the swash displacement.
 	// Large broken ribbons and a few trailing fragments replace a fine noise coat.
