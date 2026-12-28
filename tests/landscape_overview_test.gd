@@ -181,11 +181,18 @@ func _check_eager_chart(ocean: WorldData) -> void:
 	renderer.bind_world(ocean, directory.path_join("charts"))
 	var deadline = Time.get_ticks_msec() + 120000
 	var previous = 0.0
+	var replaced = false
 	while renderer.chart_progress() < 1.0 and Time.get_ticks_msec() < deadline:
 		await process_frame
 		var progress = renderer.chart_progress()
 		check(progress >= previous, "survey progress never moves backwards")
 		previous = progress
+		if not replaced and progress > 0.0 and progress < 0.9:
+			replaced = true
+			var old_survey = layer._survey
+			renderer.bind_world(ocean, directory.path_join("charts"))
+			check(old_survey.cancelled() and layer._charts.is_empty(), "rebinding cancels a partial survey before publication")
+			previous = 0.0
 	check(renderer.chart_progress() == 1.0 and layer._charts.size() == 3, "all globe scales ready before local play")
 	for width in [107000, 232000, 736000, 79700, 18000, 4600, 107000]:
 		for focus in [Vector2i(31000,-66000), Vector2i(380000,-62800), Vector2i(-389000,67000)]:

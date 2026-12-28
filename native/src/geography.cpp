@@ -642,7 +642,7 @@ PackedByteArray TerrainKernel::overview_region(const Dictionary &region, int64_t
 Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, int64_t seed,
                                                  int64_t land_seed, double scale, int64_t family,
                                                  int64_t composition, double erosion) {
-    std::lock_guard<std::recursive_mutex> resource_guard(ew::terrain_resource_mutex());
+    std::unique_lock<std::recursive_mutex> resource_guard(ew::terrain_resource_mutex());
     using namespace ew::geography;
     if (reach < 1024 || reach > 6400 || !std::isfinite(scale) || scale < .25 || scale > 1 ||
         family < -1 || family > 3 || composition < -1 || composition > 3 ||
@@ -658,11 +658,15 @@ Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, 
     heights.resize(count);
     auto values = heights.ptrw();
     std::vector<int> labels(count, -1), queue;
+    // Each landform owns its noises. Only sample them and write to this
+    // job's private buffer here. Keep resource binding and release serialized.
+    resource_guard.unlock();
     for (int y = 0; y < size.y; ++y)
         for (int x = 0; x < size.x; ++x) {
             Vector2i p = origin + Vector2i(x, y) * grid_step;
             values[y * size.x + x] = form.height(Vector2(p - center), OceanField::background(p, seed));
         }
+    resource_guard.lock();
     struct Component {
         int label;
         std::vector<int> cells, chunks;

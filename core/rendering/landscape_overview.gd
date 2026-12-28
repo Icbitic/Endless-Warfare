@@ -9,7 +9,7 @@ const TARGET_SIZE = Vector2i(640, 400)
 const GUARD = 32
 # The complete 256, 512 and 1024 cell charts together use 15 MiB of
 # textures. Keep them outside the local, revision-dependent LRU.
-const WORLD_STEP = 256
+const WORLD_STEP = OverviewMapJob.WORLD_STEP
 const WARM_SIZE = Vector2i(400,250)
 const UPLOAD_BUDGET = 6 * 1024 * 1024
 var world: WorldData

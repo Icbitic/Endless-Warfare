@@ -81,6 +81,19 @@ func check_charts() -> void:
   OverviewMapJob.chart_cache.clear()
   job.build()
   check(job.image.get_data() == relief and archive.read(file,key,plan.bounds) == levels,"missing survey is rebuilt from geography")
+ # A cold opening survey must agree with the serial regional chart, even
+ # when workers finish out of order. Start with an empty in-memory cache.
+ job.stride = OverviewMapJob.WORLD_STEP
+ job.build()
+ relief = job.image.get_data()
+ ink = job.contours.get_data()
+ OverviewMapJob.chart_cache.clear()
+ for name in DirAccess.get_files_at(path): DirAccess.remove_absolute(path.path_join(name))
+ job.wrapped = true
+ job.build()
+ check(job.chart_progress() == 1.0 and job.image.get_data() == relief and job.contours.get_data() == ink,
+  "parallel chart matches serial land, sea and contours")
+ check(DirAccess.get_files_at(path) == files,"cold survey emits only the same chart addresses")
  for name in DirAccess.get_files_at(path): DirAccess.remove_absolute(path.path_join(name))
  check(DirAccess.remove_absolute(path) == OK,"temporary chart folder removed")
 

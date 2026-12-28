@@ -4,6 +4,7 @@ extends RefCounted
 const TREE_MARGIN = 16
 const CHART_STRIDE = 16
 const Archive = preload("res://core/rendering/chart_archive.gd")
+const WORLD_STEP = 256
 const BAND_STRIDE = Archive.LAST
 const BAND_SIZE = Vector2i(WorldGeography.CIRCUMFERENCE,WorldGeography.HALF_HEIGHT * 2) / BAND_STRIDE
 # Keep a whole world's small chart levels without evicting a visited coast
@@ -60,7 +61,8 @@ var known_identity = ""
 var preview_only = false
 var archive_dir = ""
 var wrapped = false
-var _chart_progress = 0.0
+var _regions_done = 0
+var _regions_total = 0
 var basin: Image
 var contours: Image
 var _kernel = TerrainKernel.new()
@@ -118,7 +120,7 @@ func _chart_pixels(plan: WorldRegionPlan, detail: Array) -> PackedByteArray:
 
 func chart_progress() -> float:
 	_mutex.lock()
-	var result = _chart_progress
+	var result = float(_regions_done) / maxi(1, _regions_total)
 	_mutex.unlock()
 	return result
 
@@ -126,6 +128,18 @@ func _blit_chart(plan: WorldRegionPlan, pixels: PackedByteArray) -> void:
 	var span = Archive.span(plan.bounds,stride)
 	var patch = Image.create_from_data(span.size.x,span.size.y,false,Image.FORMAT_RGBA8,pixels)
 	image.blit_rect(patch,Rect2i(Vector2i.ZERO,span.size),span.position - bounds.position / stride)
+
+# Run the first band in two lanes. Leave a worker available to animate
+# loading even with a two-thread Godot pool. Each lane owns alternate
+# slots. The chart is assembled in plan order only after both finish.
+func _survey_lane(plans: Array[WorldRegionPlan], patches: Array[PackedByteArray], start: int) -> void:
+	for i in range(start, plans.size(), 2):
+		if cancelled(): return
+		var pixels = _chart_pixels(plans[i], [])
+		_mutex.lock()
+		patches[i] = pixels
+		_regions_done += 1
+		_mutex.unlock()
 
 func _build_chart(size: Vector2i) -> void:
 	image = Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
@@ -136,14 +150,25 @@ func _build_chart(size: Vector2i) -> void:
 	tree_lookup = surface
 	var plans = WorldRegionPlanner.query(bounds,seed_value,profile)
 	var detail = []
+	var patches: Array[PackedByteArray] = []
+	if wrapped and stride == WORLD_STEP and not plans.is_empty():
+		_mutex.lock()
+		_regions_done = 0
+		_regions_total = plans.size()
+		_mutex.unlock()
+		patches.resize(plans.size())
+		var worker = Thread.new()
+		var odd = _survey_lane.bind(plans,patches,1)
+		if worker.start(odd,Thread.PRIORITY_LOW) != OK:
+			push_warning("Could not start the second chart worker")
+			odd.call()
+		_survey_lane(plans,patches,0)
+		if worker.is_started(): worker.wait_to_finish()
 	for i in plans.size():
 		if cancelled(): return
 		var plan = plans[i]
-		_blit_chart(plan,_chart_pixels(plan,detail))
-		if wrapped:
-			_mutex.lock()
-			_chart_progress = float(i+1)/plans.size()
-			_mutex.unlock()
+		var pixels = _chart_pixels(plan,detail) if patches.is_empty() else patches[i]
+		_blit_chart(plan,pixels)
 	_build_contours(detail)
 
 func _build_contours(regions: Array = []) -> void:

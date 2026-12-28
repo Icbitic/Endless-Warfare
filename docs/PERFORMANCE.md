@@ -29,9 +29,18 @@ maps with light sources. See [object lighting](OBJECT_LIGHTING.md).
 The procedural ocean uses a chart at sample strides of 16 cells and above.
 It samples the seeded archipelago relief without constructing terrain chunks
 or solving island ownership. Coastlines at these scales are approximate.
-The widest view reuses one padded, wrapping map and a 768×192 ocean depth
-texture. An 8 MiB cache shares the reduced regional samples across views.
-Detailed terrain and edits take over closer in. At strides 4 and 8 the
+The launcher prepares three complete maps at 256, 512 and 1024 cells per
+sample before revealing the island. Each wraps at the date line and shares
+a 768×192 ocean depth texture. At startup one pool job and one low-priority
+helper work on alternating regions, leaving a pool worker free for the
+loading screen. Each region owns its noise sources and elevation buffer.
+The job joins the helper and assembles patches in plan order. Cancelling
+a world discards unfinished maps.
+
+The first survey saves all five regional levels from 64 through 1024 in
+`user://charts`. The chart cache has a 52 MiB limit and the closer coastal
+cache has a separate 24 MiB limit. Detailed terrain and edits take over
+closer in. At strides 4 and 8 the
 renderer keeps the sampled depth grid alongside the coastal mask so depths
 beyond the mask's 256-unit range still affect the water color.
 
