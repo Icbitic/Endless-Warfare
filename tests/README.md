@@ -36,9 +36,10 @@ Pushes and pull requests run repository and native checks. A manual run of
 **Correctness** also runs the full headless Linux suite and uploads its
 logs and JSON reports. Rendered captures stay on the local machine.
 
-Architecture checks include exact baked/source mesh parity, typed presentation
-inputs, atomic map paging, stale-response fencing, real rendered edits after
-terrain eviction, native autonomous/scheduled activity and live TLS map reads.
+Baked meshes must match the source paint and topology exactly. Only vertex
+positions allow a rounding difference of up to 1e-12 world units. Architecture
+checks also cover typed presentation inputs, atomic map paging, stale replies,
+rendered edits after terrain eviction, scheduled activity and live TLS map reads.
 
 `overview_climate_test` compares overview habitat against the native world's
 ground fields while changing latitude, climate seed and enablement without
