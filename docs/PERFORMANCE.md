@@ -414,7 +414,7 @@ The validator writes a result record and log for every check under
 `builds/validation/`. It reports all failures rather than stopping after the
 first outdated fixture. CI runs repository boundaries, generated contracts,
 native sanitizers, headless tests and the private cluster integration suite.
-The required CI smoke suite runs with software Vulkan in a graphical Xvfb session. The full graphical suite remains available locally.
+Run graphics tests and frame-time benchmarks locally on the target hardware.
 
 Historical timings and dated before/after galleries were archived during the
 codebase consolidation. They are evidence for their original configurations,

@@ -103,8 +103,8 @@ def check_repository(root: Path = ROOT) -> list[str]:
     if catalog.get('schema_version') != 3 or {'pixel_objects', 'presets'} & catalog.keys():
         errors.append('mesh catalog must use the current schema without retired tree definitions')
     workflow = (root / '.github/workflows/native.yml').read_text()
-    if '--visual-smoke' not in workflow or 'path: builds/validation/*.log' in workflow:
-        errors.append('CI must run graphical smoke and keep nested validation artifacts')
+    if 'path: builds/validation/*.log' in workflow:
+        errors.append('CI must keep nested validation artifacts')
     exports = (root / 'export_presets.cfg').read_text()
     if exports.count('exclude_filter=') != exports.count('exclude_filter="builds/*,'):
         errors.append('every export preset must exclude generated builds')

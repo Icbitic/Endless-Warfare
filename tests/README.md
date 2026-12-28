@@ -30,10 +30,10 @@ woodland/island-detail, prop-batch and native visual regressions. Authored tile
 fixtures exclude procedural habitat that their CPU reference does not model.
 
 
-`python3 tools/validate.py --visual-smoke` runs the required CI graphical subset
-from `suites.json`. CI uses pinned Godot, Xvfb and software Vulkan. Both headless
-and graphical logs keep their suite identity; uploads retain the whole nested
-run directory, including JSON reports and captures.
+Run graphics tests locally with `python3 tools/validate.py --visual-smoke` for
+the short selection in `suites.json` or `--visual-only` for the full suite.
+GitHub Actions runs Godot headlessly and uploads its nested logs and JSON
+reports. Rendered captures stay on the local machine.
 
 Architecture checks include exact baked/source mesh parity, typed presentation
 inputs, atomic map paging, stale-response fencing, real rendered edits after

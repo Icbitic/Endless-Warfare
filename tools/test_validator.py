@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise CI suite selection and retained diagnostics without launching engines."""
+"""Exercise validator suite selection and retained diagnostics without launching engines."""
 from contextlib import redirect_stdout, redirect_stderr
 import io
 import json
@@ -35,7 +35,16 @@ class ValidatorTest(unittest.TestCase):
             logs = {row['log']: (root / row['log']).read_text() for row in report}
             return status, calls, report, logs
 
-    def test_required_smoke_is_graphical_and_uses_the_registry(self):
+    def test_ci_build_runs_without_graphics(self):
+        status, calls, report, _ = self.run_cli(['--build'])
+        self.assertEqual(status, 0)
+        self.assertIn('headless', {row['suite'] for row in report})
+        self.assertNotIn('visual', {row['suite'] for row in report})
+        for command in calls:
+            if command[0] == '/mock/godot':
+                self.assertIn('--headless', command)
+
+    def test_local_smoke_is_graphical_and_uses_the_registry(self):
         status, calls, report, _ = self.run_cli(['--visual-smoke'])
         self.assertEqual(status, 0)
         visuals = [row['name'] for row in report if row['suite'] == 'visual']

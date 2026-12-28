@@ -84,12 +84,12 @@ Control-backtick opens the console; `help` lists commands. Useful commands: `joi
 
 ```sh
 python3 tools/validate.py
-python3 tools/validate.py --visual
-python3 tools/validate.py --visual-smoke
 python3 tools/check_native.py --sanitizer thread
 ```
 
-Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental persistence, SQL rollback, terminated database sessions, repeated mailbox overload, late replies, sanitizer workloads, randomized geography, shared generation budgets, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts, a restarted gateway and database crash/recovery through lease expiry. CI runs both the native sanitizer matrix and the full headless Godot validator. The required graphical CI smoke gate uses software Vulkan under Xvfb; local visual checks require a graphical session.
+Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental persistence, SQL rollback, terminated database sessions, repeated mailbox overload, late replies, sanitizer workloads, randomized geography, shared generation budgets, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts, a restarted gateway and database crash/recovery through lease expiry. GitHub Actions runs repository checks, the native sanitizer matrix and the full headless Godot validator.
+
+Run graphics tests locally in a graphical session. Use `python3 tools/validate.py --visual-smoke` for a quick check or `python3 tools/validate.py --visual-only` for the full rendering suite.
 
 Current gameplay is terrain viewing and authoritative construction. Generic entities with inventories exercise transfer infrastructure. Colonists, jobs, needs, production and ship gameplay remain to be built. These tests establish correctness for the exercised cases, not a production player-capacity claim.
 

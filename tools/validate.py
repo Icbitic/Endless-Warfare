@@ -21,7 +21,7 @@ def main() -> int:
     suites = json.loads(SUITES.read_text())
     visual_names = [test['name'] for test in suites['visual']]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--visual-smoke', action='store_true', help='Run the required graphical CI smoke suite')
+    parser.add_argument('--visual-smoke', action='store_true', help='Run the short local graphics suite')
     parser.add_argument('--visual', action='store_true', help='Also run the visual suite in a graphical session')
     parser.add_argument('--visual-only', action='store_true', help='Run visual tests after repository and import checks')
     parser.add_argument('--skip-cluster', action='store_true', help='Skip PostgreSQL/network integration tests')
