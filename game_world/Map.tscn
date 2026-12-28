@@ -1,9 +1,13 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://bw6m8la03rjyh"]
 
-[ext_resource type="Script" path="res://game_world/map/Map.gd" id="1"]
+[ext_resource type="Script" uid="uid://dl3r6gqv2oo7y" path="res://game_world/map/Map.gd" id="1"]
 [ext_resource type="PackedScene" path="res://game_world/rendering/world_renderer.tscn" id="2"]
 
-[node name="Map" type="Node2D"]
+[node name="Map" type="Node2D" unique_id=1925601602]
 script = ExtResource("1")
 
-[node name="Renderer" parent="." instance=ExtResource("2")]
+[node name="Renderer" parent="." unique_id=1937972524 instance=ExtResource("2")]
+cloud_scale = 768.0
+cloud_spacing = 128
+cloud_speed = 12.0
+cloud_height = 320.0

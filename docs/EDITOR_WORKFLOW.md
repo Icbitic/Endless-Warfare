@@ -12,6 +12,20 @@ Open `project.godot` in Godot 4.7.2. The **Local Cluster** editor plugin is enab
 
 **Start Servers** starts only the backend. **Project → Tools → Local Cluster** reveals the panel. To connect to a remote deployment, disable **Use local servers for Play** and use the normal client connection settings/arguments. Running unrelated scenes with F6 retains their arguments.
 
+On a geographic island, **L** opens the local sky controls. Drag the marker
+to a different hour, try a season or change the weather. **Play day** runs
+through a full day in 72 seconds. **Back to live** restores the previous
+settings. Other players keep their own views.
+
+Select **Village** to open Mill Court in the same renderer. Drag the
+clock from night to morning to compare the two rooms, or select another
+place above the view to keep the same local time at a different latitude.
+**My island** restores your camera and sky. The visit never requests
+terrain from the session or accepts construction edits.
+
+**M** opens the sound controls for music, ambience and effects. The settings
+are local to this player. See [audio and recording credits](AUDIO.md).
+
 ## Multiple players
 
 **Add Test Client** opens Players 2–8 in separate windows. These are standalone game processes; Player 1 is the editor-debugged client. **Stop Test Clients** closes just the extra windows. Profiles `editor-player-1` through `editor-player-8` have distinct, owner-only bearer credentials in `user://identities/`, so each player receives a separate permanent island and retains it across restarts. Normal launches without a profile retain the usual local player identity.
@@ -62,3 +76,38 @@ The Python supervisor owns the private database, gateway, hosts and extra client
 The editor addon and its Python tools are excluded from game exports. Runtime mod loading remains absent.
 
 Validation covers launch argument preservation, identity isolation/permissions, Godot-to-Python startup/stop, real TLS clients, distinct island claims, competing launchers, immediate restart, startup cancellation, EOF cleanup, occupied ports and unexpected host failure. Map checks cover confirmation, disabled controls during play/removal, seed retention, locked deletion, path/symlink containment and a fresh world with no previous claims or entities. Run `python3 tools/validate.py` or the focused `python3 tools/test_editor_cluster.py` and `python3 tools/test_local_map.py`.
+
+## Standalone Mac app
+
+The local-play export runs the real client, one simulation host, a gateway and
+private PostgreSQL on loopback. It uses the same server and persistence code
+as the editor. The app bundles its dependencies and needs no Godot editor,
+Python installation or PostgreSQL service at play time. It preserves an
+incompatible save and reports a startup error. The editor's automatic
+development reset does not apply.
+
+To build on Apple Silicon, use a prepared native checkout with the pinned
+Godot C++ bindings in `builds/native/deps/godot-cpp`, CMake, Ninja, Xcode
+command line tools, Homebrew PostgreSQL 17 and nlohmann-json. The tested
+export used Godot 4.8 with matching macOS templates and Python 3.14. Run from
+the repository root.
+
+```sh
+python3 -m venv builds/standalone-macos/venv
+builds/standalone-macos/venv/bin/python -m pip install pyinstaller==6.22.3
+builds/standalone-macos/venv/bin/python tools/build_standalone.py
+python3 tools/test_standalone.py
+```
+
+The standard build checks that saved artwork has been exported. To play a new
+code build while editing a sheet, append `--published-art` to the build command.
+It lists the drafts left out and verifies the published PNGs, registry and Godot
+resources. Neither build writes to Aseprite files.
+
+The test starts and quits the packaged client twice with a disposable home
+directory. It checks scene readiness, island continuity and server shutdown.
+The builder writes an ad hoc signed `builds/standalone-macos/Endless Warfare.app`.
+Quit the installed game before replacing it with the new app. The builder
+leaves Applications and the editor's native library untouched. The release
+framework is compiled separately with the matching Godot API. The client and
+each headless server have a two-thread Godot worker pool.

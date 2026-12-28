@@ -1,26 +1,40 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene format=3 uid="uid://dx1pc5182l2g3"]
 
-[ext_resource type="Script" path="res://Main.gd" id="1"]
-[ext_resource type="Script" path="res://core/simulation/game_session.gd" id="2"]
+[ext_resource type="Script" uid="uid://dukwl1isci2d3" path="res://Main.gd" id="1"]
+[ext_resource type="Script" uid="uid://dqcon8eenavd1" path="res://core/simulation/game_session.gd" id="2"]
 [ext_resource type="PackedScene" path="res://game_world/Map.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://game_world/camera.tscn" id="4"]
-[ext_resource type="Script" path="res://game_world/debug/debug_commands.gd" id="6"]
-[ext_resource type="Script" path="res://ui/desktop_shortcuts.gd" id="7"]
+[ext_resource type="Script" uid="uid://8wvqqgbeife5" path="res://game_world/debug/debug_commands.gd" id="6"]
+[ext_resource type="Script" uid="uid://bccpdkjm2xwyy" path="res://ui/desktop_shortcuts.gd" id="7"]
+[ext_resource type="Script" path="res://game_world/audio/island_sound.gd" id="8"]
+[ext_resource type="Script" path="res://ui/sound_menu.gd" id="9"]
+[ext_resource type="Script" path="res://ui/sky_menu.gd" id="10"]
 
-[node name="Main" type="Node"]
+[node name="Main" type="Node" unique_id=2071242105]
 script = ExtResource("1")
 
-[node name="Session" type="Node" parent="."]
+[node name="Session" type="Node" parent="." unique_id=739482761]
 script = ExtResource("2")
 
-[node name="World" type="Node2D" parent="."]
+[node name="World" type="Node2D" parent="." unique_id=1274923169]
 
-[node name="Map" parent="World" instance=ExtResource("3")]
+[node name="Map" parent="World" unique_id=418045123 instance=ExtResource("3")]
 
-[node name="Camera2D" parent="." instance=ExtResource("4")]
+[node name="Camera2D" parent="." unique_id=945109858 instance=ExtResource("4")]
 
-[node name="DebugCommands" type="Node" parent="."]
+[node name="DebugCommands" type="Node" parent="." unique_id=43668778]
 script = ExtResource("6")
 
-[node name="DesktopShortcuts" type="Node" parent="."]
+[node name="DesktopShortcuts" type="Node" parent="." unique_id=1084837810]
 script = ExtResource("7")
+
+[node name="Sound" type="Node" parent="."]
+script = ExtResource("8")
+
+[node name="SoundMenu" type="CanvasLayer" parent="."]
+visible = false
+script = ExtResource("9")
+
+[node name="SkyMenu" type="CanvasLayer" parent="."]
+visible = false
+script = ExtResource("10")

@@ -79,7 +79,7 @@ func make_game(path: String):
 	current_scene = game
 	var world := WorldData.new(256, 17, game.session.content)
 	world.generation_info = {"start": [128, 128]}
-	WorldCommands.place_tile(world, Vector2i(128, 128), WorldTypes.Tile.LAND)
+	world.set_cell(128, 128, world.content.layer_for(WorldTypes.Tile.LAND), WorldTypes.Tile.LAND)
 	game.session.world = world
 	game.session.world_replaced.emit(world)
 	game.session.set_physics_process(false)

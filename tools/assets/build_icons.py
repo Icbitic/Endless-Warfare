@@ -11,8 +11,9 @@ import shutil
 import struct
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 BRANDING = ROOT / "asset" / "branding"
+STAGING = ROOT / "builds" / "branding"
 SIZES = (16, 24, 32, 48, 64, 128, 256, 512, 1024)
 
 
@@ -21,7 +22,7 @@ def main():
     parser.add_argument("--godot", default=os.environ.get("GODOT_BIN", "godot"))
     args = parser.parse_args()
     result = subprocess.run([args.godot, "--headless", "--path", str(ROOT), "--script",
-                             "tools/build_icons.gd"], cwd=ROOT, stdout=subprocess.PIPE,
+                             "tools/assets/build_icons.gd"], cwd=ROOT, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
     print(result.stdout, end="", flush=True)
     result.check_returncode()
@@ -31,10 +32,12 @@ def main():
 
     rasters = {}
     for size in SIZES:
-        data = (BRANDING / f"endless-warfare-{size}.png").read_bytes()
+        data = (STAGING / f"endless-warfare-{size}.png").read_bytes()
         if data[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", data[16:24]) != (size, size):
             raise RuntimeError(f"Invalid {size}px PNG")
         rasters[size] = data
+
+    (BRANDING / "endless-warfare-256.png").write_bytes(rasters[256])
 
     # Modern Windows supports lossless RGBA PNG entries in ICO containers.
     ico_sizes = (16, 24, 32, 48, 64, 128, 256)
@@ -54,7 +57,7 @@ def main():
     if iconutil:
         subprocess.run([iconutil, "--convert", "icns", "--output",
                         str(BRANDING / "endless-warfare.icns"),
-                        str(ROOT / "builds" / "branding" / "EndlessWarfare.iconset")], check=True)
+                        str(STAGING / "EndlessWarfare.iconset")], check=True)
         print("ICON_ICNS_RESULT: PASS (16–1024px, standard and Retina)", flush=True)
     else:
         print("ICNS unchanged: rebuilding it requires macOS iconutil.", flush=True)

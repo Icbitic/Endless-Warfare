@@ -11,6 +11,10 @@ import shutil
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class MapInUse(RuntimeError):
+    """Another launcher holds the save directory's lock."""
+
+
 def acquire_map_lock(directory: Path):
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock = (directory / 'launcher.lock').open('a')
@@ -18,7 +22,7 @@ def acquire_map_lock(directory: Path):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         lock.close()
-        raise RuntimeError(f'Another launcher is using {directory}; stop it first') from None
+        raise MapInUse(f'Another launcher is using {directory}; stop it first') from None
     return lock
 
 

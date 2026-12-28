@@ -1,6 +1,6 @@
-[gd_resource type="FontVariation" load_steps=2 format=3]
+[gd_resource type="FontVariation" format=3 uid="uid://dxhjno6poasi3"]
 
-[ext_resource type="FontFile" path="res://fonts/Kenney Pixel.ttf" id="1"]
+[ext_resource type="FontFile" uid="uid://bk6engcex21tm" path="res://fonts/Kenney Pixel.ttf" id="1"]
 
 [resource]
 base_font = ExtResource("1")

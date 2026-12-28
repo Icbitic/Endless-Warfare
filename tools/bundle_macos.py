@@ -86,6 +86,7 @@ def bundle(binary, destination):
     (resources / 'Info.plist').write_bytes(plistlib.dumps({
         'CFBundleExecutable': 'endless_world', 'CFBundleIdentifier': 'org.icbitic.endless.native',
         'CFBundlePackageType': 'FMWK', 'CFBundleName': 'endless_world',
+        'CFBundleInfoDictionaryVersion': '6.0', 'CFBundleSupportedPlatforms': ['MacOSX'],
         'CFBundleVersion': '0.4.0', 'CFBundleShortVersionString': '0.4.0',
     }))
     for target in targets.values():
