@@ -2,11 +2,13 @@
 """Check local save replacement against real PostgreSQL and gateway processes."""
 import json
 import os
+from pathlib import Path
 import secrets
 import socket
 import subprocess
+import tempfile
 
-from cluster import PROTOCOL, Cluster, ROOT, free_port, pg_binary
+from cluster import PROTOCOL, Cluster, free_port, pg_binary
 from test_cluster import Peer, check
 
 
@@ -19,12 +21,18 @@ def sql(cluster, statement):
 
 
 def main():
-    directory = ROOT / '.cluster' / ('upgrade-test-' + secrets.token_hex(4))
+    with tempfile.TemporaryDirectory(prefix='EW-upgrade-') as directory:
+        check_upgrade(Path(directory))
+
+
+def check_upgrade(directory):
     credential = secrets.token_hex(32)
     progress = []
     with Cluster(directory, hosts=1, port=free_port(), on_progress=progress.append) as cluster:
         peer = Peer(cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': credential})
         home = peer.welcome['home']
+        profile = peer.welcome['manifest']['profile']
+        check('ocean_coast_complexity' in profile, 'new worlds declare their coast parameters')
         current_version = peer.welcome['manifest']['generator']
         peer.close()
         admin = Peer(cluster.port, {'type': 'admin', 'secret': cluster.secret})
@@ -35,6 +43,7 @@ def main():
         check(sql(cluster, "SELECT count(*) FROM players WHERE world='ocean'") == '1', 'compatible startup preserves the existing save')
         peer = Peer(cluster.port, {'type': 'hello', 'protocol': PROTOCOL, 'credential': credential})
         check(peer.welcome['home'] == home, 'compatible restart resumes the same player claim')
+        check(peer.welcome['manifest']['profile'] == profile, 'compatible restart keeps the entire generation profile')
         peer.close()
         # Simulate the prior generator version in this isolated test database.
         sql(cluster, "UPDATE worlds SET manifest=jsonb_set(manifest,'{generator}',to_jsonb((manifest->>'generator')::int-1)) WHERE id='ocean'")

@@ -7,12 +7,13 @@ var s: Node:
 	get: return _server.get_ref()
 var peers: Dictionary = {}
 var links: Dictionary = {}
+var _home_cursor: int = 0
 
 func _init(server: Node):
 	_server = weakref(server)
 
 func add_peer(wire: FrameConnection, kind: String = "pending") -> Dictionary:
-	var p = {"id": s.requests.id(), "wire": wire, "kind": kind, "created": Time.get_ticks_msec(), "player": "", "subscriptions": {}, "inflight": 0,
+	var p = {"id": s.requests.id(), "wire": wire, "kind": kind, "created": Time.get_ticks_msec(), "player": "", "subscriptions": {}, "chunk_requests": {}, "inflight": 0,
 		"rate_at": Time.get_ticks_msec(), "rate_count": 0}
 	peers[p.id] = p
 	return p
@@ -107,18 +108,30 @@ func receive(p: Dictionary, message: Dictionary):
 	else:
 		p.wire.close("Unexpected message")
 
-func claim_peer(p: Dictionary, page: int = 0, attempt: int = 0):
+func claim_peer(p: Dictionary):
 	if p.wire.closed:
 		return
-	s.home_planning.request(page, func(candidates):
+	# Homes are permanent. Skip only regions the store has exhausted, and
+	# start over at the persisted page after a gateway restart.
+	var cursor = _home_cursor
+	var page: int = cursor / DomainAtlas.HOME_PAGE_SIZE
+	var offset = cursor % DomainAtlas.HOME_PAGE_SIZE
+	var partial = offset + 1 < DomainAtlas.HOME_PAGE_SIZE
+	s.home_planning.request(cursor, func(candidates):
 		if p.wire.closed:
 			return
 		if candidates == null:
 			p.wire.send({"type": "rejected", "error": "Home planning is busy; reconnect to retry"})
 			return
-		s.requests.db({"op": "claim", "player": p.player, "page": page, "candidates": candidates}, func(r):
-			if r.ok and r.value.has("next_page") and attempt < 16:
-				claim_peer(p, int(r.value.next_page), attempt + 1)
+		s.requests.db({"op": "claim", "player": p.player, "page": page, "candidates": candidates, "partial": partial}, func(r):
+			if r.ok and r.value.has("next_page"):
+				var next_page = int(r.value.next_page)
+				if next_page >= DomainAtlas.HOME_PAGE_COUNT:
+					# Keep the cursor valid so returning players can still rejoin.
+					p.wire.send({"type":"rejected","error":"All habitable islands in this world have been claimed"})
+					return
+				_home_cursor = maxi(_home_cursor, cursor+1 if next_page == page else next_page * DomainAtlas.HOME_PAGE_SIZE)
+				claim_peer(p)
 			elif r.ok and r.value.has("island"):
 				p.kind = "client"
 				p.wire.send({"type": "welcome", "manifest": s.manifest, "home": r.value, "player": p.player})

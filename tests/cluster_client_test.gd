@@ -41,10 +41,20 @@ func _run():
 	check(game.session.request_command({"type": "place_tile", "position": [center.x, center.y], "tile": WorldTypes.Tile.CLEAN_FLOOR}) == OK, "client submits a construction intention")
 	check(await wait_until(func(): return not responses.is_empty()) and responses[0].get("ok", false), "server acknowledges durable construction")
 	check(await wait_until(func(): return game.session.world.get_cell(center.x, center.y, 2) == WorldTypes.Tile.CLEAN_FLOOR), "replication refreshes the changed chunk")
+	# Repeated destination changes must replace queued work, not build a backlog
+	# that is drained before the camera's final view can complete.
+	for step in range(12):
+		game.camera.teleport_to_cell(center + Vector2i(step * 128, step * 64))
+		await create_timer(0.03).timeout
+	var settled_at = Time.get_ticks_msec()
 	var distant = Vector2i(-750000000, 314159264)
 	game.camera.teleport_to_cell(distant)
 	check(await wait_until(func(): return game.session.world.is_area_loaded(Rect2i(distant, Vector2i.ONE))), "distant signed terrain streams without intervening world allocation")
-	check(game.session.world.chunks.size() <= TerrainStream.MAX_CHUNKS and not game.session.world.chunks.has(WorldData.chunk_at(center)), "client travel evicts old terrain within its residency budget")
+	check(await wait_until(func(): return game.session.world.is_area_loaded(game.map.renderer.visible_cell_rect())), "the final viewport fills after rapid camera travel")
+	var terrain_msec = Time.get_ticks_msec() - settled_at
+	check(await wait_until(func(): return game.map.renderer.stats().visible_missing == 0), "visible meshes complete after rapid camera travel")
+	check(game.session.world.chunks.size() <= TerrainStream.MAX_CHUNKS and game.session.terrain_stream.desired.size() <= TerrainStream.MAX_DESIRED, "travel retains only a bounded terrain working set")
+	print("CAMERA_STREAMING: ", {"terrain_msec": terrain_msec, "settle_msec": Time.get_ticks_msec() - settled_at, "network": game.session.terrain_stream.stats(), "renderer": game.map.renderer.stats()})
 	game.session.network.wire.close("Test connection interruption")
 	check(await wait_until(func(): return welcomes >= 2), "production client automatically reconnects")
 	check(game.session.home == home, "reconnection preserves its permanent island claim")

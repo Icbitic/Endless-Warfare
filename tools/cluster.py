@@ -10,6 +10,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import tempfile
 import time
 
 from local_map import acquire_map_lock, map_info, record_map
@@ -49,7 +50,7 @@ def private_json(path: Path, value):
 
 class Cluster:
     def __init__(self, directory: Path, hosts=3, port=24567, workers=2, seed=12345, tls=False,
-                 on_progress=None, cancelled=None):
+                 on_progress=None, cancelled=None, *, packaged_game=None, postgres_bin=None):
         self.directory = directory.resolve()
         self.host_count, self.port, self.workers, self.seed = hosts, port, workers, seed
         self.processes: dict[str, subprocess.Popen] = {}
@@ -62,7 +63,13 @@ class Cluster:
         self.configs = {}
         self.on_progress = on_progress or (lambda message: None)
         self.cancelled = cancelled or (lambda: False)
+        self.packaged_game = packaged_game
+        self.postgres_bin = postgres_bin
         self._lock = None
+        self._region_exchange = None
+
+    def _pg(self, name):
+        return str(self.postgres_bin / name) if self.postgres_bin else pg_binary(name)
 
     def checkpoint(self, message=None):
         if self.cancelled():
@@ -79,7 +86,7 @@ class Cluster:
         self.seed = map_info(self.directory).get('seed', self.seed)
         self.checkpoint('Preparing private PostgreSQL')
         native = 'bin/endless_world.framework/endless_world' if os.uname().sysname == 'Darwin' else 'bin/libendless_world.so'
-        if not (ROOT / native).is_file():
+        if not self.packaged_game and not (ROOT / native).is_file():
             raise RuntimeError('Build the native core first: python3 tools/build_native.py')
         pgdata = self.directory / 'postgres'
         credentials = self.directory / 'database.json'
@@ -93,7 +100,7 @@ class Cluster:
             password.write_text(db['password'] + '\n')
             password.chmod(0o600)
             try:
-                subprocess.run([pg_binary('initdb'), '-D', str(pgdata), '-U', 'endless', '--pwfile', str(password), '--auth-host=scram-sha-256', '--auth-local=trust', '--encoding=UTF8', '--no-locale'], check=True, stdout=subprocess.DEVNULL)
+                subprocess.run([self._pg('initdb'), '-D', str(pgdata), '-U', 'endless', '--pwfile', str(password), '--auth-host=scram-sha-256', '--auth-local=trust', '--encoding=UTF8', '--no-locale'], check=True, stdout=subprocess.DEVNULL)
             finally:
                 password.unlink(missing_ok=True)
             with (pgdata / 'postgresql.conf').open('a') as f:
@@ -101,7 +108,7 @@ class Cluster:
         if (pgdata / 'postmaster.pid').exists():
             raise RuntimeError(f'A PostgreSQL instance is already using {pgdata}; stop that cluster first')
         self.checkpoint('Starting PostgreSQL')
-        subprocess.run([pg_binary('pg_ctl'), '-D', str(pgdata), '-l', str(self.directory / 'postgres.log'), '-w', 'start'], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([self._pg('pg_ctl'), '-D', str(pgdata), '-l', str(self.directory / 'postgres.log'), '-w', 'start'], check=True, stdout=subprocess.DEVNULL)
         self.pg_started = True
         secret_file = self.directory / 'cluster.secret'
         if not secret_file.exists():
@@ -109,6 +116,13 @@ class Cluster:
             secret_file.chmod(0o600)
         self.secret = secret_file.read_text().strip()
         common = {'dsn': self.dsn, 'secret': self.secret, 'world': 'ocean', 'bind': '127.0.0.1', 'advertise': '127.0.0.1'}
+        # Local processes in this launch can reuse the gateway's geography.
+        # Never persist it inside a saved world or share across builds.
+        try:
+            self._region_exchange = tempfile.TemporaryDirectory(prefix='endless-regions-')
+            common['region_exchange'] = self._region_exchange.name
+        except OSError:
+            pass  # The hosts can always generate their own regions.
         if self.tls:
             self.checkpoint('Preparing local TLS certificate')
             cert = self.directory / 'server.crt'
@@ -126,6 +140,8 @@ class Cluster:
         try:
             self.start_process('control')
         except WorldBuildMismatch:
+            if self.packaged_game:
+                raise  # Only the development launcher may reset an incompatible map.
             self.checkpoint('Discarding incompatible local save and creating the current world')
             control = self.processes.pop('control')
             if control.poll() is None:
@@ -137,7 +153,7 @@ class Cluster:
                 control.wait(timeout=5)
             # This launcher exclusively owns this private PostgreSQL instance.
             # Stop the only started server before atomically clearing its data.
-            subprocess.run([pg_binary('psql'), '-Xq', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
+            subprocess.run([self._pg('psql'), '-Xq', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
                 '-c', 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'], env=env,
                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True)
             self.checkpoint()
@@ -145,7 +161,7 @@ class Cluster:
         record_map(self.directory, self.seed)
         # A quick stop/restart must respect the same fencing as physical hosts.
         # Wait out old registrations rather than weakening their lease checks.
-        previous = subprocess.check_output([pg_binary('psql'), '-XAt', '-v', 'ON_ERROR_STOP=1', '-c',
+        previous = subprocess.check_output([self._pg('psql'), '-XAt', '-v', 'ON_ERROR_STOP=1', '-c',
             "SELECT COALESCE(EXTRACT(EPOCH FROM MAX(expires)-clock_timestamp()),0) FROM hosts WHERE world='ocean'"], env=env, text=True)
         remaining = max(0.0, float(previous.strip()))
         if remaining:
@@ -156,7 +172,10 @@ class Cluster:
                 time.sleep(.05)
         for i in range(self.host_count):
             name = f'host-{i+1}'
-            self.configs[name] = dict(common, role='host', id=name, port=free_port(), workers=self.workers, generation_workers=1, control={'address': '127.0.0.1', 'port': self.port, 'tls': self.tls, 'tls_name': 'localhost'})
+            # The standalone game runs one host with a two-thread Godot pool.
+            self.configs[name] = dict(common, role='host', id=name, port=free_port(), workers=self.workers,
+                generation_workers=2 if self.packaged_game else 1,
+                control={'address': '127.0.0.1', 'port': self.port, 'tls': self.tls, 'tls_name': 'localhost'})
             self.start_process(name)
         private_json(self.directory / 'running.json', {'gateway': f'127.0.0.1:{self.port}', 'pids': {name: p.pid for name, p in self.processes.items()}, 'database_port': self.pgport})
         return self
@@ -168,7 +187,9 @@ class Cluster:
         logpath = self.directory / f'{name}.log'
         log = logpath.open('w')
         self.logs.append(log)
-        p = subprocess.Popen([godot(), '--headless', '--path', str(ROOT), '--log-file', str(self.directory / f'{name}-engine.log'), '--', '--server-config', str(path)], stdout=log, stderr=subprocess.STDOUT, cwd=ROOT)
+        command = [str(self.packaged_game)] if self.packaged_game else [godot(), '--path', str(ROOT)]
+        command += ['--headless', '--log-file', str(self.directory / f'{name}-engine.log'), '--', '--server-config', str(path)]
+        p = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, cwd=self.directory if self.packaged_game else ROOT)
         self.processes[name] = p
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -203,12 +224,15 @@ class Cluster:
             log.close()
         try:
             if self.pg_started:
-                subprocess.run([pg_binary('pg_ctl'), '-D', str(self.directory / 'postgres'), '-m', 'fast', '-w', 'stop'], stdout=subprocess.DEVNULL, check=True)
+                subprocess.run([self._pg('pg_ctl'), '-D', str(self.directory / 'postgres'), '-m', 'fast', '-w', 'stop'], stdout=subprocess.DEVNULL, check=True)
                 self.pg_started = False
         finally:
             (self.directory / 'running.json').unlink(missing_ok=True)
             self._lock.close()
             self._lock = None
+            if self._region_exchange:
+                self._region_exchange.cleanup()
+                self._region_exchange = None
 
     def __enter__(self):
         try:

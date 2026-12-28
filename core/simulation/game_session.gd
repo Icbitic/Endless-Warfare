@@ -10,6 +10,7 @@ var home: Dictionary = {}
 var player = ""
 var network: ClientNetwork
 var terrain_stream: TerrainStream
+var map_stream: MapSummaryStream
 var local_player_token = ""
 var _pending: Dictionary = {}
 var _sequence = 0
@@ -18,6 +19,8 @@ var _command_prefix = Crypto.new().generate_random_bytes(16).hex_encode()
 func _ready():
 	network = ClientNetwork.new()
 	add_child(network)
+	map_stream = MapSummaryStream.new()
+	add_child(map_stream)
 	terrain_stream = TerrainStream.new()
 	add_child(terrain_stream)
 	network.message_received.connect(_receive)
@@ -33,6 +36,10 @@ func request_command(command: Dictionary) -> Error:
 	if command.size() != 3 or command.get("type") != "place_tile" or not world.valid_position(command.get("position")) or not DataChecks.integer(command.get("tile"), 0, content.count() - 1):
 		return ERR_INVALID_PARAMETER
 	_sequence += 1
+	if world.is_ocean():
+		command = command.duplicate(true)
+		var cell = WorldGeography.canonical(Vector2i(command.position[0],command.position[1]))
+		command.position = [cell.x,cell.y]
 	var id = _command_prefix + ":" + str(_sequence)
 	_pending[id] = {"command": command.duplicate(true), "sent": 0}
 	_send_command(id)
@@ -60,6 +67,7 @@ func _receive(message: Dictionary):
 		world = WorldData.new(0, int(manifest.seed), content)
 		world.generation_info = {"version": manifest.generator, "profile": manifest.profile, "start": home.center, "streaming": ProceduralTerrain.descriptor(content)}
 		terrain_stream.bind_world(world, network)
+		map_stream.bind_world(world,network)
 		world_replaced.emit(world)
 		for id in _pending:
 			_send_command(id)
@@ -72,9 +80,10 @@ func _receive(message: Dictionary):
 			status_changed.emit(str(message.get("error", "Server is busy; retrying…")))
 			return
 		_pending.erase(id)
+		map_stream.invalidate()
 		command_finished.emit(id, message)
 	else:
-		terrain_stream.receive(message)
+		if not map_stream.receive(message): terrain_stream.receive(message)
 
 func _exit_tree():
 	if network:

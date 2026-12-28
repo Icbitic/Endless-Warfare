@@ -1,5 +1,5 @@
 #include "model.hpp"
-#include "tile_rules.hpp"
+#include "content_rules.hpp"
 #include <algorithm>
 namespace ew {
 Json failure(const std::exception &e) {
@@ -60,14 +60,40 @@ Json ChangeSet::encode() const {
         result["entity"] = entity_json(std::get<Entity>(entity));
     return result;
 }
+static bool active_tile(int tile) { return tile >= 0 && has_flag(tile, ContentFlag::REQUIRES_SIMULATION); }
+void DomainState::rebuild_activity() {
+    active_entities = active_tiles = 0;
+    for (const auto &[id,e] : entities) active_entities += !e.frozen;
+    for (const auto &[cell,tile] : edits) active_tiles += active_tile(tile);
+}
+void DomainState::set_edit(const TileKey &cell, int tile) {
+    const auto previous = edits.find(cell);
+    if (previous != edits.end()) active_tiles -= active_tile(previous->second);
+    edits[cell] = tile;
+    active_tiles += active_tile(tile);
+}
+void DomainState::set_entity(const Entity &entity) {
+    const auto previous = entities.find(entity.id);
+    if (previous != entities.end()) active_entities -= !previous->second.frozen;
+    entities[entity.id] = entity;
+    active_entities += !entity.frozen;
+}
 void ChangeSet::apply(DomainState &state) const {
     for (const auto &e : edits)
-        state.edits[e.cell] = e.tile;
+        state.set_edit(e.cell, e.tile);
     if (std::holds_alternative<Entity>(entity)) {
         const auto &e = std::get<Entity>(entity);
-        state.entities[e.id] = e;
+        state.set_entity(e);
     }
     state.tick = std::max(state.tick, tick);
+}
+static int decode_tile(const Json &value) {
+    if (!value.is_number_integer())
+        throw Failure("invalid_request", "Invalid content handle");
+    const auto tile = value.get<int64_t>();
+    if (tile < 0 || tile >= int(ContentRules.size()))
+        throw Failure("invalid_request", "Invalid content handle");
+    return int(tile);
 }
 Command decode_command(const Json &c) {
     if (!protocol::command_shape(c))
@@ -75,12 +101,7 @@ Command decode_command(const Json &c) {
     if (c["type"] == "spawn_entity")
         return SpawnEntity{parse_entity(c)};
     auto p = parse_cell(c.at("position"));
-    if (!c.at("tile").is_number_integer())
-        throw Failure("invalid_request", "Invalid tile");
-    auto tile = c["tile"].get<int64_t>();
-    if (tile < 0 || tile >= int(TileLayers.size()))
-        throw Failure("invalid_request", "Invalid tile");
-    return PlaceTile{p, int(tile)};
+    return PlaceTile{p, decode_tile(c.at("tile"))};
 }
 ChangeSet prepare_command(const DomainState &state, const Json &r) {
     const auto command = decode_command(r.at("command"));
@@ -89,16 +110,17 @@ ChangeSet prepare_command(const DomainState &state, const Json &r) {
     if (const auto *construction = std::get_if<PlaceTile>(&command)) {
         const auto p = construction->position;
         const auto tile = construction->tile;
-        if (TileLayers[tile] == 0)
+        if (ContentRules[tile].layer == int(Layer::TERRAIN))
             throw Failure("invalid_request", "Coastline editing is not supported");
         auto ground = state.edits.find({p.x, p.y, 0});
-        int base = ground == state.edits.end() ? r.at("ground").get<int>() : ground->second;
-        if (base == 1 && tile != int(Tile::BRIDGE))
+        int base = ground == state.edits.end() ? decode_tile(r.at("ground")) : ground->second;
+        if (!has_flag(base, ContentFlag::SUPPORTS_OBJECTS) &&
+            !(has_flag(base, ContentFlag::SUPPORTS_BRIDGES) && has_flag(tile, ContentFlag::SPANS_WATER)))
             throw Failure("invalid_request", "Construction requires land or a bridge");
-        if (tile == int(Tile::WALL))
-            for (int layer = 1; layer <= 5; ++layer)
+        if (has_flag(tile, ContentFlag::CLEARS_OVERLAYS))
+            for (int layer = int(Layer::PATH); layer <= int(Layer::PLANT); ++layer)
                 delta.edits.push_back({{p.x, p.y, layer}, -1});
-        delta.edits.push_back({{p.x, p.y, TileLayers[tile]}, int(tile)});
+        delta.edits.push_back({{p.x, p.y, ContentRules[tile].layer}, int(tile)});
         size_t added = 0;
         std::unordered_map<TileKey, bool, TileHash> unique;
         for (const auto &e : delta.edits)

@@ -18,7 +18,7 @@ class TestServer extends Node:
 
 class TestPlanning extends RefCounted:
 	var calls = 0
-	func prepare(_coords: Vector2i, _callback: Callable) -> bool:
+	func prepare(_coords: Vector2i, _callback: Callable, _alive: Callable = Callable()) -> bool:
 		calls += 1
 		return false
 

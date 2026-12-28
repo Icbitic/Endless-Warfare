@@ -41,3 +41,22 @@ Schema creation is idempotent for this current build. `storage_version` rejects 
 Host command replies contain only a receipt and version/tick metadata. Chunk reads select edits through the chunk index. Admin snapshots page through at most 1,024 edits/eight entities and enforce a 512 KiB serialized-byte budget, including escaped inventory strings; cursors are exclusive. Status has independent host/domain/transfer cursors. Reading a page does not load an entire domain into an actor.
 
 `tools/check_native.py` provisions a temporary PostgreSQL and tests 100,000 edits, 2,000 entities, constant-size command replies, lost-acknowledgement replay, injected transactional rollback, terminated sessions, repeated mailbox overload, cache-version reconciliation and shutdown draining. Address, undefined-behavior and thread sanitizers exercise the same workload. `tools/test_cluster.py` adds real TLS, multi-host failures, production-client reconnection and PostgreSQL crash/restart. During that outage hosts fail closed, prior commits survive, failed commands remain absent, and retry/replay after recovery increments the version exactly once. PostgreSQL shutdown and disconnected-session errors use retryable `unavailable` responses. These validate the exercised persistence guarantees; backup availability and production throughput require deployment-specific testing.
+
+
+Map snapshots use the `edits_map` spatial index and bounded exclusive cursors.
+Each page reads one repeatable-read transaction; the affected-domain revision
+token must stay equal across the traversal before the client publishes it.
+Ordinary map refreshes do not activate simulation domains or generate server
+terrain. Client map snapshots survive detailed chunk eviction.
+
+Domain metadata also persists the next logical `wake_tick`. Checkpoints compare
+resident and stored versions before writing this scheduling state; external
+changes trigger fresh activation. Content-driven activity counts reconstruct
+from durable entities/edits. Storage architecture 4 and protocol 5 are required;
+older stores and clients are rejected without migration or compatibility paths.
+
+Host activity scans page through 128 owned domains using the placement index;
+partial entity/content-capability indexes avoid full state activation for discovery.
+Gateways similarly reassign active/due orphaned domains after their host lease
+expires. `clock_at` stores database checkpoint time so an overdue scheduled wake
+can resume promptly after restart. No player request is required for discovery.

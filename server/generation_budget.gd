@@ -45,6 +45,13 @@ func release(started_us: int):
 	_sum_us += elapsed
 	_max_us = maxi(_max_us, elapsed)
 
+func drop(owner: String, key: Variant) -> void:
+	_queued.erase(owner + ":" + str(key))
+	for id in _queued:
+		if id.begins_with(owner + ":"):
+			return
+	_turns.erase(owner)
+
 func cancel(owner: String):
 	_turns.erase(owner)
 	for key in _queued.keys():

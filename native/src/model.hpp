@@ -49,9 +49,14 @@ struct SpawnEntity {
 using Command = std::variant<PlaceTile, SpawnEntity>;
 Command decode_command(const Json &command);
 struct DomainState {
-    int64_t tick = 0, version = 0;
+    int64_t tick = 0, version = 0, wake_tick = -1;
+    size_t active_entities = 0, active_tiles = 0;
     std::unordered_map<TileKey, int, TileHash> edits;
     std::unordered_map<std::string, Entity> entities;
+    bool requires_simulation() const { return active_entities || active_tiles; }
+    void rebuild_activity();
+    void set_edit(const TileKey &cell, int tile);
+    void set_entity(const Entity &entity);
 };
 struct TileEdit {
     TileKey cell;

@@ -13,7 +13,9 @@ static func encode(chunk: WorldChunkData) -> Dictionary:
 		elevation.resize(1024)
 		for i in range(1024):
 			elevation[i] = -1.0 if chunk.terrain[i] == WorldTypes.Tile.WATER else 1.0
-	var bytes = var_to_bytes({"terrain": chunk.terrain, "elevation": elevation, "water_bodies": chunk.water_bodies, "objects": objects})
+	var data = {"terrain": chunk.terrain, "elevation": elevation, "water_bodies": chunk.water_bodies, "objects": objects}
+	if not chunk.settlement.is_empty(): data.settlement = chunk.settlement
+	var bytes = var_to_bytes(data)
 	assert(bytes.size() <= MAX_RAW)
 	return {"size": bytes.size(), "hash": bytes.hex_encode().sha256_text(),
 		"data": Marshalls.raw_to_base64(bytes.compress(FileAccess.COMPRESSION_ZSTD))}
@@ -29,9 +31,9 @@ static func decode(record: Variant) -> WorldChunkData:
 		return null
 	# Object instantiation is explicitly disabled for network data.
 	var value: Variant = bytes_to_var(bytes)
-	if not value is Dictionary or value.size() != 4 or not value.get("terrain") is PackedInt32Array or not value.get("elevation") is PackedFloat32Array or not value.get("water_bodies") is PackedByteArray or not value.get("objects") is Array:
+	if not value is Dictionary or value.size() != 4 + int(value.has("settlement")) or not value.get("terrain") is PackedInt32Array or not value.get("elevation") is PackedFloat32Array or not value.get("water_bodies") is PackedByteArray or not value.get("objects") is Array:
 		return null
-	if value.terrain.size() != 1024 or value.elevation.size() != 1024 or value.water_bodies.size() != 1024 or value.objects.size() > 5120:
+	if value.terrain.size() != 1024 or value.elevation.size() != 1024 or value.water_bodies.size() != 1024 or value.objects.size() > 1024 * (WorldTypes.LAYER_COUNT - 1):
 		return null
 	var catalog = ContentCatalog.built_in()
 	for tile in value.terrain:
@@ -47,8 +49,11 @@ static func decode(record: Variant) -> WorldChunkData:
 	chunk.terrain = value.terrain
 	chunk.elevation = value.elevation
 	chunk.water_bodies = value.water_bodies
+	if value.has("settlement"):
+		if not WorldChunkData.Settlement.valid(value.settlement): return null
+		chunk.settlement = value.settlement
 	for entry in value.objects:
-		if not entry is Array or entry.size() != 4 or not DataChecks.integer(entry[0], 0, 31) or not DataChecks.integer(entry[1], 0, 31) or not DataChecks.integer(entry[2], 1, 5) or not DataChecks.integer(entry[3], 0, catalog.count() - 1):
+		if not entry is Array or entry.size() != 4 or not DataChecks.integer(entry[0], 0, 31) or not DataChecks.integer(entry[1], 0, 31) or not DataChecks.integer(entry[2], 1, WorldTypes.LAYER_COUNT - 1) or not DataChecks.integer(entry[3], 0, catalog.count() - 1):
 			return null
 		var p = Vector3i(entry[0], entry[1], entry[2])
 		if catalog.layer_for(int(entry[3])) != p.z or chunk.objects.has(p):
@@ -61,6 +66,7 @@ static func copy_with_edits(base: WorldChunkData, coords: Vector2i, edits: Dicti
 	chunk.terrain = base.terrain.duplicate()
 	chunk.elevation = base.elevation.duplicate()
 	chunk.water_bodies = base.water_bodies.duplicate()
+	chunk.settlement = base.settlement.duplicate()
 	chunk.objects = base.objects.duplicate()
 	for key in edits:
 		var p = key.split(":")

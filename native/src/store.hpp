@@ -6,7 +6,9 @@
 #include <vector>
 namespace ew {
 class Store {
+    using Result = std::unique_ptr<PGresult, decltype(&PQclear)>;
     PGconn *connection = nullptr;
+    Result query(const std::string &sql, const std::vector<std::string> &parameters = {});
     Json rows(const std::string &sql, const std::vector<std::string> &parameters = {});
     Json domain(const std::string &world, const std::string &id, bool lock = false);
 

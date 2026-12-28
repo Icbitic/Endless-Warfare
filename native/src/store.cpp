@@ -1,8 +1,9 @@
 #include "store.hpp"
 #include "schema.hpp"
-#include "tile_rules.hpp"
+#include "content_rules.hpp"
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <stdexcept>
 
 namespace ew {
@@ -12,6 +13,15 @@ static const std::string LIVE_OWNER =
     "EXISTS(SELECT 1 FROM hosts h WHERE h.world=d.world AND h.id=d.host AND h.boot=d.boot "
     "AND h.expires>clock_timestamp())";
 
+static std::string active_tiles() {
+    std::string result;
+    for (size_t tile = 0; tile < ContentRules.size(); ++tile)
+        if (has_flag(int(tile),ContentFlag::REQUIRES_SIMULATION)) {
+            if (!result.empty()) result += ",";
+            result += std::to_string(tile);
+        }
+    return result.empty() ? "-2" : result;
+}
 static int64_t number(const Json &v) {
     if (!v.is_number_integer())
         throw Failure("invalid_request", "Integer required");
@@ -35,7 +45,7 @@ Store::~Store() {
     if (connection)
         PQfinish(connection);
 }
-Json Store::rows(const std::string &sql, const std::vector<std::string> &p) {
+Store::Result Store::query(const std::string &sql, const std::vector<std::string> &p) {
     std::vector<const char *> values;
     for (const auto &v : p)
         values.push_back(v.c_str());
@@ -56,6 +66,11 @@ Json Store::rows(const std::string &sql, const std::vector<std::string> &p) {
                                                                                             : "internal";
         throw Failure(code, error);
     }
+    return Result(r,&PQclear);
+}
+Json Store::rows(const std::string &sql, const std::vector<std::string> &p) {
+    auto result_set = query(sql,p);
+    auto *r = result_set.get();
     Json result = Json::array();
     for (int y = 0; y < PQntuples(r); ++y) {
         Json row = Json::object();
@@ -74,7 +89,6 @@ Json Store::rows(const std::string &sql, const std::vector<std::string> &p) {
         }
         result.push_back(std::move(row));
     }
-    PQclear(r);
     return result;
 }
 void Store::initialize() {
@@ -91,6 +105,7 @@ void Store::initialize() {
             throw Failure("build_mismatch", "World storage build differs; start a fresh world");
         }
         rows(SCHEMA);
+        rows("CREATE INDEX IF NOT EXISTS edits_active ON tile_edits(world,domain) WHERE tile IN ("+active_tiles()+")");
         rows("INSERT INTO storage_version SELECT $1::integer WHERE NOT EXISTS(SELECT 1 FROM storage_version)",
              {std::to_string(protocol::ARCHITECTURE)});
         rows("COMMIT");
@@ -103,7 +118,7 @@ void Store::initialize() {
     }
 }
 Json Store::domain(const std::string &world, const std::string &id, bool lock) {
-    auto r = rows("SELECT d.*," + LIVE_OWNER + " AS live FROM domains d WHERE d.world=$1 AND d.id=$2" +
+    auto r = rows("SELECT d.*," + LIVE_OWNER + " AS live, floor(EXTRACT(EPOCH FROM(clock_timestamp()-d.clock_at))*20)::bigint AS elapsed_ticks FROM domains d WHERE d.world=$1 AND d.id=$2" +
                       std::string(lock ? " FOR UPDATE OF d" : ""),
                   {world, id});
     if (r.empty())
@@ -117,31 +132,47 @@ static void fence(const Json &d, const Json &r) {
 }
 // Activation is the only full read. State never travels through the wire envelope.
 std::shared_ptr<DomainState> Store::load(const Json &r) {
+    Json metadata;
+    Result edits(nullptr,&PQclear), entities(nullptr,&PQclear);
+    std::chrono::steady_clock::time_point sampled;
     rows("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     try {
-        auto d = domain(text(r["world"]), text(r["domain"]));
-        fence(d, r);
-        auto state = std::make_shared<DomainState>();
-        state->version = number(d["version"]);
-        state->tick = number(d["tick"]);
-        for (const auto &e : rows("SELECT x,y,layer,tile FROM tile_edits WHERE world=$1 AND domain=$2",
-                                  {text(r["world"]), text(r["domain"])}))
-            state->edits.emplace(TileKey{e["x"].get<int>(), e["y"].get<int>(), e["layer"].get<int>()},
-                                 e["tile"].get<int>());
-        for (const auto &e : rows("SELECT data FROM entities WHERE world=$1 AND domain=$2",
-                                  {text(r["world"]), text(r["domain"])})) {
-            auto entity = parse_entity(e["data"]);
-            state->entities.emplace(entity.id, std::move(entity));
-        }
+        metadata = domain(text(r["world"]),text(r["domain"]));
+        fence(metadata,r);
+        sampled = std::chrono::steady_clock::now();
+        // Buffer both result sets from the same snapshot, then release SQL
+        // before CPU decoding. Instrumented large activations must not sit
+        // idle in a transaction while materializing typed state.
+        edits = query("SELECT x,y,layer,tile FROM tile_edits WHERE world=$1 AND domain=$2",
+                      {text(r["world"]),text(r["domain"])});
+        entities = query("SELECT data FROM entities WHERE world=$1 AND domain=$2",
+                         {text(r["world"]),text(r["domain"])});
         rows("COMMIT");
-        return state;
     } catch (...) {
-        try {
-            rows("ROLLBACK");
-        } catch (...) {
-        }
+        try { rows("ROLLBACK"); } catch (...) {}
         throw;
     }
+    auto state = std::make_shared<DomainState>();
+    state->version = number(metadata["version"]);
+    state->tick = number(metadata["tick"]);
+    state->wake_tick = number(metadata["wake_tick"]);
+    for (int row = 0; row < PQntuples(edits.get()); ++row)
+        state->edits.emplace(TileKey{std::stoi(PQgetvalue(edits.get(),row,0)),
+                                    std::stoi(PQgetvalue(edits.get(),row,1)),
+                                    std::stoi(PQgetvalue(edits.get(),row,2))},
+                             std::stoi(PQgetvalue(edits.get(),row,3)));
+    for (int row = 0; row < PQntuples(entities.get()); ++row) {
+        auto entity = parse_entity(Json::parse(PQgetvalue(entities.get(),row,0)));
+        state->entities.emplace(entity.id,std::move(entity));
+    }
+    state->rebuild_activity();
+    if (!state->requires_simulation() && state->wake_tick >= 0) {
+        auto decoding_ticks = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now()-sampled).count()/50;
+        state->tick = std::max(state->tick,std::min(state->wake_tick-1,
+            state->tick+std::max<int64_t>(0,number(metadata["elapsed_ticks"]))+decoding_ticks));
+    }
+    return state;
 }
 
 Json Store::execute(const Json &r) {
@@ -150,7 +181,7 @@ Json Store::execute(const Json &r) {
         rows("INSERT INTO outbox(world,domain,version,payload) VALUES($1,$2,$3,$4::jsonb)",
              {world, text(d["id"]), std::to_string(number(d["version"])), payload.dump()});
     };
-    rows(op == "snapshot" || op == "chunk_edits" ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
+    rows(op == "snapshot" || op == "chunk_edits" || op == "map_summary" ? "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
                                                  : "BEGIN");
     try {
         Json value = Json::object();
@@ -204,7 +235,11 @@ Json Store::execute(const Json &r) {
                              "c(value,ordinal) WHERE NOT EXISTS(SELECT 1 FROM players p WHERE p.world=$1 AND "
                              "p.island=c.value->>'island') ORDER BY c.ordinal LIMIT 1",
                              {world, r["candidates"].dump()});
-                    if (available.empty()) {
+                    if (available.empty() && r.value("partial", false)) {
+                        // Empty prefix: the rest of this page still belongs
+                        // to the current claim order, even under contention.
+                        value = {{"next_page", page}};
+                    } else if (available.empty()) {
                         rows("UPDATE worlds SET claim_page=claim_page+1 WHERE id=$1", {world});
                         value = {{"next_page", page + 1}};
                     } else {
@@ -252,6 +287,72 @@ Json Store::execute(const Json &r) {
             value = domain(world, id);
             value["endpoint"] = rows("SELECT endpoint FROM hosts WHERE world=$1 AND id=$2",
                                      {world, text(value["host"])})[0]["endpoint"];
+        } else if (op == "active_domains" || op == "orphaned_activity") {
+            auto cursor = r.value("cursor",std::string());
+            if (cursor.size() > 128) throw Failure("invalid_request","Invalid activity cursor");
+            const bool orphaned = op == "orphaned_activity";
+            const std::string placement = orphaned ? "d.id>$2 AND NOT "+LIVE_OWNER : "d.host=$2 AND d.boot=$3 AND d.id>$4 AND "+LIVE_OWNER;
+            const std::vector<std::string> placement_params = orphaned ? std::vector<std::string>{world,cursor} :
+                std::vector<std::string>{world,text(r["host"]),text(r["boot"]),cursor};
+            auto candidates = rows("SELECT d.id,d.epoch,d.version, "
+                "(d.wake_tick>=0 AND d.wake_tick<=d.tick+floor(EXTRACT(EPOCH FROM(clock_timestamp()-d.clock_at))*20)::bigint) AS due, "
+                "EXISTS(SELECT 1 FROM entities e WHERE e.world=d.world AND e.domain=d.id AND NOT COALESCE((e.data->>'frozen')::boolean,false)) "
+                "OR EXISTS(SELECT 1 FROM tile_edits e WHERE e.world=d.world AND e.domain=d.id AND e.tile IN ("+active_tiles()+")) AS continuous "
+                "FROM domains d WHERE d.world=$1 AND "+placement+
+                " ORDER BY d.id LIMIT 129",placement_params);
+            value = {{"domains",Json::array()}};
+            if (candidates.size() > 128) {
+                candidates.erase(candidates.end()-1);
+                value["next_cursor"] = candidates.back()["id"];
+            }
+            for (const auto &d : candidates)
+                if (d["continuous"] == true || d["due"] == true)
+                    value["domains"].push_back({{"id",d["id"]},{"epoch",d["epoch"]},{"version",d["version"]}});
+        } else if (op == "map_summary") {
+            const auto &bounds = r.at("bounds");
+            if (!bounds.is_array() || bounds.size() != 4)
+                throw Failure("invalid_request", "Map bounds required");
+            Cell first = parse_cell(Json::array({bounds[0], bounds[1]}));
+            const int64_t width = number(bounds[2]), height = number(bounds[3]);
+            if (width < 1 || height < 1 || width > protocol::MAP_SPAN || height > protocol::MAP_SPAN)
+                throw Failure("invalid_request", "Map bounds exceed budget");
+            Cell last = parse_cell(Json::array({int64_t(first.x) + width - 1, int64_t(first.y) + height - 1}));
+            std::vector<std::string> params = {world, std::to_string(chunk_coordinate(first.y)),
+                std::to_string(chunk_coordinate(last.y)), std::to_string(chunk_coordinate(first.x)),
+                std::to_string(chunk_coordinate(last.x)), std::to_string(first.x), std::to_string(last.x),
+                std::to_string(first.y), std::to_string(last.y)};
+            const std::string window = "e.world=$1 AND e.chunk_y BETWEEN $2::integer AND $3::integer "
+                "AND e.chunk_x BETWEEN $4::integer AND $5::integer AND e.x BETWEEN $6::integer AND $7::integer "
+                "AND e.y BETWEEN $8::integer AND $9::integer";
+            const auto revision = rows("SELECT md5(COALESCE(string_agg(d.id||':'||d.version::text,',' ORDER BY d.id),'')) AS revision "
+                "FROM domains d WHERE d.world=$1 AND EXISTS(SELECT 1 FROM tile_edits e WHERE " + window +
+                " AND e.domain=d.id)", params)[0]["revision"];
+            if (r.contains("revision") && r["revision"] != revision)
+                throw Failure("conflict", "Map changed while paging; restart the snapshot");
+            value = {{"revision", revision}, {"records", Json::array()}, {"bounds", bounds}, {"complete", true}};
+            if (r.value("known_revision", std::string()) == revision.get<std::string>()) {
+                value["not_modified"] = true;
+            } else {
+                Json cursor = r.value("cursor", Json::array());
+                std::string after;
+                if (!cursor.empty()) {
+                    if (!cursor.is_array() || cursor.size() != 4 || !cursor[2].is_string() || !cursor[3].is_string() ||
+                        text(cursor[2]).size() > 128 || text(cursor[3]).size() > 128)
+                        throw Failure("invalid_request", "Invalid map cursor");
+                    after = " AND (e.chunk_y,e.chunk_x,e.key,e.domain)>($10::integer,$11::integer,$12,$13)";
+                    params.insert(params.end(), {std::to_string(number(cursor[0])),std::to_string(number(cursor[1])),
+                                                text(cursor[2]),text(cursor[3])});
+                }
+                auto edits = rows("SELECT e.x,e.y,e.layer,e.tile,e.chunk_y,e.chunk_x,e.key,e.domain FROM tile_edits e WHERE " +
+                    window + after + " ORDER BY e.chunk_y,e.chunk_x,e.key,e.domain LIMIT " + std::to_string(protocol::MAP_PAGE + 1), params);
+                if (edits.size() > protocol::MAP_PAGE) {
+                    edits.erase(edits.end()-1);
+                    const auto &e = edits.back();
+                    value["next_cursor"] = {e["chunk_y"],e["chunk_x"],e["key"],e["domain"]};
+                    value["complete"] = false;
+                }
+                for (const auto &e : edits) value["records"].push_back({e["x"],e["y"],e["layer"],e["tile"]});
+            }
         } else if (op == "inspect" || op == "snapshot" || op == "chunk_edits") {
             value = domain(world, text(r["domain"]));
             fence(value, r);
@@ -353,9 +454,12 @@ Json Store::execute(const Json &r) {
         } else if (op == "checkpoint") {
             auto d = domain(world, text(r["domain"]), true);
             fence(d, r);
-            value = rows("UPDATE domains SET tick=GREATEST(tick,$3::bigint) WHERE world=$1 AND id=$2 "
-                         "RETURNING version,tick",
-                         {world, text(r["domain"]), std::to_string(number(r["tick"]))})[0];
+            if (r.contains("version") && r["version"] != d["version"])
+                value = {{"conflict",true},{"version",d["version"]}};
+            else
+                value = rows("UPDATE domains SET tick=GREATEST(tick,$3::bigint),wake_tick=$4::bigint,clock_at=transaction_timestamp()-($5::bigint * interval '1 millisecond') WHERE world=$1 AND id=$2 "
+                             "RETURNING version,tick",
+                             {world, text(r["domain"]), std::to_string(number(r["tick"])), std::to_string(number(r.at("wake_tick"))),std::to_string(number(r.at("clock_age_msec")))})[0];
         } else if (op == "prepare_transfer") {
             parse_cell(r.at("position"));
             rows("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",

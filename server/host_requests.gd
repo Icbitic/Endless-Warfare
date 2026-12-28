@@ -15,7 +15,7 @@ func host_request(request: Dictionary, callback: Callable):
 		s.requests.db({"op": "metrics"}, func(r):
 			if r.ok:
 				r.value.generation = s.generation_budget.stats()
-				r.value.caches = {"regions": WorldRegions.stats(), "geometry": IslandGeometry.stats(), "decoration": OceanTerrain.stats()}
+				r.value.caches = {"regions": WorldRegions.stats(), "geometry": IslandGeometry.stats(), "decoration": OceanTerrain.stats(), "terrain": s.terrain.stats()}
 			callback.call(r))
 		return
 	if not s.serving or not request.get("domain") is String or not DataChecks.integer(request.get("epoch"), 1, 9007199254740991):
@@ -25,25 +25,15 @@ func host_request(request: Dictionary, callback: Callable):
 	if action == "command" and not GameProtocol.command_shape(request.get("command")):
 		callback.call(GameProtocol.failure("invalid_request", "Invalid command"))
 		return
-	var requested_position: Variant = request.get("command", {}).get("position") if request.get("command") is Dictionary else null
-	var requested_coords: Variant = request.get("coords")
-	var planning_cell: Variant = Vector2i(requested_coords[0], requested_coords[1]) if action == "chunk" and s.gateway.valid_coords(requested_coords) else null
-	if action == "command" and DataChecks.pair(requested_position, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true):
-		planning_cell = WorldData.chunk_at(Vector2i(requested_position[0], requested_position[1]))
-	if planning_cell != null and s.domain_planning.prepare(planning_cell, func(ok):
-		if ok:
-			host_request(request, callback)
-		else:
-			callback.call(GameProtocol.failure("busy", "Domain planning is busy; retry"))):
-		return
+	# Only authenticated cluster peers reach this boundary. The gateway resolves
+	# geographic ownership once; native storage independently fences the routed
+	# host/epoch and checks player permissions. Replanning here used to double
+	# cold water latency and compete with the terrain this host must produce.
 	if action == "chunk":
-		if not s.gateway.valid_coords(request.get("coords")):
+		if not GameProtocol.chunk_coords(request.get("coords")):
 			callback.call(GameProtocol.failure("invalid_request", "Invalid chunk"))
 			return
 		var coords = Vector2i(request.coords[0], request.coords[1])
-		if s.atlas.domain_for_chunk(coords) != request.domain:
-			callback.call(GameProtocol.failure("invalid_request", "Chunk belongs to a different domain"))
-			return
 		s.terrain.request(coords, func(chunk):
 			if chunk == null:
 				callback.call(GameProtocol.failure("busy", "Terrain generation is busy"))
@@ -55,14 +45,11 @@ func host_request(request: Dictionary, callback: Callable):
 				callback.call(r)))
 	elif action == "command":
 		var command: Dictionary = request.get("command", {})
-		if not DataChecks.pair(command.get("position"), -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true):
+		if not WorldGeography.valid_cell(command.get("position")):
 			callback.call(GameProtocol.failure("invalid_request", "Invalid command position"))
 			return
 		var cell = Vector2i(command.position[0], command.position[1])
 		var coords = WorldData.chunk_at(cell)
-		if s.atlas.domain_for_chunk(coords) != request.domain:
-			callback.call(GameProtocol.failure("invalid_request", "Command belongs to a different domain"))
-			return
 		s.terrain.request(coords, func(chunk):
 			if chunk == null:
 				callback.call(GameProtocol.failure("busy", "Terrain generation is busy"))

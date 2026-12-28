@@ -1,5 +1,6 @@
 #include "runtime.hpp"
-#include "tile_rules.hpp"
+#include "activity.hpp"
+#include "content_rules.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <random>
@@ -28,6 +29,25 @@ static Json run_command(ew::DomainState &state, const Json &r) {
     return delta.receipt();
 }
 static void unit_tests() {
+    ew::DomainState activity;
+    require(ew::ActivityPolicy::can_sleep(activity), "empty domains can leave residency");
+    activity.set_entity(ew::Entity{"worker", {0,0}, {}, false});
+    require(activity.requires_simulation() && !ew::ActivityPolicy::can_sleep(activity), "autonomous entities pin simulation independently of requests");
+    require(ew::ActivityPolicy::due(activity,35000), "simulation remains due past the old 30-second request timeout");
+    ew::ActivityPolicy::advance(activity,35000);
+    require(activity.tick == 4, "continuous catch-up is bounded");
+    activity.set_entity(ew::Entity{"worker", {0,0}, {}, true});
+    require(!activity.requires_simulation(), "frozen entities release continuous work");
+    activity.set_edit({0,0,5},int(ew::Tile::YOUNG_CROPS));
+    require(activity.requires_simulation(), "content capabilities keep growing cells active");
+    activity.set_edit({0,0,5},int(ew::Tile::RIPE_CROPS));
+    require(!activity.requires_simulation(), "finished growth releases activity without scanning actor state");
+    activity.wake_tick = activity.tick + 100;
+    require(!ew::ActivityPolicy::due(activity,4999) && !ew::ActivityPolicy::can_sleep(activity), "scheduled work sleeps until due and retains its actor");
+    require(ew::ActivityPolicy::due(activity,5000), "logical wake deadline is independent of incoming requests");
+    ew::ActivityPolicy::advance(activity,5000);
+    require(activity.wake_tick == -1 && ew::ActivityPolicy::can_sleep(activity), "consumed wake allows normal idle eviction");
+
     require(ew::chunk_coordinate(-1) == -1 && ew::chunk_coordinate(-32) == -1 &&
                 ew::chunk_coordinate(-33) == -2,
             "chunk division floors negatives");
@@ -54,7 +74,22 @@ static void unit_tests() {
     rejects([&] { run_command(state, water); }, "floor requires land");
     water["command"]["tile"] = int(ew::Tile::BRIDGE);
     run_command(state, water);
-    rejects([&] { run_command(state, command(int(ew::TileLayers.size()))); }, "unknown tile rejected");
+    for (int tile = 0; tile < int(ew::ContentRules.size()); ++tile) {
+        auto placement = command(int(ew::Tile::CLEAN_FLOOR), 123, 456);
+        placement["ground"] = tile;
+        if (ew::has_flag(tile, ew::ContentFlag::SUPPORTS_OBJECTS)) {
+            ew::DomainState fresh;
+            run_command(fresh, placement);
+        } else {
+            rejects([&] { run_command(state, placement); }, "non-buildable substrate rejects construction");
+        }
+    }
+    for (const Json &invalid_ground : {Json(-1), Json(ew::ContentRules.size()), Json(uint64_t(1) << 32), Json(UINT64_MAX), Json(0.5), Json("0")}) {
+        auto placement = command(int(ew::Tile::BRIDGE), 124, 456);
+        placement["ground"] = invalid_ground;
+        rejects([&] { run_command(state, placement); }, "unknown ground cannot grant bridge construction");
+    }
+    rejects([&] { run_command(state, command(int(ew::ContentRules.size()))); }, "unknown tile rejected");
     auto invalid = command(int(ew::Tile::CLEAN_FLOOR));
     invalid["command"]["position"] = {1e30, 0};
     rejects([&] { run_command(state, invalid); }, "oversized coordinate rejected");
@@ -203,6 +238,18 @@ static void scale_tests(const std::string &dsn, const std::string &world, ew::St
         "INSERT INTO tile_edits SELECT $1,'island:scale',i::text||':0:2',i,0,2,i/32,0,5 FROM "
         "generate_series(0,99999) i",
         {world});
+    auto map_page = store.execute({{"op","map_summary"},{"world",world},{"bounds",{0,0,1024,32}}});
+    size_t map_rows = 0;
+    const auto map_revision = map_page["revision"];
+    for (;;) {
+        require(map_page["records"].size() <= ew::protocol::MAP_PAGE && map_page.dump().size() < ew::protocol::REQUEST_BYTES,
+                "map pages obey record and byte budgets");
+        map_rows += map_page["records"].size();
+        if (map_page["complete"] == true) break;
+        map_page = store.execute({{"op","map_summary"},{"world",world},{"bounds",{0,0,1024,32}},
+                                  {"cursor",map_page["next_cursor"]},{"revision",map_revision}});
+    }
+    require(map_rows == 1152, "stable spatial cursor traversal keeps every edit across multiple domains");
     sql(dsn,
         "INSERT INTO entities SELECT "
         "$1,'scale-'||i,'island:scale',jsonb_build_object('id','scale-'||i,'position',jsonb_build_array(i,0),"
@@ -361,6 +408,34 @@ static void database_tests(const std::string &dsn) {
             {"endpoint", {{"address", "127.0.0.1"}, {"port", 1}}}});
     for (int i = 0; i < 16; ++i)
         db({{"op", "ensure"}, {"domain", "island:" + std::to_string(i)}, {"destination_host", "native-a"}});
+    db({{"op","register"},{"host","scheduled-old"},{"boot","old"},{"endpoint",{{"address","127.0.0.1"},{"port",1}}}});
+    db({{"op","ensure"},{"domain","island:scheduled"},{"destination_host","scheduled-old"}});
+    db({{"op","checkpoint"},{"domain","island:scheduled"},{"epoch",1},{"host","scheduled-old"},{"boot","old"},{"tick",100},{"wake_tick",110},{"clock_age_msec",0}});
+    sql(dsn,"UPDATE domains SET clock_at=clock_timestamp()-interval '1 second' WHERE world=$1 AND id='island:scheduled'",{world});
+    sql(dsn,"UPDATE hosts SET expires=clock_timestamp()-interval '1 second' WHERE world=$1 AND id='scheduled-old'",{world});
+    auto orphaned = db({{"op","orphaned_activity"}});
+    require(orphaned["domains"].size() == 1 && orphaned["domains"][0]["id"] == "island:scheduled", "due persisted work is discoverable after its host dies");
+    auto scheduled_owner = db({{"op","ensure"},{"domain","island:scheduled"}});
+    auto awake = store.load({{"world",world},{"domain","island:scheduled"},{"epoch",scheduled_owner["epoch"]},
+                            {"host",scheduled_owner["host"]},{"boot",scheduled_owner["boot"]}});
+    require(awake->wake_tick == 110 && awake->tick >= 109, "overdue wakes resume without repeating the pre-crash delay");
+    auto discovery = db({{"op","active_domains"},{"host",scheduled_owner["host"]},{"boot",scheduled_owner["boot"]}});
+    require(!discovery["domains"].empty(), "a new host discovers due work independently of player traffic");
+    ew::Runtime resumed;
+    resumed.start({{"dsn",dsn},{"host",scheduled_owner["host"]},{"boot",scheduled_owner["boot"]},{"workers",1}});
+    require(resumed.submit({{"op","actor"},{"action","wake"},{"world",world},{"domain","island:scheduled"},
+                           {"epoch",scheduled_owner["epoch"]},{"version",scheduled_owner["version"]},{"request_id","restart-wake"}}), "restart discovery admits a wake independently of construction or terrain");
+    require(drain(resumed,1)[0]["ok"] == true, "discovered work activates through the actor scheduler");
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    resumed.stop();
+    auto completed_wake = db({{"op","snapshot"},{"domain","island:scheduled"},{"epoch",scheduled_owner["epoch"]},
+                              {"host",scheduled_owner["host"]},{"boot",scheduled_owner["boot"]}});
+    require(completed_wake["wake_tick"] == -1, "overdue work wakes and checkpoints without player traffic");
+    db({{"op","ensure"},{"domain","island:future"},{"destination_host","native-a"}});
+    db({{"op","checkpoint"},{"domain","island:future"},{"epoch",1},{"host","native-a"},{"boot","native-a"},
+        {"tick",100},{"wake_tick",1000},{"clock_age_msec",2000}});
+    auto future = store.load({{"world",world},{"domain","island:future"},{"epoch",1},{"host","native-a"},{"boot","native-a"}});
+    require(future->tick >= 140 && future->tick < 1000, "future wake restores elapsed idle time instead of restarting its delay");
     std::atomic<bool> renewing{true};
     std::thread renewal([&] {
         ew::Store leases(dsn);
@@ -424,6 +499,16 @@ static void database_tests(const std::string &dsn) {
         require(value["version"] == 8 && value["state"]["edits"].size() == 8,
                 "single-writer actors preserve every command");
     }
+    sql(dsn,"INSERT INTO entities VALUES($1,'autonomous-arrival','island:7',"
+        "'{\"id\":\"autonomous-arrival\",\"position\":[0,0],\"inventory\":{},\"frozen\":false}'::jsonb)",{world});
+    sql(dsn,"UPDATE domains SET version=version+1 WHERE world=$1 AND id='island:7'",{world});
+    bool reconciled = false;
+    for (int attempt = 0; attempt < 40 && !reconciled; ++attempt) {
+        runtime.submit({{"op","metrics"},{"request_id","autonomous-metrics"}});
+        reconciled = drain(runtime,1)[0]["value"]["resident_entities"].get<int64_t>() >= 1;
+        if (!reconciled) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    require(reconciled,"background checkpoints discover external activity without incoming actor requests");
     std::this_thread::sleep_for(std::chrono::milliseconds(1200));
     auto tick = db({{"op", "snapshot"},
                     {"domain", "island:0"},
@@ -431,6 +516,15 @@ static void database_tests(const std::string &dsn) {
                     {"host", "native-a"},
                     {"boot", "native-a"}})["state"]["tick"];
     require(tick.get<int64_t>() >= 10, "fixed ticks checkpoint independently of player commands");
+    auto map = db({{"op","map_summary"},{"bounds",{-32,-32,64,64}}});
+    require(map["complete"] == true && map["records"].size() == 128, "durable map view reads edits outside terrain subscriptions");
+    auto unchanged = db({{"op","map_summary"},{"bounds",{-32,-32,64,64}},{"known_revision",map["revision"]}});
+    require(unchanged["not_modified"] == true, "unchanged spatial summary avoids record retransmission");
+    rejects([&] { db({{"op","map_summary"},{"bounds",{-32,-32,64,64}},{"revision","obsolete"}}); }, "map traversals reject mixed domain revisions");
+    rejects([&] { db({{"op","map_summary"},{"bounds",{0,0,ew::protocol::MAP_SPAN+1,1}}}); }, "map work has a spatial admission bound");
+    db({{"op","checkpoint"},{"domain","island:15"},{"epoch",1},{"host","native-a"},{"boot","native-a"},{"tick",100},{"wake_tick",400},{"clock_age_msec",0}});
+    auto restored = store.load({{"world",world},{"domain","island:15"},{"epoch",1},{"host","native-a"},{"boot","native-a"}});
+    require(restored->wake_tick == 400, "scheduled wake survives a fresh activation");
     auto moved =
         db({{"op", "migrate"}, {"admin", true}, {"domain", "island:0"}, {"destination_host", "native-b"}});
     require(moved["epoch"] == 2, "migration advances epoch");

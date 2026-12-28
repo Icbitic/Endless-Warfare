@@ -14,6 +14,9 @@ var _versions_at = 0
 var _versions_busy = false
 var _maintenance_at = 0
 var _known_versions: Dictionary = {}
+var _activity_at = 0
+var _activity_busy = false
+var _activity_cursor = ""
 
 func _init(server: Node):
 	_server = weakref(server)
@@ -83,10 +86,14 @@ func poll():
 					# Stop accepting work immediately; SQL fences any outstanding write.
 					s.serving = false
 					s._fail(r.get("error", "Host lease lost")))
+		if now >= _activity_at and not _activity_busy:
+			poll_activity()
 		if now >= _outbox_at and not _outbox_busy:
 			_outbox_at = now + 300
 			poll_outbox()
 	else:
+		if now >= _activity_at and not _activity_busy:
+			poll_activity()
 		if now >= _recovery_at and not _recovering:
 			_recovery_at = now + 2000
 			recover_transfers()
@@ -96,3 +103,22 @@ func poll():
 		if now >= _maintenance_at:
 			_maintenance_at = now + 5000
 			s.requests.db({"op": "prune_outbox"}, func(_r): pass)
+
+func poll_activity() -> void:
+	_activity_busy = true
+	_activity_at = Time.get_ticks_msec()+1000
+	var hosting = s.config.role == "host"
+	var query = {"op":"active_domains" if hosting else "orphaned_activity","cursor":_activity_cursor}
+	if hosting:
+		query.host = s.config.id
+		query.boot = s.boot
+	s.requests.db(query,func(response):
+		_activity_busy = false
+		if not response.ok: return
+		_activity_cursor = response.value.get("next_cursor","")
+		_activity_at = Time.get_ticks_msec()+(200 if not _activity_cursor.is_empty() else 1000)
+		for domain: Dictionary in response.value.domains:
+			if hosting:
+				s.requests.db({"op":"actor","action":"wake","domain":domain.id,"epoch":domain.epoch,"version":domain.version},func(_done): pass)
+			else:
+				s.requests.db({"op":"ensure","domain":domain.id},func(_done): pass))

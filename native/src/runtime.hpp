@@ -21,13 +21,15 @@ class Runtime {
     struct Completion {
         Json response, original;
         std::shared_ptr<DomainState> state;
+        Clock::time_point state_clock;
     };
     struct Actor {
         std::string id, world;
         std::shared_ptr<DomainState> state;
         ChangeSet pending;
         int64_t epoch = 0;
-        bool scheduled = false, waiting = false, fenced = false;
+        bool scheduled = false, waiting = false, fenced = false, recovery_pending = false;
+        Clock::time_point recovery_at = Clock::now();
         std::deque<Json> mailbox;
         std::deque<Completion> completions;
         std::mutex mutex;

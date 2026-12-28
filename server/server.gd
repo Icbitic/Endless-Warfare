@@ -59,6 +59,10 @@ func _ready():
 	if config.get("bind", "127.0.0.1") not in ["127.0.0.1", "::1", "localhost"] and tls_options == null:
 		_fail("Remote listeners require a TLS certificate and key")
 		return
+	if ClusterKernel.content_fingerprint() != ContentCatalog.built_in().fingerprint():
+		print("WORLD_BUILD_MISMATCH")
+		_fail("Native and Godot content differ; rebuild the native extension")
+		return
 	kernel = ClusterKernel.new()
 	var error = kernel.start(JSON.stringify({"dsn": config.dsn, "host": config.get("id", "") if config.role == "host" else "", "boot": boot,
 		"workers": config.get("workers", 2), "database_workers": config.get("database_workers", 1 if config.role == "control" else 2), "initialize": config.role == "control"}))
@@ -88,9 +92,9 @@ func _world_started(result: Dictionary):
 	if profile == null or manifest.get("generator") != TerrainGenerationProfile.VERSION or manifest.get("protocol") != PROTOCOL or manifest.get("architecture") != GameProtocol.ARCHITECTURE or manifest.get("content") != ContentCatalog.built_in().fingerprint():
 		_fail("Server build differs from the world manifest")
 		return
-	atlas = DomainAtlas.new(int(manifest.seed), profile)
 	generation_budget = GenerationBudget.new(int(config.get("generation_workers", 1)), int(config.get("workers", 2)))
-	domain_planning = DomainPlanningService.new(atlas, generation_budget.capacity, generation_budget)
+	if config.get("region_exchange") is String:
+		WorldRegions.connect_local_cache(config.region_exchange, config.role == "control")
 	if config.role == "host":
 		terrain = TerrainService.new(int(manifest.seed), profile, generation_budget.capacity, generation_budget)
 		requests.db({"op": "register", "host": config.id, "boot": boot, "endpoint": {"address": config.get("advertise", "127.0.0.1"), "port": config.port, "tls": tls_options != null, "tls_name": config.get("tls_name", config.get("advertise", "127.0.0.1"))}}, func(r):
@@ -99,6 +103,8 @@ func _world_started(result: Dictionary):
 			else:
 				_became_ready())
 	else:
+		atlas = DomainAtlas.new(int(manifest.seed), profile)
+		domain_planning = DomainPlanningService.new(atlas, generation_budget.capacity, generation_budget)
 		home_planning = HomePlanningService.new(int(manifest.seed), profile, generation_budget.capacity, generation_budget)
 		_became_ready()
 

@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "activity.hpp"
 #include <algorithm>
 namespace ew {
 Runtime::~Runtime() {
@@ -182,7 +183,7 @@ bool Runtime::submit(Json r) {
         a->fenced = false;
     }
     a->world = r["world"];
-    a->last_active = Clock::now();
+    if (r.value("action",std::string()) != "wake") a->last_active = Clock::now();
     r["host"] = host;
     r["boot"] = boot;
     a->mailbox.push_back(std::move(r));
@@ -215,10 +216,15 @@ void Runtime::io_loop() {
                 store = std::make_unique<Store>(dsn);
             if (job.request["op"] == "activate") {
                 done.state = store->load(job.request);
+                done.state_clock = Clock::now();
                 done.response["value"] = Json::object();
                 ++activations;
-            } else
+            } else {
+                if (job.request["op"] == "checkpoint")
+                    job.request["clock_age_msec"] = job.request.at("clock_age_msec").get<int64_t>() +
+                        std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-job.queued_at).count();
                 done.response["value"] = store->execute(job.request);
+            }
         } catch (const Json::exception &e) {
             done.response.update(failure(Failure("invalid_request", e.what())));
         } catch (const std::exception &e) {
@@ -294,9 +300,12 @@ void Runtime::worker_loop() {
                 continue;
             }
             if (!response.value("ok", false)) {
-                a->state.reset();
-                if (response.value("code", std::string()) == "fenced")
-                    a->fenced = true;
+                const bool fenced = response.value("code", std::string()) == "fenced";
+                a->recovery_pending = !fenced && (original.value("_internal",false) ||
+                    (a->state && !ActivityPolicy::can_sleep(*a->state)));
+                a->recovery_at = Clock::now()+std::chrono::seconds(1);
+                if (!a->recovery_pending) a->state.reset();
+                if (fenced) a->fenced = true;
                 finish(original, response);
                 continue;
             }
@@ -316,8 +325,18 @@ void Runtime::worker_loop() {
                 if (a->state)
                     done.state->tick = std::max(a->state->tick, done.state->tick);
                 a->state = std::move(done.state);
-                original["_phase"] = "ready";
-                a->mailbox.push_front(std::move(original));
+                a->last_tick = done.state_clock;
+                a->recovery_pending = false;
+                if (original.value("_internal",false)) finish(original,response);
+                else {
+                    original["_phase"] = "ready";
+                    a->mailbox.push_front(std::move(original));
+                }
+            } else if (operation == "checkpoint" && value.value("conflict",false)) {
+                // Transfers and external recovery can change a resident actor.
+                // Reconcile its durable activity without requiring player input.
+                send_io({{"op","activate"}},original);
+                break;
             } else if (value.value("conflict", false)) {
                 a->state.reset();
                 int retry = original.value("_retry", 0) + 1;
@@ -352,11 +371,17 @@ void Runtime::worker_loop() {
             continue;
         }
         auto now = Clock::now();
-        if (a->state && !a->fenced && now - a->last_active < std::chrono::seconds(30)) {
+        if (accepting && a->recovery_pending && now >= a->recovery_at) {
+            a->recovery_pending = false;
+            ++background;
+            send_io({{"op","activate"}},{{"request_id","recover:"+a->id},{"epoch",a->epoch},{"_internal",true}});
+            continue;
+        }
+        if (a->state && !a->fenced && !a->recovery_pending) {
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - a->last_tick).count();
-            if (elapsed >= 50) {
+            if (ActivityPolicy::due(*a->state,elapsed)) {
                 tick_delay.observe(now - a->last_tick);
-                a->state->tick += std::min<int64_t>(4, elapsed / 50);
+                ActivityPolicy::advance(*a->state,elapsed);
                 a->last_tick = now;
             }
         }
@@ -368,9 +393,13 @@ void Runtime::worker_loop() {
                     throw Failure("fenced", "Domain ownership was fenced");
                 const std::string action = r["action"];
                 if (action != "snapshot" && action != "chunk_edits" && action != "command" &&
-                    action != "transfer")
+                    action != "transfer" && action != "wake")
                     throw Failure("invalid_request", "Unknown actor action");
-                if (action == "snapshot" || action == "chunk_edits") {
+                if (action == "wake") {
+                    if (!a->state || (r.value("_phase",std::string()) != "ready" && a->state->version != r.value("version",int64_t(-1))))
+                        send_io({{"op","activate"}},r);
+                    else finish(r,{{"ok",true}});
+                } else if (action == "snapshot" || action == "chunk_edits") {
                     auto query = r;
                     query["op"] = action;
                     send_io(query, r);
@@ -409,7 +438,7 @@ void Runtime::worker_loop() {
                  now - a->last_checkpoint >= std::chrono::seconds(1)) {
             a->last_checkpoint = now;
             ++background;
-            send_io({{"op", "checkpoint"}, {"tick", a->state->tick}},
+            send_io({{"op", "checkpoint"}, {"tick", a->state->tick}, {"wake_tick", a->state->wake_tick}, {"version",a->state->version},{"clock_age_msec",std::chrono::duration_cast<std::chrono::milliseconds>(now-a->last_tick).count()}},
                     {{"request_id", "checkpoint:" + a->id}, {"epoch", a->epoch}, {"_internal", true}});
         }
         actor_work.observe(Clock::now() - started);
@@ -422,10 +451,12 @@ void Runtime::timer_loop() {
         for (auto it = actors.begin(); it != actors.end();) {
             auto a = it->second;
             std::lock_guard<std::mutex> l(a->mutex);
-            if (a->state && !a->fenced && Clock::now() - a->last_active < std::chrono::seconds(31) &&
-                Clock::now() - a->last_tick >= std::chrono::milliseconds(50))
+            if (a->recovery_pending && Clock::now() >= a->recovery_at) schedule(a);
+            if (a->state && !a->fenced && !a->recovery_pending &&
+                (ActivityPolicy::due(*a->state,std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-a->last_tick).count()) ||
+                 Clock::now()-a->last_checkpoint>=std::chrono::seconds(1)))
                 schedule(a);
-            if (a.use_count() == 2 && !a->waiting && !a->scheduled && a->mailbox.empty() &&
+            if (!a->recovery_pending && (!a->state || ActivityPolicy::can_sleep(*a->state)) && a.use_count() == 2 && !a->waiting && !a->scheduled && a->mailbox.empty() &&
                 a->completions.empty() && Clock::now() - a->last_active > std::chrono::seconds(60))
                 it = actors.erase(it);
             else
@@ -468,7 +499,7 @@ void Runtime::stop() {
             Json original = {{"request_id", "shutdown:" + a->id}, {"epoch", a->epoch}, {"_internal", true}};
             Json request = {{"op", "checkpoint"},    {"world", a->world}, {"domain", a->id},
                             {"epoch", a->epoch},     {"host", host},      {"boot", boot},
-                            {"tick", a->state->tick}};
+                            {"tick", a->state->tick}, {"wake_tick", a->state->wake_tick}, {"version",a->state->version},{"clock_age_msec",std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-a->last_tick).count()}};
             ++background;
             a->waiting = true;
             {

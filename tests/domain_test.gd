@@ -18,6 +18,12 @@ func _run():
 	var planner = DomainAtlas.new(12345)
 	var first_page = planner.candidate_page(0)
 	var second_page = planner.candidate_page(1)
+	var combined = []
+	for index in range(DomainAtlas.HOME_PAGE_SIZE * 2):
+		combined.append_array(planner.candidate_region(index))
+	check(combined == first_page + second_page, "incremental home discovery preserves claim order across a page boundary")
+	check(planner.candidate_region(-1).is_empty() and planner.candidate_region(DomainAtlas.HOME_REGION_COUNT).is_empty(),
+		"region cursors never wrap around to an allocated island")
 	var home_ids = {}
 	for home in first_page:
 		home_ids[home.island] = true
@@ -50,7 +56,8 @@ func _run():
 	large.ocean_island_scale = 1.0
 	var large_atlas = DomainAtlas.new(42, large)
 	var distant_arch = {}
-	for y in range(17000, 17003):
+	check(large_atlas.archipelago(Vector2i(-10000,17000)).is_empty(), "outside the finite latitude band is no island planning area")
+	for y in range(-2, 1):
 		for x in range(-10000, -9997):
 			var candidate = large_atlas.archipelago(Vector2i(x, y))
 			if not candidate.is_empty():
@@ -59,6 +66,9 @@ func _run():
 		if not distant_arch.is_empty():
 			break
 	check(not distant_arch.is_empty(), "distant signed planning area contains an archipelago")
+	if distant_arch.is_empty():
+		quit(1)
+		return
 	for island in distant_arch.get("islands", []):
 		for coords in [island.chunks[0], island.chunks.back(), WorldData.chunk_at(island.center)]:
 			check(large_atlas.domain_for_chunk(coords) == "island:" + island.id, "large island coast reservations retain their own domain")
@@ -199,10 +209,11 @@ func _fixture_partition(arch: Dictionary, depth: float = 1000.0) -> Dictionary:
 				island.chunks.append(Vector2i(x, y))
 	var plan = DomainPartition._plan(arch)
 	# Fixed fixture coasts and depths isolate topology from global geography.
-	var coast = BitMap.new()
-	coast.create(plan.bounds.size)
+	var coast = PackedByteArray()
+	coast.resize(plan.owners.size())
 	for island in arch.islands:
-		coast.set_bitv(WorldData.chunk_at(island.center) - plan.bounds.position, true)
+		var point = WorldData.chunk_at(island.center) - plan.bounds.position
+		coast[point.y * plan.bounds.size.x + point.x] = 1
 	var depths = PackedFloat32Array()
 	depths.resize(plan.owners.size())
 	depths.fill(depth)
@@ -232,9 +243,9 @@ func _check_depth_envelopes():
 	check(DomainPartition.owner_at(shelf, Vector2i(22, 0)) == 1, "shallow shelves extend waters beyond the coastal belt")
 	check(DomainPartition.owner_at(shelf, Vector2i(30, 0)) == 0, "an arbitrarily long shallow ridge cannot extend ownership indefinitely")
 	var detached = DomainPartition._plan(single)
-	var shore = BitMap.new()
-	shore.create(detached.bounds.size)
-	shore.set_bitv(-detached.bounds.position, true)
+	var shore = PackedByteArray()
+	shore.resize(detached.owners.size())
+	shore[-detached.bounds.position.y * detached.bounds.size.x - detached.bounds.position.x] = 1
 	var depths = PackedFloat32Array()
 	depths.resize(detached.owners.size())
 	depths.fill(1000.0)

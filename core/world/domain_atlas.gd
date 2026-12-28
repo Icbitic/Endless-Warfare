@@ -8,10 +8,14 @@ const WATER_REACH = DomainEnvelope.SHELF_REACH_TILES
 # Axis-aligned chart/search bounds, never a circular ownership envelope.
 const OWNERSHIP_REACH = WorldRegionPlanner.REACH + WATER_REACH + WorldTypes.CHUNK_SIZE
 const CACHE_LIMIT = 32
+const HOME_PAGE_SIZE = 16
+const HOME_REGION_COUNT = 32 * 7 # Columns times inhabited latitude rows.
+const HOME_PAGE_COUNT = HOME_REGION_COUNT / HOME_PAGE_SIZE
 var seed_value: int
 var profile: TerrainGenerationProfile
 var _arches: Dictionary = {}
 var _partitions: Dictionary = {}
+var _coasts: Dictionary = {}
 var _order: Array[Vector2i] = []
 var _sites: Dictionary = {}
 var _site_order: Array[Vector2i] = []
@@ -34,6 +38,7 @@ func cache_archipelago(address: Vector2i, value: Dictionary) -> void:
 		var oldest = _order.pop_front()
 		_arches.erase(oldest)
 		_partitions.erase(oldest)
+		_coasts.erase(oldest)
 
 func cached_partition(address: Vector2i) -> Dictionary:
 	return _partitions.get(address, {})
@@ -50,6 +55,24 @@ func cached_archipelago(plan: WorldRegionPlan) -> Dictionary:
 func cache_geography(address: Vector2i, arch: Dictionary, value: Dictionary) -> void:
 	cache_archipelago(address, arch)
 	_partitions[address] = value
+	_coasts.erase(address)
+
+func cache_coast(arch: Dictionary, code: int, claims: Dictionary) -> void:
+	cache_archipelago(arch.address, arch)
+	if not _coasts.has(arch.address):
+		_coasts[arch.address] = {"islands": {}, "owners": {}}
+	var coast: Dictionary = _coasts[arch.address]
+	coast.islands[code] = true
+	coast.owners.merge(claims)
+
+# Choose a nearby island to sample on a worker. Only its finished geometry
+# can establish a coastal claim. This search by itself never routes a chunk.
+func coast_candidate(arch: Dictionary, coords: Vector2i) -> int:
+	var known: Dictionary = _coasts.get(arch.address, {}).get("islands", {})
+	for offset in DomainPartition.coastal_offsets:
+		var owner = ArchipelagoAtlas.reservation_at(arch, coords + offset)
+		if owner and not known.has(owner): return owner
+	return 0
 
 func ownership_sites(coords: Vector2i) -> Array:
 	var center = coords * 32 + Vector2i.ONE * 16
@@ -70,6 +93,7 @@ func ownership_sites(coords: Vector2i) -> Array:
 func cache_partition(address: Vector2i, value: Dictionary) -> void:
 	archipelago(address)
 	_partitions[address] = value
+	_coasts.erase(address)
 
 func partition(address: Vector2i) -> Dictionary:
 	var arch = archipelago(address)
@@ -77,6 +101,7 @@ func partition(address: Vector2i) -> Dictionary:
 		return {}
 	if not _partitions.has(address):
 		_partitions[address] = DomainPartition.create(arch, seed_value, profile)
+		_coasts.erase(address)
 	return _partitions[address]
 
 func ownership_candidates(coords: Vector2i) -> Array:
@@ -98,7 +123,7 @@ func domain_for_chunk(coords: Vector2i) -> String:
 		var owner = DomainPartition.owner_at(cached, coords)
 		if owner != 0:
 			return "island:" + arch.islands[owner - 1].id
-	var reserved = reserved_domain(coords, cold)
+	var reserved = known_domain(coords, cold)
 	if not reserved.is_empty():
 		return reserved
 	for arch in cold:
@@ -107,6 +132,13 @@ func domain_for_chunk(coords: Vector2i) -> String:
 			return "island:" + arch.islands[owner - 1].id
 	var block = Vector2i(WorldTypes.floor_div(coords.x, OCEAN_BLOCK_CHUNKS), WorldTypes.floor_div(coords.y, OCEAN_BLOCK_CHUNKS))
 	return "ocean:%d:%d" % [block.x, block.y]
+
+func known_domain(coords: Vector2i, candidates: Array) -> String:
+	for arch in candidates:
+		var coast: Dictionary = _coasts.get(arch.address, {})
+		if not coast.is_empty() and coast.owners.has(coords):
+			return "island:" + arch.islands[coast.owners[coords] - 1].id
+	return reserved_domain(coords, candidates)
 
 static func reserved_domain(coords: Vector2i, candidates: Array) -> String:
 	# Reserved land footprints cannot change owner during water allocation.
@@ -131,15 +163,26 @@ func candidates() -> Array:
 	return result
 
 func candidate_page(page: int) -> Array:
+	if page < 0 or page >= HOME_PAGE_COUNT: return []
+	return _candidates(page * HOME_PAGE_SIZE, HOME_PAGE_SIZE)
+
+func candidate_region(region: int) -> Array:
+	if region < 0 or region >= HOME_REGION_COUNT: return []
+	return _candidates(region, 1)
+
+func _candidates(start: int, count: int) -> Array:
 	var result = []
-	# A bounded window in a deterministic square spiral. PostgreSQL persists
-	# the exhausted-page cursor, so gateways do not rescan all previous claims.
-	for index in range(page * 16, (page + 1) * 16):
-		var address = _spiral_address(index)
-		if maxi(absi(address.x), absi(address.y)) * WorldRegionPlanner.CELL_SPAN > WorldTypes.OCEAN_COORD_LIMIT - WorldRegionPlanner.CELL_SPAN:
-			continue
-		for island in archipelago(address).get("islands", []):
-			result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": island.archipelago})
+	# Visit each canonical region once, nearest first. A cylindrical world has
+	# finite capacity; wrapping must never offer a second claim on one island.
+	var position = 0
+	for index in range(1089):
+		var candidate = _spiral_address(index)
+		if candidate.x < -16 or candidate.x >= 16 or absi(candidate.y) >= 4: continue
+		if position >= start:
+			for island in archipelago(candidate).get("islands", []):
+				result.append({"island": island.id, "center": [island.center.x, island.center.y], "archipelago": island.archipelago})
+		position += 1
+		if position == start + count: break
 	return result
 
 static func _spiral_address(index: int) -> Vector2i:

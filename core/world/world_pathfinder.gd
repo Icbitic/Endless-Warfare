@@ -11,15 +11,11 @@ var _cache: Array[Dictionary] = []
 func bind_world(value: WorldData):
 	if world and world.cells_changed.is_connected(_invalidate):
 		world.cells_changed.disconnect(_invalidate)
-		world.region_loaded.disconnect(_region_changed)
-		world.region_unloaded.disconnect(_region_changed)
-		world.chunk_changed.disconnect(_region_changed)
+		world.chunk_changed.disconnect(_chunk_changed)
 	world = value
 	_cache.clear()
 	world.cells_changed.connect(_invalidate)
-	world.region_loaded.connect(_region_changed)
-	world.region_unloaded.connect(_region_changed)
-	world.chunk_changed.connect(_region_changed)
+	world.chunk_changed.connect(_chunk_changed)
 
 func find_path(start: Vector2i, end: Vector2i) -> Dictionary:
 	# `cells` are canonical integer addresses. Ocean `path` points are local to
@@ -69,5 +65,8 @@ func _invalidate(positions: Array[Vector2i]):
 				_cache.remove_at(i)
 				break
 
-func _region_changed(_coords: Vector2i) -> void:
-	_cache.clear()
+func _chunk_changed(coords: Vector2i) -> void:
+	var area = world.chunk_rect(coords)
+	for index in range(_cache.size() - 1, -1, -1):
+		if _cache[index].region.intersects(area):
+			_cache.remove_at(index)

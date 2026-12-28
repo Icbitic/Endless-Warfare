@@ -3,6 +3,7 @@
 from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import socket
 import ssl
 import struct
 import subprocess
+import tempfile
 import time
 from cluster import PROTOCOL, Cluster, ROOT, free_port, godot, pg_binary
 
@@ -135,7 +137,7 @@ def exercise(cluster, visual=False):
     pos = homes[0]['center']
     coords = [pos[0] // 32, pos[1] // 32]
     started = time.monotonic()
-    a.send({'type': 'chunk', 'coords': coords})
+    a.send({'type': 'chunk', 'id': 'chunk:initial', 'coords': coords})
     b.send({'type': 'ping'})
     b.until(lambda m: m.get('type') == 'pong')
     check(time.monotonic() - started < 2.0, 'gateway responds while cold domain geography is planned')
@@ -147,7 +149,7 @@ def exercise(cluster, visual=False):
     cluster.configs['gateway-2'] = dict(cluster.configs['control'], port=free_port())
     cluster.start_process('gateway-2')
     observer = Peer(cluster.configs['gateway-2']['port'], {'type': 'hello', 'protocol': PROTOCOL, 'credential': tokens[1]}, ca=cluster.tls_ca)
-    observer.send({'type': 'chunk', 'coords': coords})
+    observer.send({'type': 'chunk', 'id': 'chunk:initial', 'coords': coords})
     observed = observer.until(lambda m: m.get('type') == 'chunk')
     command = {'type': 'place_tile', 'position': pos, 'tile': 5}
     result = a.request({'type': 'command', 'id': 'persistent-command', 'command': command})
@@ -160,6 +162,15 @@ def exercise(cluster, visual=False):
     check(duplicate.get('ok') and admin.admin('snapshot', domain=domain_a)['version'] == version, 'repeated command ID commits only once')
     denied = b.request({'type': 'command', 'command': command})
     check(not denied.get('ok') and 'belongs' in denied.get('error', ''), 'another player cannot modify the claimed island')
+    # Spatial maps read durable edits independently of chunk subscriptions and hosts.
+    map_bounds = [pos[0]-16,pos[1]-16,32,32]
+    summary = a.request({'type':'map_summary','bounds':map_bounds})
+    check(summary.get('ok') and [pos[0],pos[1],2,5] in summary['value']['records'],
+          'live client receives authoritative map construction outside terrain subscriptions')
+    time.sleep(.06)
+    unchanged = a.request({'type':'map_summary','bounds':map_bounds,'known_revision':summary['value']['revision']})
+    check(unchanged.get('ok') and unchanged['value'].get('not_modified'),
+          'unchanged map summaries use revision validation without resending records')
     denied = a.request({'type': 'command', 'command': {'type': 'place_tile', 'position': pos, 'tile': 0}})
     check(not denied.get('ok'), 'ordinary commands cannot alter fixed geographic ownership')
     invalid = a.request({'type': 'command', 'command': {'type': 'place_tile', 'position': [1e20, 0], 'tile': 5}})
@@ -236,9 +247,11 @@ def main():
     parser.add_argument('--tls', action='store_true')
     parser.add_argument('--visual', action='store_true')
     args = parser.parse_args()
-    directory = args.directory or ROOT / '.cluster' / ('test-' + secrets.token_hex(4))
-    with Cluster(directory, 3, free_port(), workers=2, tls=args.tls) as cluster:
-        exercise(cluster, args.visual)
+    # Only an explicitly supplied database should outlive the test.
+    storage = nullcontext(args.directory) if args.directory else tempfile.TemporaryDirectory(prefix='EW-cluster-')
+    with storage as directory:
+        with Cluster(Path(directory), 3, free_port(), workers=2, tls=args.tls) as cluster:
+            exercise(cluster, args.visual)
 
 
 if __name__ == '__main__':

@@ -1,10 +1,10 @@
 class_name HomePlanningService
 extends RefCounted
 
-# Home discovery includes regional elevation now. Coalesce bounded page jobs
+# Home discovery includes regional elevation now. Coalesce bounded region jobs
 # on workers; only publication and callbacks touch the gateway thread.
 const MAX_PENDING = 256
-const MAX_PAGES = 4
+const MAX_REGIONS = 4
 var seed_value: int
 var profile: TerrainGenerationProfile
 var budget: GenerationBudget
@@ -23,45 +23,45 @@ func _init(seed_number: int, settings: TerrainGenerationProfile, workers: int = 
 	worker_budget = clampi(workers, 1, 8)
 	budget = shared_budget if shared_budget else GenerationBudget.new(worker_budget)
 
-func request(page: int, callback: Callable) -> void:
-	if _closed:
+func request(region: int, callback: Callable) -> void:
+	if _closed or region < 0 or region >= DomainAtlas.HOME_REGION_COUNT:
 		callback.call(null)
 		return
-	if cache.has(page):
-		recent.erase(page)
-		recent.append(page)
-		callback.call(cache[page])
+	if cache.has(region):
+		recent.erase(region)
+		recent.append(region)
+		callback.call(cache[region])
 		return
-	if page < 0 or pending >= MAX_PENDING or waiting.size() >= MAX_PAGES and not waiting.has(page):
+	if pending >= MAX_PENDING or waiting.size() >= MAX_REGIONS and not waiting.has(region):
 		callback.call(null)
 		return
-	if not waiting.has(page):
-		waiting[page] = []
-		budget.enqueued("homes", page)
-		queue.append(page)
-	waiting[page].append(callback)
+	if not waiting.has(region):
+		waiting[region] = []
+		budget.enqueued("homes", region)
+		queue.append(region)
+	waiting[region].append(callback)
 	pending += 1
 
 func poll(launch: bool = true) -> void:
 	if _closed:
 		return
-	for page in jobs.keys():
-		var job: Dictionary = jobs[page]
+	for region in jobs.keys():
+		var job: Dictionary = jobs[region]
 		if not WorkerThreadPool.is_task_completed(job.task):
 			continue
 		WorkerThreadPool.wait_for_task_completion(job.task)
 		budget.release(job.started_us)
-		jobs.erase(page)
-		cache[page] = job.box.result
-		recent.erase(page)
-		recent.append(page)
-		while recent.size() > MAX_PAGES:
+		jobs.erase(region)
+		cache[region] = job.box.result
+		recent.erase(region)
+		recent.append(region)
+		while recent.size() > MAX_REGIONS:
 			cache.erase(recent.pop_front())
-		var callbacks: Array = waiting[page]
-		waiting.erase(page)
+		var callbacks: Array = waiting[region]
+		waiting.erase(region)
 		pending -= callbacks.size()
 		for callback in callbacks:
-			callback.call(cache[page])
+			callback.call(cache[region])
 	if launch:
 		dispatch()
 
@@ -71,14 +71,14 @@ func dispatch() -> void:
 	while jobs.size() < worker_budget and not queue.is_empty():
 		if not budget.acquire("homes"):
 			break
-		var page = queue.pop_front()
-		budget.started("homes", page)
+		var region = queue.pop_front()
+		budget.started("homes", region)
 		var settings = profile.copy()
 		var number = seed_value
 		var box = {"result": []}
-		var task = WorkerThreadPool.add_task(func(): box.result = DomainAtlas.new(number, settings).candidate_page(page),
-			false, "Discover player islands page %d" % page)
-		jobs[page] = {"task": task, "box": box, "started_us": Time.get_ticks_usec()}
+		var task = WorkerThreadPool.add_task(func(): box.result = DomainAtlas.new(number, settings).candidate_region(region),
+			false, "Discover player islands region %d" % region)
+		jobs[region] = {"task": task, "box": box, "started_us": Time.get_ticks_usec()}
 
 func shutdown() -> void:
 	_closed = true
