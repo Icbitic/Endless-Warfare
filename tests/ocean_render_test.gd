@@ -173,7 +173,14 @@ func _run() -> void:
 	game.camera.teleport_to_cell(home)
 	renderer.environment.update(renderer)
 	check(renderer.weather.mode == "rain" and renderer.weather.values.rain > 0.5, "manual weather survives camera travel")
-	print("OCEAN_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; changed_rebase_pixels=", different, "; fixture_chunks=", game.session.world.chunks.size())
+	# Release the world and join any in-flight chart worker before Godot exits.
+	var chunks = game.session.world.chunks.size()
+	var survey = renderer._overview._survey
+	game.queue_free()
+	await process_frame
+	check(not is_instance_valid(game), "the game releases its scene before shutdown")
+	check(not survey or survey.cancelled(), "leaving an island cancels the unfinished survey")
+	print("OCEAN_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; changed_rebase_pixels=", different, "; fixture_chunks=", chunks)
 	quit(0 if failures == 0 else 1)
 
 func check_original_water(cell: Vector2i) -> void:
