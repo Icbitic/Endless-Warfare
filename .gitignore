@@ -1,27 +1,17 @@
-# Created by https://www.toptal.com/developers/gitignore/api/godot
-# Edit at https://www.toptal.com/developers/gitignore?templates=godot
-
-### Godot ###
-# Godot-specific ignores
-.import/
-export.cfg
-
-# Imported translations (automatically generated from CSV files)
-*.translation
-
-# Mono-specific ignores
-.mono/
-data_*/
-
-
-.vscode/
-
-# End of https://www.toptal.com/developers/gitignore/api/godot
-# Godot 4 editor and import cache
+# Engine import cache and generated exports.
 .godot/
-.DS_Store
-builds/
-__pycache__/
-
+.import/
+*.translation
+export.cfg
 bin/
+builds/
+
+# Private local servers, state and credentials.
 .cluster/
+
+# Local editor and Python environments.
+.DS_Store
+.vscode/
+.venv*/
+__pycache__/
+*.py[cod]

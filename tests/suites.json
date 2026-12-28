@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "headless": [
+    "baked_catalog_test",
+    "bathymetry_test",
+    "beaches_test",
+    "beam_statics_test",
+    "biome_details_test",
+    "biome_generation_test",
+    "biome_weather_test",
+    "camera_test",
+    "canopy_neighbours_test",
+    "check_resources",
+    "cloud_geometry_test",
+    "content_test",
+    "core_test",
+    "desktop_controls_test",
+    "destination_prefetch_test",
+    "domain_planning_test",
+    "domain_test",
+    "floor_overlay_test",
+    "generation_budget_test",
+    "generation_cache_test",
+    "generation_plan_test",
+    "generation_property_test",
+    "generation_test",
+    "geography_test",
+    "grass_test",
+    "habitat_native_test",
+    "home_planning_test",
+    "host_requests_test",
+    "infinite_ocean_test",
+    "island_details_test",
+    "island_ground_test",
+    "island_regions_test",
+    "island_sound_test",
+    "islet_test",
+    "map_summary_test",
+    "nearby_residency_test",
+    "object_surface_test",
+    "overview_coverage_test",
+    "overview_raster_test",
+    "overview_climate_test",
+    "overview_surface_test",
+    "overview_architecture_test",
+    "overview_tree_lookup_test",
+    "overview_crown_test",
+    "overview_worker_test",
+    "presentation_state_test",
+    "protocol_test",
+    "renderer_test",
+    "roof_layout_test",
+    "roof_structure_test",
+    "ruin_roofs_test",
+    "seabed_test",
+    "seasonal_lighting_test",
+    "server_requests_test",
+    "settlement_test",
+    "shadow_profile_test",
+    "shore_profile_test",
+    "sky_menu_test",
+    "soil_test",
+    "streaming_test",
+    "terrain_mesh_native_test",
+    "terrain_service_test",
+    "tree_asset_test",
+    "vegetation_test",
+    "water_test",
+    "weather_shelter_test",
+    "weather_state_test",
+    "woodland_details_test",
+    "world_geography_test",
+    "world_region_sweep_test",
+    "world_regions_test"
+  ],
+  "visual": [
+    {
+      "name": "preview_lighting_test",
+      "resolution": "640x400",
+      "timeout_seconds": 120
+    },
+    {
+      "name": "atmosphere_render_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "bank_finish_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "beach_render_test",
+      "resolution": "1048x1048",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "camera_render_test",
+      "resolution": "1280x800",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "canopy_handoff_test",
+      "resolution": "1600x1000",
+      "timeout_seconds": 120
+    },
+    {
+      "name": "canopy_neighbours_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "cloud_render_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "cloud_scale_test",
+      "resolution": "768x576",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "contact_occlusion_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "environment_animation_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "fence_render_test",
+      "resolution": "720x360",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "finite_ocean_render_test",
+      "resolution": "768x576",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "island_reflections_test",
+      "resolution": "960x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "island_render_optimization_test",
+      "resolution": "960x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "landscape_overview_test",
+      "resolution": "1280x800",
+      "timeout_seconds": 360
+    },
+    {
+      "name": "regional_canopy_render_test",
+      "resolution": "960x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "lightloom_game_test",
+      "resolution": "1600x1100",
+      "timeout_seconds": 360
+    },
+    {
+      "name": "lightloom_receiver_cache_test",
+      "resolution": "960x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "lightloom_temporal_budget_test",
+      "resolution": "960x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "meadow_render_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "mud_render_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "object_shadow_test",
+      "resolution": "600x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "ocean_render_test",
+      "resolution": "1024x768",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "prop_batch_render_test",
+      "resolution": "960x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "shadow_zoom_test",
+      "resolution": "1280x800",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "terrain_render_test",
+      "resolution": "1040x1040",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "water_render_test",
+      "resolution": "960x672",
+      "timeout_seconds": 360
+    },
+    {
+      "name": "ice_overview_render_test",
+      "resolution": "256x256",
+      "timeout_seconds": 120
+    },
+    {
+      "name": "water_ice_render_test",
+      "resolution": "768x512",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "weather_render_test",
+      "resolution": "768x480",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "weather_surface_render_test",
+      "resolution": "512x512",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "zoom_responsiveness_test",
+      "resolution": "1280x800",
+      "timeout_seconds": 180
+    },
+    {
+      "name": "zoom_shadow_stability_test",
+      "resolution": "960x600",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "map_summary_render_test",
+      "resolution": "640x400",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "landscape_transition_test",
+      "resolution": "1280x800",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "streaming_boundary_test",
+      "resolution": "1280x800",
+      "timeout_seconds": 120
+    },
+    {
+      "name": "streaming_geography_test",
+      "resolution": "1280x800",
+      "timeout_seconds": 120
+    },
+    {
+      "name": "ruin_roofs_render_test",
+      "resolution": "512x512",
+      "timeout_seconds": 240
+    },
+    {
+      "name": "seasonal_lighting_render_test",
+      "resolution": "1280x336",
+      "timeout_seconds": 150
+    },
+    {
+      "name": "settlement_render_test",
+      "resolution": "640x480",
+      "timeout_seconds": 180
+    },
+    {
+      "name": "tree_paint_render_test",
+      "resolution": "640x400",
+      "timeout_seconds": 120
+    }
+  ],
+  "external": {
+    "preview_transport": "node --test tools/test_preview.mjs; set WORLD_PREVIEW_WS to the running native preview for graphical transport integration.",
+    "cluster_client_test": "Launched by tools/test_cluster.py with a live gateway.",
+    "editor_launcher_test": "Launched with unit-only and live-cluster modes by tools/validate.py.",
+    "biome_preview": "node tools/preview/capture_biomes.mjs; requires the native loopback preview; captures five regions in all six manual presets and automatic climate, plus polar sea ice.",
+    "art_registry": "python3 tools/test_art_export.py checks the Aseprite registrations and export rollback."
+  },
+  "visual_smoke": [
+    "lightloom_game_test",
+    "weather_render_test",
+    "water_render_test",
+    "zoom_shadow_stability_test",
+    "zoom_responsiveness_test",
+    "map_summary_render_test",
+    "landscape_transition_test"
+  ]
+}

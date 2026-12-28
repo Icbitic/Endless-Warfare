@@ -6,7 +6,7 @@ func _initialize():
 	var failed: Array[String] = []
 	for path in paths:
 		var resource = load(path)
-		if resource == null or (resource is GDScript and not resource.can_instantiate()):
+		if resource == null or (resource is GDScript and not resource.is_abstract() and not resource.can_instantiate()):
 			failed.append(path)
 	print("RESOURCE_CHECK: ", paths.size(), " resources, failed: ", failed)
 	quit(1 if not failed.is_empty() else 0)

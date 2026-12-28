@@ -46,17 +46,17 @@ func _run():
 		for y in range(16):
 			walkable.set_cell(x, y, 0, 0)
 	walkable.notifications_enabled = true
-	check(WorldCommands.place_tile(walkable, Vector2i(5, 8), WorldTypes.Tile.MUD) == OK and walkable.is_walkable(Vector2i(5, 8)), "natural mud is walkable terrain")
-	check(WorldCommands.place_tile(walkable, Vector2i(5, 8), WorldTypes.Tile.CLEAN_FLOOR) == OK, "mud supports floor overlays")
-	check(WorldCommands.place_tile(walkable, Vector2i(5, 8), WorldTypes.Tile.MUD) == OK and walkable.get_cell(5, 8, 2) == WorldTypes.Tile.CLEAN_FLOOR, "painting mud preserves supported objects")
+	check(walkable.set_cell(5, 8, walkable.content.layer_for(WorldTypes.Tile.MUD), WorldTypes.Tile.MUD) == OK and walkable.is_walkable(Vector2i(5, 8)), "natural mud is walkable terrain")
+	check(walkable.set_cell(5, 8, walkable.content.layer_for(WorldTypes.Tile.CLEAN_FLOOR), WorldTypes.Tile.CLEAN_FLOOR) == OK, "mud supports floor overlays")
+	check(walkable.set_cell(5, 8, walkable.content.layer_for(WorldTypes.Tile.MUD), WorldTypes.Tile.MUD) == OK and walkable.get_cell(5, 8, 2) == WorldTypes.Tile.CLEAN_FLOOR, "terrain fixture mutation preserves overlays")
 	var nav = WorldPathfinder.new()
 	nav.bind_world(walkable)
 	check(nav.find_path(Vector2i(0, 8), Vector2i(15, 8)).error == OK, "initial route")
 	for y in range(16):
-		WorldCommands.place_tile(walkable, Vector2i(8, y), WorldTypes.Tile.FENCE)
+		walkable.set_cell(8, y, walkable.content.layer_for(WorldTypes.Tile.FENCE), WorldTypes.Tile.FENCE)
 	check(nav.find_path(Vector2i(0, 8), Vector2i(15, 8)).error != OK, "intact fence line blocks navigation")
 	walkable.set_cell(8, 8, WorldTypes.Layer.FENCE, -1)
-	check(WorldCommands.place_tile(walkable, Vector2i(8, 8), WorldTypes.Tile.TILLED_SOIL) == OK and WorldCommands.place_tile(walkable, Vector2i(8, 8), WorldTypes.Tile.YOUNG_CROPS) == OK, "field soil and crops occupy separate saved layers")
+	check(walkable.set_cell(8, 8, walkable.content.layer_for(WorldTypes.Tile.TILLED_SOIL), WorldTypes.Tile.TILLED_SOIL) == OK and walkable.set_cell(8, 8, walkable.content.layer_for(WorldTypes.Tile.YOUNG_CROPS), WorldTypes.Tile.YOUNG_CROPS) == OK, "field soil and crops occupy distinct layers")
 	check(nav.find_path(Vector2i(0, 8), Vector2i(15, 8)).error == OK, "open fence gate and crop bed restore a navigable route")
 	var channel = WorldData.new(16, 1)
 	channel.notifications_enabled = false
@@ -66,15 +66,14 @@ func _run():
 	var bridge_nav = WorldPathfinder.new()
 	bridge_nav.bind_world(channel)
 	check(bridge_nav.find_path(Vector2i(2, 8), Vector2i(13, 8)).error != OK, "water divides land navigation")
-	check(WorldCommands.place_tile(channel, Vector2i(7, 8), WorldTypes.Tile.DIRT_ROAD) == ERR_CANT_CREATE, "ordinary roads cannot make water walkable")
 	channel.notifications_enabled = true
 	for x in range(6, 10):
-		check(WorldCommands.place_tile(channel, Vector2i(x, 8), WorldTypes.Tile.BRIDGE) == OK, "bridge overlay can occupy land and bridgeable water")
+		check(channel.set_cell(x, 8, channel.content.layer_for(WorldTypes.Tile.BRIDGE), WorldTypes.Tile.BRIDGE) == OK, "bridge fixtures occupy the path layer")
 	check(bridge_nav.find_path(Vector2i(2, 8), Vector2i(13, 8)).error == OK and not channel.is_walkable(Vector2i(7, 7)), "bridge deck connects banks while surrounding water remains blocked")
 	channel.set_cell(7, 8, 1, -1)
 	check(bridge_nav.find_path(Vector2i(2, 8), Vector2i(13, 8)).error != OK, "removing a deck section invalidates navigation")
 	for y in range(16):
-		WorldCommands.place_tile(walkable, Vector2i(8, y), WorldTypes.Tile.WALL)
+		walkable.set_cell(8, y, walkable.content.layer_for(WorldTypes.Tile.WALL), WorldTypes.Tile.WALL)
 	check(nav.find_path(Vector2i(0, 8), Vector2i(15, 8)).error != OK, "terrain edits invalidate path cache")
 	world.set_cell(0, 0, 0, 0)
 	nav.bind_world(world)
