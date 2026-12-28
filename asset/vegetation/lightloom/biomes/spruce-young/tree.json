@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-young",
+  "native_size": [
+    20,
+    27
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    9,
+    27
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-young/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-young/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-young/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "059d2b3bceaef9a2d5526b016d168941613dcbcf999c73353d235291b54e5e0d",
+  "native_rgba_sha256": "a72f79cb79f5d3b07972ca806c27bc8cacd855d28ffc7c4894b19a9d89add0e3",
+  "daylight_pigment": true
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-shelf",
+  "native_size": [
+    40,
+    33
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    18,
+    33
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-shelf/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-shelf/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-shelf/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "c7ff4b08a56a949220796edb3153a9beed7f7f0d73e38863311d737ad9d06cc1",
+  "native_rgba_sha256": "02b347c97980878ee291d7a18947c6a90458def3f7da5b5c4d6ab8135104b51a",
+  "daylight_pigment": true
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-knee",
+  "native_size": [
+    18,
+    23
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    7,
+    23
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-knee/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-knee/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-knee/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "1f6ee019fcbc2b55e8f4eb1ec080ccfa21012f11f81a952eed009e786a530699",
+  "native_rgba_sha256": "df8b6ac33b86c7018bb876f1e395ebdc186f06c9c6b28823e3b8ab43c54de75d",
+  "daylight_pigment": true
+}

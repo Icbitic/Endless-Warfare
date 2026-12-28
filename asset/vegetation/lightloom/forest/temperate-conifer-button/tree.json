@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-button",
+  "native_size": [
+    30,
+    27
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    15,
+    27
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-button/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-button/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-button/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "4021c491adff117c8ca616282d9128a473199e91ea42617c562413f21540830f",
+  "native_rgba_sha256": "84b325ac726e4eeff18894d90f286868278f7e8a3fb48e3fb161a8e9cf237ca4",
+  "daylight_pigment": true
+}

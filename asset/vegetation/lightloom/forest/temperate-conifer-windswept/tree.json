@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-windswept",
+  "native_size": [
+    32,
+    44
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    15,
+    44
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-windswept/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-windswept/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-windswept/ground-ambient.png",
+    "origin": [
+      -44,
+      -44
+    ]
+  },
+  "source_sha256": "1e847540dab71a8ab2accf598fbd0b057bbefb27a3dba77adc2d714d7faf314f",
+  "native_rgba_sha256": "cf03cffdc750fdbf8849b68726c5fdc0b61e1ffd5c8e7cb534968f2addcb3b0f",
+  "daylight_pigment": true
+}

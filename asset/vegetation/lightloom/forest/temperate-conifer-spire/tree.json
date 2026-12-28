@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-spire",
+  "native_size": [
+    18,
+    21
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    21
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-spire/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-spire/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-spire/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "c1b9e2af3c2d46e363a7a555af96d00676118af8532a957836763d1a5cea9c44",
+  "native_rgba_sha256": "038a4dcc2398e337c7923a9b6bda2ccae3088fad8dd41b9143c4ee7443e7bf8f",
+  "daylight_pigment": true
+}

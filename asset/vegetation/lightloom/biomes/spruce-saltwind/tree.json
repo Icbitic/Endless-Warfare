@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-saltwind",
+  "native_size": [
+    24,
+    26
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    13,
+    26
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-saltwind/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-saltwind/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-saltwind/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "514b098f603be125c1cb24f603e395762de7f193ca5c7384733141fd294a37c3",
+  "native_rgba_sha256": "a3ae9cceb9b2f849bb541d59518d2e78a6e0da7d72fc8d1d1a49f432366bcbe8",
+  "daylight_pigment": true
+}

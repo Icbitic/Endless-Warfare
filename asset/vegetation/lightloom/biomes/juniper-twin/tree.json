@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:juniper-twin",
+  "native_size": [
+    28,
+    28
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    13,
+    28
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/juniper-twin/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/juniper-twin/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/juniper-twin/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "723f174a05edda8b86ec7a6ae8710d9c6bd5eca903865313e315b4d4545436b0",
+  "native_rgba_sha256": "96e77d339c7ad5f32cd220b7bde1395e3ea2914778c788951926b802aea750f1",
+  "daylight_pigment": true
+}

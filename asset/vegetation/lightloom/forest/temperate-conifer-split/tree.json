@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-split",
+  "native_size": [
+    40,
+    50
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    18,
+    50
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-split/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-split/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-split/ground-ambient.png",
+    "origin": [
+      -52,
+      -52
+    ]
+  },
+  "source_sha256": "5c223bf5808f6547f4fd30d956ceab5e755123a10cd86a54c587498479f39ca0",
+  "native_rgba_sha256": "e5c4f1f83a40fc2668ce78ce8b76cc4f44354c167b35b129c7ba0a0317923802",
+  "daylight_pigment": true
+}

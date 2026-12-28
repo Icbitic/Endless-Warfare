@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-dome",
+  "native_size": [
+    42,
+    50
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    20,
+    50
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-dome/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-dome/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-dome/ground-ambient.png",
+    "origin": [
+      -52,
+      -52
+    ]
+  },
+  "source_sha256": "263a082be8fdd814c38820e1e682849690039e13583b99dc8e1baeabdc23e13f",
+  "native_rgba_sha256": "35193a1453ff24b6a2ff670321f90b49d00e096aca054351bc208ac37cb87eac",
+  "daylight_pigment": true
+}

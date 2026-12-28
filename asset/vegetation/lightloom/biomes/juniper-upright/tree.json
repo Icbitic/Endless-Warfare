@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:juniper-upright",
+  "native_size": [
+    26,
+    35
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    11,
+    35
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/juniper-upright/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/juniper-upright/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/juniper-upright/ground-ambient.png",
+    "origin": [
+      -36,
+      -36
+    ]
+  },
+  "source_sha256": "9968c24a03de5314d653ea3df7b4f96a33e69dc9cac79db0b80b6636be2f2690",
+  "native_rgba_sha256": "133d7702f7facdd0800ab586e049765f5bbdf84a4ad3178a1f2ed388cf2f6faa",
+  "daylight_pigment": true
+}

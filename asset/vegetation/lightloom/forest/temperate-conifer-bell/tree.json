@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-bell",
+  "native_size": [
+    36,
+    49
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    17,
+    49
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-bell/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-bell/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-bell/ground-ambient.png",
+    "origin": [
+      -52,
+      -52
+    ]
+  },
+  "source_sha256": "bd7eff91d51428b3bd5d4e554f80df75c530ac510e4fedd653f57f55a7e6fa16",
+  "native_rgba_sha256": "768a5aada8e1a21d6ccf602c069dda6ce90026ce795a6a5b30b20c2763ff62ec",
+  "daylight_pigment": true
+}

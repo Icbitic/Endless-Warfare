@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-tassel",
+  "native_size": [
+    28,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    15,
+    32
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-tassel/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-tassel/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-tassel/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "75733c186d5cccfed4e19a9624cd12e2a22e1e6c40be1496159cf11ab2455fb4",
+  "native_rgba_sha256": "adc16e8bdf3f5c89e2c2b23ed7264bbc6c45000f1845f4332264cdfb1a32834b",
+  "daylight_pigment": true
+}

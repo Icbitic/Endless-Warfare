@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-sapling",
+  "native_size": [
+    18,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    10,
+    23
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-sapling/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-sapling/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-sapling/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "503db2819febbcfd8cbe41958a09445e73a186de8b9072432178b301b50b12b9",
+  "native_rgba_sha256": "5a74aa732058639caa1bf7c621ecb5b072cddf3e41a0f054bf747d859e62500f",
+  "daylight_pigment": true
+}

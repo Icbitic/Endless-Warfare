@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-balsam",
+  "native_size": [
+    26,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    32
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-balsam/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-balsam/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-balsam/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "0644cb739c931b9959a57f3635530509ffdbfad82526ef5b93f9fc759ee4e419",
+  "native_rgba_sha256": "92ff966c592cbe45195b4ff1d5a8da5cb53c66a96e5df7e0e57a92f2f79147a8",
+  "daylight_pigment": true
+}

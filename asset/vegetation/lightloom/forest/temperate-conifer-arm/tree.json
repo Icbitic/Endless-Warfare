@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-arm",
+  "native_size": [
+    28,
+    34
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    11,
+    34
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-arm/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-arm/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-arm/ground-ambient.png",
+    "origin": [
+      -36,
+      -36
+    ]
+  },
+  "source_sha256": "fdd5681e3849b05bfdef4c42d36b4ba7c8203d799641b2902a8abf02ceabcee9",
+  "native_rgba_sha256": "b569acb01c75be7fa1a51c91439070e1af3f670b6156126157119d3546fbf4df",
+  "daylight_pigment": true
+}

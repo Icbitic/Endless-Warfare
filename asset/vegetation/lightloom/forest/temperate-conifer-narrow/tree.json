@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-narrow",
+  "native_size": [
+    22,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    10,
+    40
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-narrow/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-narrow/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-narrow/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "c620b65882d1774bb16e7ae325902445a26d9ba3b74629d91d2520c537996542",
+  "native_rgba_sha256": "69ec1c9e68fbe14aab247dcea6b44cab5e040a0378c739d264bb98bba8b7b01f",
+  "daylight_pigment": true
+}

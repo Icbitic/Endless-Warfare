@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-whorl",
+  "native_size": [
+    28,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    31
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-whorl/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-whorl/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-whorl/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "aa36f14d03c8bfe7f7375049c105b3cdd81ca9c03bb2ce66bbb959acf1e7582f",
+  "native_rgba_sha256": "ac281493c0b0fae17770d549aff7a3b25ffcae728be66125713577afc4b59c85",
+  "daylight_pigment": true
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "temperate:conifer-crook",
+  "native_size": [
+    26,
+    29
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    29
+  ],
+  "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-crook/art.png",
+  "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-crook/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/forest/temperate-conifer-crook/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "1e94e73d7b93114509873b03c102e752e3d6b510eb5cf2120b25ccad832ae902",
+  "native_rgba_sha256": "a5ba607ac127f0d31407bd799585f5bbb5c1c531f4159c51e073f60714c623fd",
+  "daylight_pigment": true
+}

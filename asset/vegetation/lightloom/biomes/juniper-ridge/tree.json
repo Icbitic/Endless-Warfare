@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:juniper-ridge",
+  "native_size": [
+    46,
+    33
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    31,
+    33
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/juniper-ridge/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/juniper-ridge/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/juniper-ridge/ground-ambient.png",
+    "origin": [
+      -48,
+      -48
+    ]
+  },
+  "source_sha256": "e25192289bb9cc7de21bcc084f1421508900b14f7bcd1ec3bd04a26601303233",
+  "native_rgba_sha256": "18a7d91f22c4d13c3a12afe20929522095d1376ff18191962bea4614fe082324",
+  "daylight_pigment": true
+}

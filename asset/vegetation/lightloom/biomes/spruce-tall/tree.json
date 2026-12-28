@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-tall",
+  "native_size": [
+    32,
+    58
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    15,
+    58
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-tall/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-tall/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-tall/ground-ambient.png",
+    "origin": [
+      -60,
+      -60
+    ]
+  },
+  "source_sha256": "6b930205ec5dcb041d0f757cbeb674ce0693b69f5455ef0eb5e71328c6c66d2a",
+  "native_rgba_sha256": "5ae200e42f23192e6bff4e6356ddb185742c0ed98de783cf513f185d4b8bab17",
+  "daylight_pigment": true
+}

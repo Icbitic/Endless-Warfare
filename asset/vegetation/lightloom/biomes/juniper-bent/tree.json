@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:juniper-bent",
+  "native_size": [
+    38,
+    25
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    16,
+    25
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/juniper-bent/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/juniper-bent/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/juniper-bent/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "f75c3dd72da88778e767e2144c8296b3175b875023912b20e91a0af5ae59cf5c",
+  "native_rgba_sha256": "6debec1ec0f686f7a26d25e991ba020d82ea8076cd8d4c64c503cfa9092e378a",
+  "daylight_pigment": true
+}

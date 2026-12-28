@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-rake",
+  "native_size": [
+    22,
+    27
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    13,
+    27
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-rake/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-rake/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-rake/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "bd0ed12c7001476bde6ea63808f1602d175789793d3ad10ffc5897115334fc5e",
+  "native_rgba_sha256": "d768f8eafd1402e740b0e3aca1a45271378062f90013282dfb23826d93188cad",
+  "daylight_pigment": true
+}

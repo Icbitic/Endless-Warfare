@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-ledge",
+  "native_size": [
+    34,
+    33
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    10,
+    33
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-ledge/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-ledge/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-ledge/ground-ambient.png",
+    "origin": [
+      -36,
+      -36
+    ]
+  },
+  "source_sha256": "5477796f0edd24a334cf8705e10f2d08c6dc4ca8f6b870488717d87f9dc7ee67",
+  "native_rgba_sha256": "41d67ea8eb629ae64de475bc9cc3fc28cd3d562bb6f73ee70d2f4c75e40abaec",
+  "daylight_pigment": true
+}

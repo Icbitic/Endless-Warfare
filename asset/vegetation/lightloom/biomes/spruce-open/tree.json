@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:spruce-open",
+  "native_size": [
+    36,
+    54
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    17,
+    54
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/spruce-open/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/spruce-open/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/spruce-open/ground-ambient.png",
+    "origin": [
+      -56,
+      -56
+    ]
+  },
+  "source_sha256": "db3cf6fc542c6fa5c68e239edc1b15224cf6fc5a4503c3637df2a4fe6f130630",
+  "native_rgba_sha256": "4defab25f51e6d50adb87cabba0fef8dc541b58a573f62101218e15d59c4023d",
+  "daylight_pigment": true
+}
