@@ -372,7 +372,7 @@ def main():
     directory.mkdir(parents=True, exist_ok=True)
     if not args.reuse:
         result = subprocess.run([godot(), '--headless', '--path', str(ROOT), '--script',
-                                 'tools/domain_partition_preview.gd', '--', str(directory), str(args.seed)],
+                                 'tools/preview/domain_partition_preview.gd', '--', str(directory), str(args.seed)],
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         print(result.stdout, end='')
         if result.returncode or re.search(r'SCRIPT ERROR:|^ERROR:', result.stdout, re.M):

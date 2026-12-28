@@ -92,6 +92,7 @@ func _closeups(directory: String, first: Dictionary, source: Dictionary, whole_i
 	root.add_child(viewport)
 	var renderer: WorldRenderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
 	renderer.max_cached_chunks = 256 if whole_island else 96
+	renderer.max_active_chunks = renderer.max_cached_chunks
 	viewport.add_child(renderer)
 	var world = WorldData.new(0, seed_value)
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": TerrainGenerationProfile.new().snapshot(),
@@ -124,7 +125,7 @@ func _closeups(directory: String, first: Dictionary, source: Dictionary, whole_i
 			push_error("Ocean preview failed to settle")
 			quit(1)
 			return
-		print("INFINITE_CLOSEUP ", focus.name, ": ", {"origin": renderer.cell_origin, "visible": renderer.visible_cell_rect(), "regions": world.regions.keys(), "active": renderer.active_chunks.size(), "desired": renderer._desired.size(), "foliage_rect": renderer._foliage_pass._last_rect})
+		print("INFINITE_CLOSEUP ", focus.name, ": ", {"origin": renderer.cell_origin, "visible": renderer.visible_cell_rect(), "terrain_chunks": world.chunks.size(), "active": renderer.active_chunks.size(), "desired": renderer._desired.size(), "foliage_rect": renderer._foliage_pass._last_rect})
 		# Wait for the resized 3D viewport as well as the parent composite.
 		for _frame in range(4):
 			await process_frame
@@ -410,5 +411,5 @@ func materialize_view(world: WorldData, area: Rect2i):
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
 			var coords = Vector2i(x, y)
-			if not world.regions.has(coords):
-				world.install_region(coords, ProceduralTerrain.generate_region(coords, world.world_seed, profile, world.content))
+			if not world.is_area_loaded(ProceduralTerrain.region_rect(coords)):
+				RegionFixture.install(world, OceanTerrain.generate_region(coords, world.world_seed, profile, world.content))

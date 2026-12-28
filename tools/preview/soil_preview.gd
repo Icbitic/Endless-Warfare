@@ -38,7 +38,7 @@ func _run() -> void:
 	canvas.add_child(background)
 	_label(canvas, Vector2(20, 16), "Grass islands, sheltered wet ground", 30)
 	_label(canvas, Vector2(20, 60), "Seed %d / %.1f%% mud by land area / Fixed sunlight and original artwork" % [seed_value,
-		100.0 * source.report.soil.mud_cells / source.report.land_cells], 20)
+		100.0 * (source.report.soil.painted_mud_cells - source.report.beaches.replaced_mud_cells) / source.report.land_cells], 20)
 	var bounds: Rect2i = source.report.islands[0].bounds.grow(12)
 	var zoom = minf(920.0 / (bounds.size.x * WorldTypes.CELL_SIZE), 820.0 / (bounds.size.y * WorldTypes.CELL_SIZE))
 	_panel(canvas, Vector2(20, 140), Vector2i(920, 820), world, bounds.get_center(), zoom, "Complete home island")
@@ -80,6 +80,7 @@ func _panel(canvas: SubViewport, position: Vector2, size: Vector2i, world: World
 	var renderer: WorldRenderer = load("res://game_world/rendering/world_renderer.tscn").instantiate()
 	renderer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	renderer.max_cached_chunks = 256
+	renderer.max_active_chunks = 256
 	renderer.cloud_shadows = false
 	renderer.scale = Vector2.ONE * zoom
 	renderer.position = Vector2(size) * 0.5 - (Vector2(focus) + Vector2.ONE * 0.5) * WorldTypes.CELL_SIZE * zoom

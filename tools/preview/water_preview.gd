@@ -58,7 +58,7 @@ func _run() -> void:
 	background.color = Color("19282e")
 	canvas.add_child(background)
 	var overview = "--overview" in args
-	_panel(canvas, Vector2(12, 52), world, focuses.coast, 0.65 if overview else 3.0, "Ocean · depth, wave sets & exposed shores")
+	_panel(canvas, Vector2(12, 52), world, focuses.coast, 0.65 if overview else 3.0, "Ocean · Jess water & rounded depth tiles")
 	_panel(canvas, Vector2(652, 52), world, focuses.pond, 1.25 if overview else 4.0, "Pond · sheltered water & reflections")
 	if "--no-clouds" in args:
 		for renderer in renderers:
@@ -78,10 +78,10 @@ func _run() -> void:
 		return
 	if "--coverage" in args:
 		for renderer in renderers:
-			renderer._set_environment_parameter("water_coverage_debug", true)
+			renderer.set_presentation_parameter("water_coverage_debug", true)
 	if "--bed" in args:
 		for renderer in renderers:
-			renderer._set_environment_parameter("water_bed_debug", true)
+			renderer.set_presentation_parameter("water_bed_debug", true)
 	for frame in range(1 if still_only else ceili(FPS * duration)):
 		var time = start_time + float(frame) / FPS
 		for renderer in renderers:
@@ -110,13 +110,13 @@ func _streamed_world(focuses: Dictionary) -> WorldData:
 		for y in range(first.y, last.y + 1):
 			for x in range(first.x, last.x + 1):
 				var coords = Vector2i(x, y)
-				if world.regions.has(coords):
+				if world.is_area_loaded(ProceduralTerrain.region_rect(coords)):
 					continue
-				var generated = ProceduralTerrain.generate_region(coords, seed_value, TerrainGenerationProfile.new(), world.content)
+				var generated = OceanTerrain.generate_region(coords, seed_value, TerrainGenerationProfile.new(), world.content)
 				if generated.error != OK:
 					push_error("Water preview region generation failed")
 					return null
-				world.install_region(coords, generated)
+				RegionFixture.install(world, generated)
 	return world
 
 func _panel(canvas: SubViewport, position: Vector2, world: WorldData, focus: Vector2i, zoom: float, title: String) -> void:

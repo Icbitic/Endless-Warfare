@@ -46,7 +46,7 @@ func _run() -> void:
 		# Choose a real phase with both sunlight and shade. Coverage, speed, size
 		# and height stay at their gameplay defaults throughout the art review.
 		var overview = renderers[0]
-		overview._set_environment_parameter("environment_debug", 1)
+		overview.set_presentation_parameter("environment_debug", 1)
 		overview.cloud_shadows = false
 		await _draw(0.0)
 		var clear = overview.get_viewport().get_texture().get_image()
@@ -73,11 +73,11 @@ func _run() -> void:
 			push_error("No visible production cloud front found for art review")
 			quit(1)
 			return
-		overview._set_environment_parameter("environment_debug", 0)
+		overview.set_presentation_parameter("environment_debug", 0)
 	# Frame the detail camera at an actual cloud edge over vegetation, so the
 	# gallery can judge height-aware leaf reception as well as the broad shape.
 	var overview = renderers[0]
-	overview._set_environment_parameter("environment_debug", 1)
+	overview.set_presentation_parameter("environment_debug", 1)
 	overview.cloud_shadows = false
 	await _draw(start)
 	var clear = overview.get_viewport().get_texture().get_image()
@@ -87,7 +87,7 @@ func _run() -> void:
 	var focus = _detail_focus(world, overview, clear, shadow)
 	var detail = renderers[1]
 	detail.position = Vector2(detail.get_viewport_rect().size) * 0.5 - focus * WorldTypes.CELL_SIZE * detail.scale
-	overview._set_environment_parameter("environment_debug", 0)
+	overview.set_presentation_parameter("environment_debug", 0)
 	await _settle()
 	for frame in range(1 if "--still" in args else FPS * DURATION):
 		await _draw(start + float(frame) / FPS)

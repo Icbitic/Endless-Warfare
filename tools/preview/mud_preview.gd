@@ -1,4 +1,4 @@
-extends "res://tools/vegetation_preview.gd"
+extends "res://tools/preview/vegetation_preview.gd"
 
 # Compare a render-only treatment on identical production terrain at one clock.
 func _run():

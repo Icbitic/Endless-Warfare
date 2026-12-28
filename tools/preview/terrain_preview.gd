@@ -45,8 +45,6 @@ func _run():
 	viewport.add_child(label)
 	var gallery = Image.create(2080, 2080, false, Image.FORMAT_RGB8)
 	gallery.fill(Color("#19212a"))
-	var farms_gallery = Image.create(2080, 2080, false, Image.FORMAT_RGB8)
-	farms_gallery.fill(Color("#19212a"))
 	var ruins_gallery = Image.create(2080, 2080, false, Image.FORMAT_RGB8)
 	ruins_gallery.fill(Color("#19212a"))
 	for index in range(SEEDS.size()):
@@ -115,31 +113,7 @@ func _run():
 			if viewport.get_texture().get_image().save_png(directory.path_join("road-network-%d.png" % SEEDS[index])) != OK:
 				quit(1)
 				return
-		if not report.farms.sites.is_empty():
-			var farm: Dictionary = report.farms.sites[0]
-			var bounds: Rect2i = farm.bounds.merge(report.ruins[farm.site].bounds)
-			for pos in farm.access:
-				bounds = bounds.expand(pos)
-			var pixels = (bounds.size + Vector2i.ONE * 10) * WorldTypes.CELL_SIZE
-			var zoom = minf(3.0, minf(viewport.size.x / float(pixels.x), viewport.size.y / float(pixels.y)))
-			renderer.scale = Vector2.ONE * zoom
-			renderer.position = Vector2(viewport.size) * 0.5 - Vector2(bounds.get_center()) * WorldTypes.CELL_SIZE * zoom
-			label.text = "Seed %d — %s" % [SEEDS[index], farm.shape.replace("_", " ")]
-			if not await _wait_for_view(renderer):
-				quit(1)
-				return
-			RenderingServer.force_draw(false)
-			var detail = viewport.get_texture().get_image()
-			if detail.save_png(directory.path_join("farm-detail-%d.png" % SEEDS[index])) != OK:
-				quit(1)
-				return
-			detail.convert(Image.FORMAT_RGB8)
-			farms_gallery.blit_rect(detail, Rect2i(Vector2i.ZERO, detail.get_size()), Vector2i(index % 2, index / 2) * 1056)
-			print("FARM_PREVIEW: seed=", SEEDS[index], " farms=", report.farms.sites.size(), " cells=", report.farms.soil_cells, " crops=", report.farms.crop_cells, " fences=", report.farms.fence_cells)
 	if gallery.save_png(directory.path_join("terrain-gallery.png")) != OK:
-		quit(1)
-		return
-	if farms_gallery.save_png(directory.path_join("farms-gallery.png")) != OK:
 		quit(1)
 		return
 	if ruins_gallery.save_png(directory.path_join("ruins-gallery.png")) != OK:
@@ -165,7 +139,7 @@ func _layout_gallery(directory: String, viewport: SubViewport, renderer: WorldRe
 		rng.seed = 77 + index
 		RuinsPass.new()._stamp(fixture.world, plans[index], bounds, 0, rng)
 		fixture.context.ruins.append({"bounds": bounds})
-		VegetationPass.new().generate(fixture.world, fixture.context)
+		VegetationPass.new().generate(TerrainGenerationRun.new(fixture.world, fixture.context))
 		var detail = await _layout_detail(viewport, renderer, label, fixture.world, bounds, plans[index].id.replace("_", " "))
 		if detail == null or detail.save_png(directory.path_join("layout-%s.png" % plans[index].id)) != OK:
 			return false
@@ -173,29 +147,7 @@ func _layout_gallery(directory: String, viewport: SubViewport, renderer: WorldRe
 		ruins.blit_rect(detail, Rect2i(Vector2i.ZERO, detail.get_size()), Vector2i(index % 3, index / 3) * 1056)
 	if ruins.save_png(directory.path_join("ruin-layouts.png")) != OK:
 		return false
-	var farms = Image.create(2080, 2080, false, Image.FORMAT_RGB8)
-	farms.fill(Color("#19212a"))
-	for style in range(FarmLayouts.NAMES.size()):
-		var fixture = _layout_fixture(51 + style)
-		var layout = FarmLayouts.compose(Vector2i(26, 17), style)
-		var bounds = Rect2i(Vector2i(51, 55), layout.size)
-		var entrance = FarmLayouts.gate(layout, Vector2i(-30, 8))
-		var cultivation = FarmLayouts.cultivation(layout, entrance)
-		var gate = {"position": bounds.position + entrance.position, "direction": entrance.direction}
-		var rng = RandomNumberGenerator.new()
-		rng.seed = 51 + style
-		fixture.context.cultivated.resize(fixture.context.land.size())
-		FarmsPass.new()._stamp(fixture.world, fixture.context, bounds, gate, 0, rng, layout, cultivation)
-		for distance in range(4):
-			var pos: Vector2i = gate.position + gate.direction * distance
-			fixture.world.set_cell(pos.x, pos.y, WorldTypes.Layer.PATH, WorldTypes.Tile.DIRT_ROAD)
-		VegetationPass.new().generate(fixture.world, fixture.context)
-		var detail = await _layout_detail(viewport, renderer, label, fixture.world, bounds, layout.shape.replace("_", " "))
-		if detail == null or detail.save_png(directory.path_join("layout-%s.png" % layout.shape)) != OK:
-			return false
-		detail.convert(Image.FORMAT_RGB8)
-		farms.blit_rect(detail, Rect2i(Vector2i.ZERO, detail.get_size()), Vector2i(style % 2, style / 2) * 1056)
-	return farms.save_png(directory.path_join("farm-layouts.png")) == OK
+	return true
 
 func _layout_fixture(seed_value: int) -> Dictionary:
 	var world = WorldData.new(128, seed_value)

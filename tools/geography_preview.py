@@ -108,7 +108,7 @@ def main():
     directory = args.output.resolve()
     directory.mkdir(parents=True, exist_ok=True)
     if not args.render_only:
-        result = subprocess.run([godot(), '--headless', '--path', str(ROOT), '--script', 'tools/geography_preview.gd', '--',
+        result = subprocess.run([godot(), '--headless', '--path', str(ROOT), '--script', 'tools/preview/geography_preview.gd', '--',
                                  str(directory), *map(str, args.seeds or [])], cwd=ROOT, text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1200)
         print(result.stdout, end='')
