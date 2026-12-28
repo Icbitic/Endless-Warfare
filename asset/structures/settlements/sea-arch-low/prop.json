@@ -1,0 +1,20 @@
+{
+  "id": "detail:sea-arch-low",
+  "kind": "sea-arch",
+  "native_size": [
+    32,
+    32
+  ],
+  "root": [
+    16,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/sea-arch-low/art.png",
+  "geometry": "res://asset/structures/settlements/sea-arch-low/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

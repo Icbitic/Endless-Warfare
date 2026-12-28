@@ -1,0 +1,19 @@
+{
+  "id": "detail:stones-0",
+  "kind": "stones",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/woodland-details/stones-0/art.png",
+  "geometry": "res://asset/vegetation/woodland-details/stones-0/geometry.json",
+  "adaptive_resolution": false
+}

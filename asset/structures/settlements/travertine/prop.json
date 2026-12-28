@@ -1,0 +1,20 @@
+{
+  "id": "detail:travertine",
+  "kind": "travertine",
+  "native_size": [
+    40,
+    40
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/travertine/art.png",
+  "geometry": "res://asset/structures/settlements/travertine/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

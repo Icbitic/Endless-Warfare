@@ -1,0 +1,20 @@
+{
+  "id": "detail:sea-arch-slant",
+  "kind": "sea-arch",
+  "native_size": [
+    32,
+    32
+  ],
+  "root": [
+    16,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/sea-arch-slant/art.png",
+  "geometry": "res://asset/structures/settlements/sea-arch-slant/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

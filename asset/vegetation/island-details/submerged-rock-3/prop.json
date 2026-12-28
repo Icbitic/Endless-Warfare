@@ -1,0 +1,24 @@
+{
+  "id": "detail:submerged-rock-3",
+  "kind": "submerged-rock",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/island-details/submerged-rock-3/art.png",
+  "geometry": "res://asset/vegetation/island-details/submerged-rock-3/geometry.json",
+  "casts_shadow": false,
+  "contact_shadow": false,
+  "motion_mode": 0,
+  "physical_form": "submerged",
+  "adaptive_resolution": false,
+  "submerged": true
+}
