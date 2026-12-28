@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia-left-bough",
+  "native_size": [
+    46,
+    27
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    28,
+    27
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia-left-bough/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia-left-bough/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia-left-bough/ground-ambient.png",
+    "origin": [
+      -48,
+      -48
+    ]
+  },
+  "source_sha256": "1ede20b3804a44d05334e1e5d98907018fd34b31510d0f5c3ed7f6a6a249f737",
+  "native_rgba_sha256": "ff417340c5879a6a88fe3e9dc978dd5cbc2cce8e46ccbad54607f3931c282e9c",
+  "daylight_pigment": true
+}

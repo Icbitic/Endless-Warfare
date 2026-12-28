@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:palm-spear",
+  "native_size": [
+    44,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    27,
+    40
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/palm-spear/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/palm-spear/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/palm-spear/ground-ambient.png",
+    "origin": [
+      -44,
+      -44
+    ]
+  },
+  "source_sha256": "1da642f4c7d1ee907644334579fb133fb18584a4bd71f32ce12f791f9cecd22d",
+  "native_rgba_sha256": "4d1f1a1daba948df33aaa0ca37d4eabab4b08131f02c5aa47065753da6223a19",
+  "daylight_pigment": true
+}

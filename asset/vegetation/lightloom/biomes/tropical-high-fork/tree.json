@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-high-fork",
+  "native_size": [
+    46,
+    59
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    22,
+    58
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-high-fork/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-high-fork/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-high-fork/ground-ambient.png",
+    "origin": [
+      -60,
+      -60
+    ]
+  },
+  "source_sha256": "3ebcbd09978de2a99dd6900530760c5ace00fe0fd69f474df003c77c63409aa5",
+  "native_rgba_sha256": "9e60f447bc9b72860ea4edbd21c8fc193afb56909016d4a1d97952dd4e878d33",
+  "daylight_pigment": true
+}

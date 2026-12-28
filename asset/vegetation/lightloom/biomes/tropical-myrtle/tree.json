@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-myrtle",
+  "native_size": [
+    40,
+    31
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    10,
+    31
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-myrtle/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-myrtle/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-myrtle/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "fa156e7f4b792b22cf3d1b8c028735688f6d9acce9c7e93a568f6b00d2531eea",
+  "native_rgba_sha256": "a62b4bd8d184597bcff7b029535d8d5fdcd1bead2c3a4ad677e2cfdb6a8cc324",
+  "daylight_pigment": true
+}

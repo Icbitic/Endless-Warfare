@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:palm-swept",
+  "native_size": [
+    34,
+    34
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    13,
+    34
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/palm-swept/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/palm-swept/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/palm-swept/ground-ambient.png",
+    "origin": [
+      -36,
+      -36
+    ]
+  },
+  "source_sha256": "d6f57d5fd8c48f05514b6e5bbc249777f5b0377bd9898a2cafca4c3fd4245a1a",
+  "native_rgba_sha256": "aeff0148a3e0910a834a6976d361c4b3d75d0b9d230277a73b5d00da01da2272",
+  "daylight_pigment": true
+}

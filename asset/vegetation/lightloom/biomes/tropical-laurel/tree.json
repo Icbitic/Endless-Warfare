@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-laurel",
+  "native_size": [
+    62,
+    60
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    33,
+    60
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-laurel/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-laurel/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-laurel/ground-ambient.png",
+    "origin": [
+      -64,
+      -64
+    ]
+  },
+  "source_sha256": "43129e791d1f12fff27cf5bae5506d7a02352ba609779cefd73d73a836df49ba",
+  "native_rgba_sha256": "0ddd4ecd3da76917faf13944342e659d65c028380c4f1103e2dafe56a98b28f8",
+  "daylight_pigment": true
+}

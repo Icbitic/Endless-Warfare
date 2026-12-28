@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:palm-bow",
+  "native_size": [
+    40,
+    38
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    20,
+    38
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/palm-bow/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/palm-bow/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/palm-bow/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "e1693ffbabff546ffc42cdacb2108549b527a138bae166174df43956b9be1303",
+  "native_rgba_sha256": "f37200b6246faea13a22e3728bb49d70ce1b86ca2ee9c4ffc9dcbffa80c3122e",
+  "daylight_pigment": true
+}

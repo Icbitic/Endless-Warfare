@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia-sapling",
+  "native_size": [
+    20,
+    18
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    9,
+    18
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia-sapling/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia-sapling/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia-sapling/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "17a670bff12a80af3e124c8c8718cb8b1a118d6c25ae3bf79e4f6f1047a23522",
+  "native_rgba_sha256": "553900ef85be88a6631266657fde713eab2b464f6f736061e0d4e04e3b08399b",
+  "daylight_pigment": true
+}

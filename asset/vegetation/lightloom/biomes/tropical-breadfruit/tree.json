@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-breadfruit",
+  "native_size": [
+    38,
+    34
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    19,
+    33
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-breadfruit/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-breadfruit/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-breadfruit/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "e116709b8c6e4b791af4cfa85a5f05ce1713dc186b90e4fcb11d656f1adfe37a",
+  "native_rgba_sha256": "39ab50918610a79f402c50796ca6036eeb446989b2210fea2e10dc625b6582e2",
+  "daylight_pigment": true
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:mangrove-arc",
+  "native_size": [
+    28,
+    21
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    13,
+    21
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/mangrove-arc/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/mangrove-arc/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/mangrove-arc/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "b5c1153c0eb8ddd95d14cef0274a50993a57d4f1d69734c9f302ac9aebf0e34c",
+  "native_rgba_sha256": "2fa036d1800bb3a14a742a9669be2e63a5db436128b826ac5e1b0fbbdd0a8199",
+  "daylight_pigment": true
+}

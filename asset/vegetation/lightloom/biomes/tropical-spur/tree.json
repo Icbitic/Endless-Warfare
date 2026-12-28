@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-spur",
+  "native_size": [
+    52,
+    35
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    28,
+    35
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-spur/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-spur/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-spur/ground-ambient.png",
+    "origin": [
+      -52,
+      -52
+    ]
+  },
+  "source_sha256": "e87f2a4e99d3e36942d6e5caa1b786b60c1c07a0f2dcc632ab12de338a0b10ec",
+  "native_rgba_sha256": "3ad8d98586f39ba8b608d0b382f90901a4a104c93beac2ba22bf250cac58c713",
+  "daylight_pigment": true
+}

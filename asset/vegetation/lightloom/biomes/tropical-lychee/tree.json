@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-lychee",
+  "native_size": [
+    58,
+    61
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    27,
+    61
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-lychee/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-lychee/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-lychee/ground-ambient.png",
+    "origin": [
+      -64,
+      -64
+    ]
+  },
+  "source_sha256": "4c5af3d07ca587486ba45712eca10b696405e99ccf52a89dec4e7e7d7ac62ce1",
+  "native_rgba_sha256": "bdf2aa45fdb80958c3e12bb8e02f3dd4f8f0b9035c7e4353aa1c603df9aa52d4",
+  "daylight_pigment": true
+}

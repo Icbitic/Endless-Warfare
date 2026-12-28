@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-tree-fern",
+  "native_size": [
+    48,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    22,
+    32
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-tree-fern/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-tree-fern/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-tree-fern/ground-ambient.png",
+    "origin": [
+      -48,
+      -48
+    ]
+  },
+  "source_sha256": "af46c12a26d526ee9f5ba0a6c1acfea59f1e262e817c15a8c8c9a0545b7c13d9",
+  "native_rgba_sha256": "fd2a2672337cffd981231fd723b571516603df70ac7d3f9e68cced24b8c930e7",
+  "daylight_pigment": true
+}

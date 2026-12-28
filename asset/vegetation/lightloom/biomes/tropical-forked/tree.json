@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-forked",
+  "native_size": [
+    58,
+    41
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    25,
+    41
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-forked/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-forked/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-forked/ground-ambient.png",
+    "origin": [
+      -60,
+      -60
+    ]
+  },
+  "source_sha256": "17b609f790705012d003a62247dd89f4209f446a1ad2caafe8e93750d3b382ff",
+  "native_rgba_sha256": "8751f9a1766f8dc5d5583553dda0375538a12cb6df34a841086d62a85ffc4eed",
+  "daylight_pigment": true
+}

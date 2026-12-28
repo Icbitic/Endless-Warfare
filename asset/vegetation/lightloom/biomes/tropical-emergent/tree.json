@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-emergent",
+  "native_size": [
+    38,
+    70
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    18,
+    70
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-emergent/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-emergent/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-emergent/ground-ambient.png",
+    "origin": [
+      -72,
+      -72
+    ]
+  },
+  "source_sha256": "db78025804e83ac634b0747baff370af59fa42e5a29b290c0f49111cf169ee90",
+  "native_rgba_sha256": "221993414c9a307243934e89faad5163678b0d486857891d000435b7e5822918",
+  "daylight_pigment": true
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-saddle",
+  "native_size": [
+    48,
+    59
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    24,
+    59
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-saddle/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-saddle/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-saddle/ground-ambient.png",
+    "origin": [
+      -60,
+      -60
+    ]
+  },
+  "source_sha256": "7a09b35d51ab9a438e7246594cddc15d8506d1b541beb69a750c4f789775b265",
+  "native_rgba_sha256": "fe04e959fc372aa760fd677d0e2940bc6c7a466d8e588cb8e856a99ffc948a36",
+  "daylight_pigment": true
+}

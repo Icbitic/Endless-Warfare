@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "variant_spacing": {
+    "woodland:tree": 3
+  },
+  "variants": [
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer/tree.json",
+      "weight": 0.126
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-full/tree.json",
+      "weight": 0.061
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-windswept/tree.json",
+      "weight": 0.068
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-bell/tree.json",
+      "weight": 0.093
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-dome/tree.json",
+      "weight": 0.082
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-split/tree.json",
+      "weight": 0.039
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-lean/tree.json",
+      "weight": 0.043
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-twin/tree.json",
+      "weight": 0.042
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-shelf/tree.json",
+      "weight": 0.052
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-tassel/tree.json",
+      "weight": 0.051
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-crook/tree.json",
+      "weight": 0.051
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-flag/tree.json",
+      "weight": 0.053
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-pommel/tree.json",
+      "weight": 0.056
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-spire/tree.json",
+      "weight": 0.065
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-seedling/tree.json",
+      "weight": 0.04
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-narrow/tree.json",
+      "weight": 0.066
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-candle/tree.json",
+      "weight": 0.06
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-balsam/tree.json",
+      "weight": 0.092
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-arm/tree.json",
+      "weight": 0.049
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-button/tree.json",
+      "weight": 0.057
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/forest/temperate-conifer-column/tree.json",
+      "weight": 0.064
+    }
+  ]
+}

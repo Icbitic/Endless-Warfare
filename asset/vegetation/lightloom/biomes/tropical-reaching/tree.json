@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-reaching",
+  "native_size": [
+    48,
+    58
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    33,
+    58
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-reaching/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-reaching/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-reaching/ground-ambient.png",
+    "origin": [
+      -60,
+      -60
+    ]
+  },
+  "source_sha256": "a5a712db9a236be5b7a018267548d4e10cbb728bd167bfea83287abe4830d400",
+  "native_rgba_sha256": "4560ed50b6ce1806ecbcd530b6dbb73b166862302b4b519861584f86b0dbdf6a",
+  "daylight_pigment": true
+}

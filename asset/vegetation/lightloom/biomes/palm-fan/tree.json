@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:palm-fan",
+  "native_size": [
+    26,
+    22
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    7,
+    22
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/palm-fan/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/palm-fan/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/palm-fan/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "2a9f4dc120fd0e4e4d034e619bb6cbefdeaba5b601c2b532c430496e28f7707d",
+  "native_rgba_sha256": "cf9263aa36cc5262a3f507155b348811f95475797a37b6112bb78cfacc8eef7c",
+  "daylight_pigment": true
+}

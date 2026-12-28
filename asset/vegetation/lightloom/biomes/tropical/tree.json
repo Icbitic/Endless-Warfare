@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical",
+  "native_size": [
+    58,
+    42
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    29,
+    42
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical/ground-ambient.png",
+    "origin": [
+      -60,
+      -60
+    ]
+  },
+  "source_sha256": "ee87d0d08c4d9c0a5c4ee6bcff9de4d6f26600c9a979a50fa476e9daee57641a",
+  "native_rgba_sha256": "598150f11aadb177891d5dfcb7e1b5604cd665cae6e8c04603fcb088b43499d9",
+  "daylight_pigment": true
+}

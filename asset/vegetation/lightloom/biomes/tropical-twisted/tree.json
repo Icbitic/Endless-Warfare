@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-twisted",
+  "native_size": [
+    44,
+    38
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    19,
+    38
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-twisted/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-twisted/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-twisted/ground-ambient.png",
+    "origin": [
+      -44,
+      -44
+    ]
+  },
+  "source_sha256": "c7af643591f123ff7c811b0f0cc82cf02d7bcf6c258b0fecb0fe69dff2ddb7c3",
+  "native_rgba_sha256": "920c0764a1053ca58cf8e3204760459f096ed68cb5c00c0559efae4ccf8c6491",
+  "daylight_pigment": true
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:mangrove-shelf",
+  "native_size": [
+    50,
+    35
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    22,
+    35
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/mangrove-shelf/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/mangrove-shelf/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/mangrove-shelf/ground-ambient.png",
+    "origin": [
+      -52,
+      -52
+    ]
+  },
+  "source_sha256": "451a395d32c8f291f7dc9808137695bfeabeb5eb18abf37456412dafe7f70a93",
+  "native_rgba_sha256": "dacf392d6cf5594c14b99b25471d795329dd8b624e199cb8fcb946acc3d8286d",
+  "daylight_pigment": true
+}

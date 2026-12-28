@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia-parasol",
+  "native_size": [
+    42,
+    23
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    21,
+    23
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia-parasol/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia-parasol/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia-parasol/ground-ambient.png",
+    "origin": [
+      -44,
+      -44
+    ]
+  },
+  "source_sha256": "ecfb119cfadb903a0908833fb2f16b859b383de64857bd711f2a8ecd48a7f64d",
+  "native_rgba_sha256": "34aeadc35f5889b34320f4a4440d17cb554cbc672988d59949aaf0f2626b5a92",
+  "daylight_pigment": true
+}

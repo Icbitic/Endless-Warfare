@@ -1,0 +1,528 @@
+{
+  "schema_version": 1,
+  "variant_spacing": {
+    "biome:acacia": 8,
+    "biome:acacia-young": 8,
+    "biome:juniper": 6,
+    "biome:palm": 2,
+    "biome:tropical": 9,
+    "biome:spruce": 4,
+    "biome:spruce-young": 4
+  },
+  "variants": [
+    {
+      "species": "palm",
+      "weight": 1.0,
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-sprout/tree.json"
+    },
+    {
+      "species": "tropical",
+      "weight": 0.81,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-lychee/tree.json",
+      "crown_accents": true
+    },
+    {
+      "species": "mangrove",
+      "weight": 0.66,
+      "manifest": "res://asset/vegetation/lightloom/biomes/mangrove-arc/tree.json"
+    },
+    {
+      "species": "mangrove",
+      "weight": 0.72,
+      "manifest": "res://asset/vegetation/lightloom/biomes/mangrove-leader/tree.json"
+    },
+    {
+      "species": "acacia",
+      "weight": 0.88,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-parasol/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/juniper-ridge/tree.json",
+      "weight": 0.99,
+      "species": "juniper"
+    },
+    {
+      "species": "juniper",
+      "weight": 0.8,
+      "manifest": "res://asset/vegetation/lightloom/biomes/juniper-upright/tree.json"
+    },
+    {
+      "species": "spruce",
+      "weight": 1.12,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-pear/tree.json"
+    },
+    {
+      "species": "spruce-young",
+      "weight": 1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-sapling/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-saltwind/tree.json",
+      "weight": 0.72,
+      "species": "spruce-young"
+    },
+    {
+      "species": "spruce-young",
+      "weight": 0.55,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-whorl/tree.json"
+    },
+    {
+      "species": "tropical-round",
+      "weight": 0.56,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-canopy/tree.json"
+    },
+    {
+      "species": "tropical-small-wide",
+      "weight": 0.87,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-tree-fern/tree.json"
+    },
+    {
+      "species": "acacia-young",
+      "weight": 1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-young/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-stepped/tree.json",
+      "species": "acacia-young",
+      "weight": 0.85
+    },
+    {
+      "species": "tropical-small-wide",
+      "weight": 0.78,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-plantain/tree.json"
+    },
+    {
+      "species": "tropical-small-wide",
+      "weight": 0.7,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-myrtle/tree.json"
+    },
+    {
+      "species": "tropical-small-wide",
+      "weight": 0.5,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-cassava/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-silkwood/tree.json",
+      "species": "tropical-small",
+      "weight": 0.32
+    },
+    {
+      "species": "palm",
+      "weight": 1.0,
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-fan/tree.json"
+    },
+    {
+      "species": "palm",
+      "weight": 1.0,
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-bow/tree.json"
+    },
+    {
+      "species": "palm",
+      "weight": 1.0,
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-round-fan/tree.json"
+    },
+    {
+      "species": "palm",
+      "weight": 1.0,
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-raised/tree.json"
+    },
+    {
+      "species": "tropical-small-wide",
+      "weight": 0.87,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-small-wide/tree.json"
+    },
+    {
+      "species": "tropical-round",
+      "weight": 1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-rounded/tree.json"
+    },
+    {
+      "species": "tropical-small",
+      "weight": 0.9,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-small/tree.json"
+    },
+    {
+      "species": "spruce",
+      "weight": 0.65,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-broad/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-twin-peak/tree.json",
+      "weight": 0.85,
+      "species": "spruce"
+    },
+    {
+      "species": "acacia",
+      "weight": 0.35,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-reaching/tree.json"
+    },
+    {
+      "species": "acacia",
+      "weight": 0.7,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-twin/tree.json"
+    },
+    {
+      "species": "acacia",
+      "weight": 1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-laurel/tree.json",
+      "species": "tropical",
+      "weight": 0.8
+    },
+    {
+      "species": "tropical-small",
+      "weight": 1.1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-upright/tree.json"
+    },
+    {
+      "species": "spruce",
+      "weight": 0.45,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-forked/tree.json"
+    },
+    {
+      "species": "spruce",
+      "weight": 1.05,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce/tree.json"
+    },
+    {
+      "species": "spruce",
+      "weight": 0.53,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-ledge/tree.json"
+    },
+    {
+      "species": "spruce",
+      "weight": 0.4,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-spreading/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-emergent/tree.json",
+      "species": "tropical",
+      "weight": 0.58
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-spur/tree.json",
+      "species": "tropical",
+      "weight": 0.68
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-oval/tree.json",
+      "species": "tropical-small",
+      "weight": 0.9
+    },
+    {
+      "species": "tropical-round",
+      "weight": 0.82,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-round/tree.json"
+    },
+    {
+      "species": "tropical-small",
+      "weight": 0.37,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-rubber/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-offset/tree.json",
+      "species": "acacia-young",
+      "weight": 0.8
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-button/tree.json",
+      "species": "acacia-young",
+      "weight": 0.75
+    },
+    {
+      "species": "acacia-young",
+      "weight": 0.8,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-sapling/tree.json"
+    },
+    {
+      "species": "juniper",
+      "weight": 1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/juniper/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/juniper-tailed/tree.json",
+      "weight": 0.69,
+      "species": "juniper"
+    },
+    {
+      "species": "juniper",
+      "weight": 0.87,
+      "manifest": "res://asset/vegetation/lightloom/biomes/juniper-crest/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/juniper-arch/tree.json",
+      "species": "juniper",
+      "weight": 0.54
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-knee/tree.json",
+      "species": "spruce-young",
+      "weight": 0.72
+    },
+    {
+      "species": "spruce-young",
+      "weight": 0.55,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-rake/tree.json"
+    },
+    {
+      "species": "spruce-young",
+      "weight": 0.9,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-young/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-high-fork/tree.json",
+      "species": "acacia-young",
+      "weight": 0.98
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-inlet/tree.json",
+      "weight": 1.0,
+      "species": "palm"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-kumquat/tree.json",
+      "weight": 0.36,
+      "species": "tropical-small-wide",
+      "crown_accents": "gold"
+    },
+    {
+      "species": "tropical-small",
+      "weight": 0.42,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-fig/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-terrace/tree.json",
+      "weight": 0.65,
+      "species": "tropical-small"
+    },
+    {
+      "species": "spruce",
+      "weight": 0.35,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-offset/tree.json"
+    },
+    {
+      "species": "tropical",
+      "weight": 0.7,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-forked/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-rising/tree.json",
+      "species": "tropical",
+      "weight": 0.5
+    },
+    {
+      "species": "tropical-small-wide",
+      "weight": 0.65,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-umbrella/tree.json"
+    },
+    {
+      "species": "tropical-small-wide",
+      "weight": 0.66,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-cacao/tree.json",
+      "crown_accents": true
+    },
+    {
+      "species": "tropical-small-wide",
+      "weight": 0.94,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-low-fork/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-paired/tree.json",
+      "species": "tropical-small-wide",
+      "weight": 0.88
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-saddle/tree.json",
+      "species": "tropical-small",
+      "weight": 0.25
+    },
+    {
+      "species": "tropical-small",
+      "weight": 0.72,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-fork-sapling/tree.json"
+    },
+    {
+      "species": "tropical-small",
+      "weight": 0.46,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-lime/tree.json"
+    },
+    {
+      "species": "tropical-round",
+      "weight": 0.58,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-reaching/tree.json"
+    },
+    {
+      "species": "tropical-round",
+      "weight": 1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-side-bough/tree.json"
+    },
+    {
+      "species": "tropical-round",
+      "weight": 1.15,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-mango/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm/tree.json",
+      "species": "palm",
+      "weight": 1.0
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-young/tree.json",
+      "weight": 1.0,
+      "species": "palm"
+    },
+    {
+      "species": "mangrove",
+      "weight": 0.8,
+      "manifest": "res://asset/vegetation/lightloom/biomes/mangrove-forked/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/mangrove-shelf/tree.json",
+      "weight": 1.08,
+      "species": "mangrove"
+    },
+    {
+      "species": "spruce",
+      "weight": 0.8,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-steeple/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-ladder/tree.json",
+      "species": "spruce",
+      "weight": 0.68
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-open/tree.json",
+      "species": "spruce",
+      "weight": 0.8
+    },
+    {
+      "species": "spruce-young",
+      "weight": 0.82,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-pendant/tree.json"
+    },
+    {
+      "species": "spruce-young",
+      "weight": 0.52,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-zigzag/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-mound/tree.json",
+      "species": "spruce-young",
+      "weight": 1.15
+    },
+    {
+      "species": "acacia",
+      "weight": 0.78,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-tortilis/tree.json"
+    },
+    {
+      "species": "acacia",
+      "weight": 0.62,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-double/tree.json"
+    },
+    {
+      "species": "acacia",
+      "weight": 0.75,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-split/tree.json"
+    },
+    {
+      "species": "acacia",
+      "weight": 0.68,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-tiered/tree.json"
+    },
+    {
+      "species": "acacia",
+      "weight": 0.85,
+      "manifest": "res://asset/vegetation/lightloom/biomes/acacia-left-bough/tree.json"
+    },
+    {
+      "species": "tropical",
+      "weight": 1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-crook/tree.json",
+      "species": "tropical-small",
+      "weight": 0.24
+    },
+    {
+      "species": "tropical-round",
+      "weight": 0.59,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-breadfruit/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-citrus/tree.json",
+      "weight": 0.46,
+      "species": "tropical-round",
+      "crown_accents": "gold"
+    },
+    {
+      "species": "mangrove",
+      "weight": 1,
+      "manifest": "res://asset/vegetation/lightloom/biomes/mangrove/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/mangrove-stilts/tree.json",
+      "weight": 0.96,
+      "species": "mangrove"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/juniper-bent/tree.json",
+      "species": "juniper",
+      "weight": 0.5
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/juniper-twin/tree.json",
+      "species": "juniper",
+      "weight": 1.05
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-tall/tree.json",
+      "species": "spruce",
+      "weight": 0.55
+    },
+    {
+      "species": "spruce-young",
+      "weight": 0.47,
+      "manifest": "res://asset/vegetation/lightloom/biomes/spruce-hummock/tree.json"
+    },
+    {
+      "species": "palm",
+      "weight": 1.0,
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-lagoon/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-swept/tree.json",
+      "weight": 1.0,
+      "species": "palm"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-spear/tree.json",
+      "weight": 1.0,
+      "species": "palm"
+    },
+    {
+      "species": "palm",
+      "weight": 1.0,
+      "manifest": "res://asset/vegetation/lightloom/biomes/palm-coconut/tree.json"
+    },
+    {
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-twisted/tree.json",
+      "species": "tropical-round",
+      "weight": 0.72
+    },
+    {
+      "species": "tropical-small",
+      "weight": 1.03,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-guava/tree.json"
+    },
+    {
+      "species": "tropical-round",
+      "weight": 0.65,
+      "manifest": "res://asset/vegetation/lightloom/biomes/tropical-high-fork/tree.json"
+    }
+  ]
+}

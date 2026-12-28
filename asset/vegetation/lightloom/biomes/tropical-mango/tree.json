@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-mango",
+  "native_size": [
+    40,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    19,
+    32
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-mango/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-mango/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-mango/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "4307aa449244a17233e1eff25c349ee947a76bf0e6b75f655dbc00a39d74c151",
+  "native_rgba_sha256": "9e51543650fc441e07b4e13b0a03907b7c671e4fe7780cbd19c58fed387a190e",
+  "daylight_pigment": true
+}

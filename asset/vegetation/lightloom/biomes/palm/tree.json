@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:palm",
+  "native_size": [
+    34,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    17,
+    32
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/palm/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/palm/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/palm/ground-ambient.png",
+    "origin": [
+      -36,
+      -36
+    ]
+  },
+  "source_sha256": "a687548d180cb59b1da5019f5a5cd5d8493e449848ec95f52a86539237cb35db",
+  "native_rgba_sha256": "6a0c88a9575104556fe7c008a33c094ce38bbe74db1cccfb7f183d609121d3d3",
+  "daylight_pigment": true
+}

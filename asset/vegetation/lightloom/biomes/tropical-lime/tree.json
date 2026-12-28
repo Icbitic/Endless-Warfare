@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-lime",
+  "native_size": [
+    20,
+    20
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    9,
+    20
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-lime/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-lime/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-lime/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "7ab72b1d8938f8100cc07920f9d9d4c1423b52c154299b25ded14bb99bacaf73",
+  "native_rgba_sha256": "0a75bdfc2b322f2f55071e668f61c9000e0f4c12448e031d090c6de9b417f5ca",
+  "daylight_pigment": true
+}

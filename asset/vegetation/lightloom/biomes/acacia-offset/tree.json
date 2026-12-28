@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia-offset",
+  "native_size": [
+    32,
+    21
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    16,
+    21
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia-offset/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia-offset/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia-offset/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "2000c92a1e47f419a4c5c93bb27b6da927193c4d0166aa91b2d0d229573844ac",
+  "native_rgba_sha256": "2d7263ab027eff0c2f4f71ab551bab9687d79d0a1066a30031c278c36669258d",
+  "daylight_pigment": true
+}

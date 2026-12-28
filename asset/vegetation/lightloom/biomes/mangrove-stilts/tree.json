@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:mangrove-stilts",
+  "native_size": [
+    46,
+    41
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    21,
+    41
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/mangrove-stilts/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/mangrove-stilts/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/mangrove-stilts/ground-ambient.png",
+    "origin": [
+      -48,
+      -48
+    ]
+  },
+  "source_sha256": "2cfecdf2a898e0c033eebb7502e949d645fc2a641e4d112cbde46642be4e3fa8",
+  "native_rgba_sha256": "8f1fa74c8a0d756e327142bcd53b6c01ce70d530e96de21c79ceaf93b5c22742",
+  "daylight_pigment": true
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-kumquat",
+  "native_size": [
+    38,
+    36
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    17,
+    36
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-kumquat/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-kumquat/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-kumquat/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "f119398bbe8653029b58b0842de6d6c9418417f39b177d6f8812c6ac24190cb7",
+  "native_rgba_sha256": "ecce600c9a144b9227eba81848a23ed0da53f2244a52d95e936792e514ff9512",
+  "daylight_pigment": true
+}

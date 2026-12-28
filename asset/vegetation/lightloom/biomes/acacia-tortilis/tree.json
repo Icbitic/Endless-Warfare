@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia-tortilis",
+  "native_size": [
+    42,
+    31
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    17,
+    31
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia-tortilis/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia-tortilis/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia-tortilis/ground-ambient.png",
+    "origin": [
+      -44,
+      -44
+    ]
+  },
+  "source_sha256": "f4e0cc3db0af33d64af72ef0c38bc38f97502e8b6efdc11f3a358248622e08ea",
+  "native_rgba_sha256": "fe5b7583cd1ba2215cc9063216e99b3239ff059f9dec1962606c99e2c7723896",
+  "daylight_pigment": true
+}

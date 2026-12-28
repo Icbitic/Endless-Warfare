@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-cassava",
+  "native_size": [
+    48,
+    35
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    24,
+    35
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-cassava/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-cassava/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-cassava/ground-ambient.png",
+    "origin": [
+      -48,
+      -48
+    ]
+  },
+  "source_sha256": "60624def9aa712c635c69ae0fa3783e09d59ff6dd4417a363b78289b730c256c",
+  "native_rgba_sha256": "d6232a86f97b7ea04f8b82f75fdcaf4da6e42bb3a53f11422edeb51408772160",
+  "daylight_pigment": true
+}

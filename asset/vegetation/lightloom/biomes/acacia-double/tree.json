@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia-double",
+  "native_size": [
+    46,
+    25
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    15,
+    25
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia-double/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia-double/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia-double/ground-ambient.png",
+    "origin": [
+      -48,
+      -48
+    ]
+  },
+  "source_sha256": "0c80056d197a25e4282384c464d1ff5891e4d6aa722ae15f78ff05ab7c688f51",
+  "native_rgba_sha256": "eb03d6ab9446ae188e04c10e2ea191b6a1b9d2cbd7fb2224e7e92fdce8e9871c",
+  "daylight_pigment": true
+}

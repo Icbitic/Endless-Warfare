@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:palm-sprout",
+  "native_size": [
+    28,
+    19
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    11,
+    19
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/palm-sprout/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/palm-sprout/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/palm-sprout/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "2f19f08368b24795214f95c87d87c2f0634fa4bb00afd3c23abdf4b31082b8b5",
+  "native_rgba_sha256": "870c69fe3f75180157937448d16f3a08250a050ed861a09c45c87c6039bf806f",
+  "daylight_pigment": true
+}

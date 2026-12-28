@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-fig",
+  "native_size": [
+    22,
+    19
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    10,
+    19
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-fig/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-fig/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-fig/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "510f6f3ef4fca000c5fcf4fc63dcfe7496da74f5d6a160d5feead1f8925c3c8c",
+  "native_rgba_sha256": "2672c31ccb689170d061026455c559faff5c46eb18dec72767fe34c5d5e6889b",
+  "daylight_pigment": true
+}

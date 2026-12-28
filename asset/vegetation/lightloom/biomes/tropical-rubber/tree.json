@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-rubber",
+  "native_size": [
+    24,
+    21
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    11,
+    21
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-rubber/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-rubber/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-rubber/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "37c0232ea00cf7577c01ff5748a5bbf52e910829fabe013143378ca4108b1bf5",
+  "native_rgba_sha256": "6e076e590187ce1adcd3b4cfb291b7fb3946ee875a7b693047e2b0a097e7e8dc",
+  "daylight_pigment": true
+}

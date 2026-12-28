@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia-high-fork",
+  "native_size": [
+    36,
+    31
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    14,
+    31
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia-high-fork/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia-high-fork/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia-high-fork/ground-ambient.png",
+    "origin": [
+      -36,
+      -36
+    ]
+  },
+  "source_sha256": "ffe83d4730eea21de7948858f083aa9e1641a2f972e2d608ff6e2817446eb8a7",
+  "native_rgba_sha256": "e89413e0b7494c7cf37d19d4165a8fb451d1abd324e2098b90661d598c6dc0a8",
+  "daylight_pigment": true
+}

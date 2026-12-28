@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:mangrove-forked",
+  "native_size": [
+    20,
+    23
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    9,
+    23
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/mangrove-forked/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/mangrove-forked/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/mangrove-forked/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "85657cb3183a9c9c19b8e81cc5d8586ef128801569a5fcc5f3418816009fb791",
+  "native_rgba_sha256": "449375a8c838555e62728eb2f523701bcda99df96ee236d2efb2bd67e9f9dc32",
+  "daylight_pigment": true
+}

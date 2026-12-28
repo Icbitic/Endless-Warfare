@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:palm-coconut",
+  "native_size": [
+    38,
+    42
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    17,
+    42
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/palm-coconut/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/palm-coconut/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/palm-coconut/ground-ambient.png",
+    "origin": [
+      -44,
+      -44
+    ]
+  },
+  "source_sha256": "47d0b189c3d010838bc935b4287f5bcfe8c63d3c8f285caf6283924ff22fe7ac",
+  "native_rgba_sha256": "8b05e278d64c996073bb0677fcce9196653d31adb554b6301d1a604173861c14",
+  "daylight_pigment": true
+}

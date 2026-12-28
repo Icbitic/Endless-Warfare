@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia-reaching",
+  "native_size": [
+    46,
+    28
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    16,
+    28
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia-reaching/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia-reaching/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia-reaching/ground-ambient.png",
+    "origin": [
+      -48,
+      -48
+    ]
+  },
+  "source_sha256": "6141ae76c7a82d2264e99649cfbc12fa4eae12e320003f6badd7d1d4ad0585e4",
+  "native_rgba_sha256": "a6ac047eb622bdae9695c5d4ae55fa3db4dbd2c9ff533cbd3d47ea9706957a00",
+  "daylight_pigment": true
+}

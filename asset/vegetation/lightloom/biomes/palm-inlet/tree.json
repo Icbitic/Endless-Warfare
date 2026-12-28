@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:palm-inlet",
+  "native_size": [
+    36,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    16,
+    31
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/palm-inlet/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/palm-inlet/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/palm-inlet/ground-ambient.png",
+    "origin": [
+      -36,
+      -36
+    ]
+  },
+  "source_sha256": "8011e581ec32e661cd91e9a357423ccdc31b608f78a7d49fc3b8c196021605f7",
+  "native_rgba_sha256": "927701af394fe8d09c9eaaefaeb93e8868f7bbb927cc45a52a3dfd89af3f7c3b",
+  "daylight_pigment": true
+}

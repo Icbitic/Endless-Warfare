@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-umbrella",
+  "native_size": [
+    34,
+    26
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    17,
+    26
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-umbrella/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-umbrella/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-umbrella/ground-ambient.png",
+    "origin": [
+      -36,
+      -36
+    ]
+  },
+  "source_sha256": "f941fcb5e6b3e83ec2a6a1f28fe6a0704de97d325aa3348b4c7214bbb5e42b6a",
+  "native_rgba_sha256": "6bbfdd06f58ecb88b1ec3aad1166f2dc04f93e2612bbc3b3701e6b9b478e78b8",
+  "daylight_pigment": true
+}

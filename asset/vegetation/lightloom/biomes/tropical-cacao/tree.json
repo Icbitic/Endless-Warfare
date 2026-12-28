@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:tropical-cacao",
+  "native_size": [
+    38,
+    37
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    17,
+    37
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/tropical-cacao/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/tropical-cacao/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/tropical-cacao/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "2e80ce971e7f1eeee0acc2d6a05e08a0d6844cb285944e244815689bdddfaeeb",
+  "native_rgba_sha256": "c5ad17ccfbc9db7c6bc9d001954515cb4799ac2953d8fa6b73be56ffead20a02",
+  "daylight_pigment": true
+}

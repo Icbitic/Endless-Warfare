@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "biome:acacia",
+  "native_size": [
+    40,
+    29
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    19,
+    29
+  ],
+  "art": "res://asset/vegetation/lightloom/biomes/acacia/art.png",
+  "geometry": "res://asset/vegetation/lightloom/biomes/acacia/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 2.0,
+  "neighbour_probe_margin_native": 4.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/lightloom/biomes/acacia/ground-ambient.png",
+    "origin": [
+      -40,
+      -40
+    ]
+  },
+  "source_sha256": "e72308b68cc0fb91206c119bc9f0fac16ac1fc933f8356eb7cebf41a247de2ac",
+  "native_rgba_sha256": "4cbf33d8e64b18fd40b8537a8d72561c8e06ee28cfb86379c356fc12ef52a03d",
+  "daylight_pigment": true
+}
