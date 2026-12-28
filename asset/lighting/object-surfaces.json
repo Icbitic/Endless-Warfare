@@ -1,0 +1,69 @@
+{
+  "bindings": {
+    "none": "none",
+    "core:wall": "none",
+    "core:fence": "beams",
+    "core:dead_tree": "stems",
+    "core:bush": "shrubs",
+    "core:young_crops": "crops",
+    "core:ripe_crops": "ripe_crops"
+  },
+  "profiles": {
+    "shrubs": {
+      "shape": "canopy",
+      "lobes": [
+        [
+          0.5,
+          0.53,
+          0.43,
+          0.44,
+          0.36
+        ],
+        [
+          0.32,
+          0.48,
+          0.27,
+          0.29,
+          0.24
+        ],
+        [
+          0.69,
+          0.48,
+          0.27,
+          0.29,
+          0.24
+        ]
+      ]
+    },
+    "stems": {
+      "shape": "stems"
+    },
+    "beams": {
+      "shape": "beams"
+    },
+    "crops": {
+      "shape": "canopy",
+      "lobes": [
+        [
+          0.5,
+          0.26,
+          0.48,
+          0.3,
+          0.38
+        ]
+      ]
+    },
+    "ripe_crops": {
+      "shape": "canopy",
+      "lobes": [
+        [
+          0.5,
+          0.26,
+          0.48,
+          0.3,
+          0.38
+        ]
+      ]
+    }
+  }
+}
