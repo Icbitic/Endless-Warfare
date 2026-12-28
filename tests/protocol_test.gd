@@ -1,7 +1,10 @@
 extends SceneTree
 
 func _initialize():
-	assert(GameProtocol.VERSION == 3)
+	assert(GameProtocol.VERSION == 6)
+	assert(GameProtocol.chunk_coords([-31249999, 31249999]))
+	assert(not GameProtocol.chunk_coords([31250000, 0]))
+	assert(not GameProtocol.chunk_coords([0.5, 0]))
 	assert(GameProtocol.command_shape({"type": "place_tile", "position": [-1, 0], "tile": 5}))
 	assert(not GameProtocol.command_shape({"type": "place_tile", "position": [-1, 0]}))
 	assert(not GameProtocol.command_shape({"type": "place_tile", "position": [-1, 0], "tile": 5, "admin": true}))

@@ -1,46 +1,48 @@
 class_name ContentCatalog
 extends RefCounted
 
-# Built-in immutable definitions shared by generation and presentation.
-var _definitions: Array[Dictionary] = []
-var _ids: Dictionary = {}
-var _fingerprint: String
-
-func _init() -> void:
-	for tile in range(TileCatalog.DEFINITIONS.size()):
-		var entry: Array = TileCatalog.DEFINITIONS[tile]
-		var id = "core:" + String(entry[0]).to_lower()
-		var ground = entry[1] == WorldTypes.Layer.TERRAIN and tile != WorldTypes.Tile.WATER
-		_ids[id] = tile
-		_definitions.append({"id": id, "name": entry[0], "layer": entry[1],
-			"walkable": ground or tile == WorldTypes.Tile.BRIDGE, "supports_objects": ground,
-			"blocks_movement": entry[1] in [WorldTypes.Layer.FENCE, WorldTypes.Layer.WALL],
-			"supports_bridges": tile == WorldTypes.Tile.WATER, "spans_water": tile == WorldTypes.Tile.BRIDGE})
-	_fingerprint = DataChecks.digest(_definitions)
+# No per-world copies, inferred behavior, resource loading or JSON parsing.
+# The content compiler validates these immutable tables for both runtimes.
+const Flag = BuiltinContent.Flag
 
 static func built_in() -> ContentCatalog:
 	return ContentCatalog.new()
 
 func resolve(id: String) -> int:
-	return _ids.get(id, -1)
+	return BuiltinContent.IDS.get(id, -1)
 
 func is_valid(tile: int) -> bool:
-	return tile >= 0 and tile < _definitions.size()
+	return tile >= 0 and tile < BuiltinContent.RECORDS.size()
 
 func layer_for(tile: int) -> int:
-	return int(_definitions[tile].layer) if is_valid(tile) else -1
+	return BuiltinContent.LAYERS[tile] if is_valid(tile) else -1
+
+func source_for(tile: int) -> int:
+	return BuiltinContent.RECORDS[tile].visual.source if is_valid(tile) else -1
+
+func visual_layer_for(tile: int) -> int:
+	return BuiltinContent.RECORDS[tile].visual.atlas_layer if is_valid(tile) else -1
+
+func visual_for(tile: int) -> Dictionary:
+	return BuiltinContent.RECORDS[tile].visual if is_valid(tile) else {}
+
+func shadow_profiles() -> Dictionary:
+	return BuiltinContent.SHADOW_PROFILES
 
 func id_for(tile: int) -> String:
-	return _definitions[tile].id if is_valid(tile) else ""
+	return BuiltinContent.RECORDS[tile].id if is_valid(tile) else ""
 
 func name_for(tile: int) -> String:
-	return _definitions[tile].name if is_valid(tile) else "UNKNOWN"
+	return BuiltinContent.RECORDS[tile].key if is_valid(tile) else "UNKNOWN"
 
-func flag(tile: int, key: String) -> bool:
-	return bool(_definitions[tile].get(key, false)) if is_valid(tile) else false
+func has_flag(tile: int, flag: int) -> bool:
+	return is_valid(tile) and (BuiltinContent.FLAGS[tile] & flag) != 0
 
 func count() -> int:
-	return _definitions.size()
+	return BuiltinContent.RECORDS.size()
 
 func fingerprint() -> String:
-	return _fingerprint
+	return BuiltinContent.FINGERPRINT
+
+func rules_hash() -> String:
+	return BuiltinContent.RULES_HASH

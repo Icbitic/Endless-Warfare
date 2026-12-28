@@ -16,10 +16,10 @@ for name, rule in spec['commands'].items():
     fields = ' && '.join(f'it.key() != "{key}"' for key in allowed)
     cpp += [f'    if (c["type"] == "{name}") {{', f'        if (!({check})) return false;', f'        for (auto it = c.begin(); it != c.end(); ++it) if ({fields}) return false;', '        return true;', '    }']
 cpp += ['    return false;', '}', 'inline bool retryable(const std::string &code) {', '    return ' + ' || '.join(f'code == "{key}"' for key, value in spec['errors'].items() if value) + ';', '}', '}', '']
-gd += ['', 'const RETRYABLE = ' + json.dumps(spec['errors']), 'const COMMANDS = ' + json.dumps(spec['commands']), '', 'static func command_shape(command: Variant) -> bool:', '\tif not command is Dictionary or not COMMANDS.has(command.get("type")):', '\t\treturn false', '\tvar rule: Dictionary = COMMANDS[command.type]', '\tfor key in rule.required:', '\t\tif not command.has(key):', '\t\t\treturn false', '\tfor key in command:', '\t\tif key not in rule.required and key not in rule.optional:', '\t\t\treturn false', '\treturn true', '', 'static func failure(code: String, message: String) -> Dictionary:', '\treturn {"ok": false, "code": code, "error": message, "retryable": RETRYABLE.get(code, false)}', '']
+gd += ['', 'const RETRYABLE = ' + json.dumps(spec['errors']), 'const COMMANDS = ' + json.dumps(spec['commands']), '', 'static func command_shape(command: Variant) -> bool:', '\tif not command is Dictionary or not COMMANDS.has(command.get("type")):', '\t\treturn false', '\tvar rule: Dictionary = COMMANDS[command.type]', '\tfor key in rule.required:', '\t\tif not command.has(key):', '\t\t\treturn false', '\tfor key in command:', '\t\tif key not in rule.required and key not in rule.optional:', '\t\t\treturn false', '\treturn true', '', 'static func chunk_coords(value: Variant) -> bool:', '\tvar limit = COORDINATE / WorldTypes.CHUNK_SIZE - 1', '\treturn DataChecks.pair(value, -limit, limit, true)', '', 'static func failure(code: String, message: String) -> Dictionary:', '\treturn {"ok": false, "code": code, "error": message, "retryable": RETRYABLE.get(code, false)}', '']
 for path, content in [(ROOT/'native/src/protocol.hpp', '\n'.join(cpp)), (ROOT/'core/network/game_protocol.gd', '\n'.join(gd))]:
     if '--check' in sys.argv:
         if not path.exists() or path.read_text() != content:
             raise SystemExit(f'Generated contract differs: {path}')
-    else:
+    elif not path.exists() or path.read_text() != content:
         path.write_text(content)

@@ -1,0 +1,1707 @@
+{
+  "layers": [
+    "terrain",
+    "path",
+    "floor",
+    "fence",
+    "wall",
+    "plant",
+    "roof"
+  ],
+  "flags": [
+    "walkable",
+    "supports_objects",
+    "blocks_movement",
+    "supports_bridges",
+    "spans_water",
+    "land",
+    "gentle_shore",
+    "clears_overlays",
+    "sandy_substrate",
+    "requires_simulation",
+    "provides_shelter"
+  ],
+  "shadow_profiles": {
+    "none": {
+      "anchor": [
+        4,
+        7
+      ],
+      "parts": []
+    },
+    "core:fence": {
+      "anchor": [
+        4,
+        7
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            2.5,
+            0
+          ],
+          "size": [
+            2,
+            5,
+            2
+          ]
+        },
+        {
+          "kind": "connected_box",
+          "center": [
+            2,
+            3.5,
+            0
+          ],
+          "size": [
+            4,
+            0.75,
+            0.25
+          ]
+        },
+        {
+          "kind": "connected_box",
+          "center": [
+            2,
+            1.5,
+            0
+          ],
+          "size": [
+            4,
+            0.75,
+            0.25
+          ]
+        }
+      ]
+    },
+    "core:wall": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            2.5,
+            0
+          ],
+          "size": [
+            8,
+            5,
+            8
+          ]
+        }
+      ]
+    },
+    "core:dead_tree": {
+      "anchor": [
+        4,
+        8
+      ],
+      "parts": [
+        {
+          "kind": "sprite",
+          "height": 12
+        }
+      ]
+    },
+    "core:bush": {
+      "anchor": [
+        4,
+        8
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            0.5,
+            0
+          ],
+          "size": [
+            2,
+            1,
+            2
+          ]
+        },
+        {
+          "kind": "shrub",
+          "height": 16,
+          "width": [
+            16,
+            16
+          ]
+        }
+      ]
+    },
+    "core:young_crops": {
+      "anchor": [
+        4,
+        8
+      ],
+      "parts": [
+        {
+          "kind": "sprite",
+          "height": 2
+        }
+      ]
+    },
+    "core:ripe_crops": {
+      "anchor": [
+        4,
+        8
+      ],
+      "parts": [
+        {
+          "kind": "sprite",
+          "height": 3
+        }
+      ]
+    },
+    "core:roof_panel": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            0
+          ],
+          "size": [
+            8,
+            0.5,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_n": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            -1,
+            5.25,
+            0
+          ],
+          "size": [
+            6,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            3,
+            5.25,
+            1
+          ],
+          "size": [
+            2,
+            0.5,
+            6
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_e": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            1
+          ],
+          "size": [
+            8,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            -1,
+            5.25,
+            -3
+          ],
+          "size": [
+            6,
+            0.5,
+            2
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_s": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            1,
+            5.25,
+            0
+          ],
+          "size": [
+            6,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            -3,
+            5.25,
+            -1
+          ],
+          "size": [
+            2,
+            0.5,
+            6
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_w": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            -1
+          ],
+          "size": [
+            8,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            1,
+            5.25,
+            3
+          ],
+          "size": [
+            6,
+            0.5,
+            2
+          ]
+        }
+      ]
+    },
+    "core:roof_rafter_ew": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        }
+      ]
+    },
+    "core:roof_rafter_ns": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_rafter_cross": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_panel_ew": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            0
+          ],
+          "size": [
+            8,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        }
+      ]
+    },
+    "core:roof_panel_ns": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            0
+          ],
+          "size": [
+            8,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_panel_cross": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            0
+          ],
+          "size": [
+            8,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_n_ew": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            -1,
+            5.25,
+            0
+          ],
+          "size": [
+            6,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            3,
+            5.25,
+            1
+          ],
+          "size": [
+            2,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_n_ns": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            -1,
+            5.25,
+            0
+          ],
+          "size": [
+            6,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            3,
+            5.25,
+            1
+          ],
+          "size": [
+            2,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_n_cross": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            -1,
+            5.25,
+            0
+          ],
+          "size": [
+            6,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            3,
+            5.25,
+            1
+          ],
+          "size": [
+            2,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_e_ew": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            1
+          ],
+          "size": [
+            8,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            -1,
+            5.25,
+            -3
+          ],
+          "size": [
+            6,
+            0.5,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_e_ns": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            1
+          ],
+          "size": [
+            8,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            -1,
+            5.25,
+            -3
+          ],
+          "size": [
+            6,
+            0.5,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_e_cross": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            1
+          ],
+          "size": [
+            8,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            -1,
+            5.25,
+            -3
+          ],
+          "size": [
+            6,
+            0.5,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_s_ew": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            1,
+            5.25,
+            0
+          ],
+          "size": [
+            6,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            -3,
+            5.25,
+            -1
+          ],
+          "size": [
+            2,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_s_ns": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            1,
+            5.25,
+            0
+          ],
+          "size": [
+            6,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            -3,
+            5.25,
+            -1
+          ],
+          "size": [
+            2,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_s_cross": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            1,
+            5.25,
+            0
+          ],
+          "size": [
+            6,
+            0.5,
+            8
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            -3,
+            5.25,
+            -1
+          ],
+          "size": [
+            2,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_w_ew": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            -1
+          ],
+          "size": [
+            8,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            1,
+            5.25,
+            3
+          ],
+          "size": [
+            6,
+            0.5,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_w_ns": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            -1
+          ],
+          "size": [
+            8,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            1,
+            5.25,
+            3
+          ],
+          "size": [
+            6,
+            0.5,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    },
+    "core:roof_broken_w_cross": {
+      "anchor": [
+        4,
+        4
+      ],
+      "parts": [
+        {
+          "kind": "box",
+          "center": [
+            0,
+            5.25,
+            -1
+          ],
+          "size": [
+            8,
+            0.5,
+            6
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            1,
+            5.25,
+            3
+          ],
+          "size": [
+            6,
+            0.5,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            8,
+            3,
+            2
+          ]
+        },
+        {
+          "kind": "box",
+          "center": [
+            0,
+            3.5,
+            0
+          ],
+          "size": [
+            2,
+            3,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "tiles": [
+    {
+      "value": 0,
+      "id": "core:land",
+      "key": "LAND",
+      "layer": "terrain",
+      "flags": [
+        "land",
+        "walkable",
+        "supports_objects"
+      ],
+      "visual": {
+        "kind": "terrain",
+        "source": 0,
+        "material": "grass",
+        "meadow_density": 0.9
+      }
+    },
+    {
+      "value": 1,
+      "id": "core:water",
+      "key": "WATER",
+      "layer": "terrain",
+      "flags": [
+        "supports_bridges"
+      ],
+      "visual": {
+        "kind": "terrain",
+        "source": 1,
+        "material": "water"
+      }
+    },
+    {
+      "value": 2,
+      "id": "core:dirt_road",
+      "key": "DIRT_ROAD",
+      "layer": "path",
+      "flags": [],
+      "visual": {
+        "kind": "atlas",
+        "source": 0,
+        "connection_group": "road",
+        "connects_to": [
+          "road",
+          "bridge"
+        ]
+      }
+    },
+    {
+      "value": 3,
+      "id": "core:stone_road",
+      "key": "STONE_ROAD",
+      "layer": "path",
+      "flags": [],
+      "visual": {
+        "kind": "atlas",
+        "source": 1,
+        "connection_group": "road",
+        "connects_to": [
+          "road",
+          "bridge"
+        ]
+      }
+    },
+    {
+      "value": 4,
+      "id": "core:cement_road",
+      "key": "CEMENT_ROAD",
+      "layer": "path",
+      "flags": [],
+      "visual": {
+        "kind": "atlas",
+        "source": 2
+      }
+    },
+    {
+      "value": 5,
+      "id": "core:clean_floor",
+      "key": "CLEAN_FLOOR",
+      "layer": "floor",
+      "flags": [],
+      "visual": {
+        "kind": "atlas",
+        "source": 0
+      }
+    },
+    {
+      "value": 6,
+      "id": "core:cracked_floor",
+      "key": "CRACKED_FLOOR",
+      "layer": "floor",
+      "flags": [],
+      "visual": {
+        "kind": "atlas",
+        "source": 1
+      }
+    },
+    {
+      "value": 7,
+      "id": "core:cracked_floor2",
+      "key": "CRACKED_FLOOR2",
+      "layer": "floor",
+      "flags": [],
+      "visual": {
+        "kind": "atlas",
+        "source": 2
+      }
+    },
+    {
+      "value": 8,
+      "id": "core:fence",
+      "key": "FENCE",
+      "layer": "fence",
+      "flags": [
+        "blocks_movement"
+      ],
+      "visual": {
+        "kind": "atlas",
+        "source": 0,
+        "shadow": "core:fence"
+      }
+    },
+    {
+      "value": 9,
+      "id": "core:wall",
+      "key": "WALL",
+      "layer": "wall",
+      "flags": [
+        "blocks_movement",
+        "clears_overlays"
+      ],
+      "visual": {
+        "kind": "atlas",
+        "source": 0,
+        "shadow": "core:wall"
+      }
+    },
+    {
+      "value": 10,
+      "id": "core:tree",
+      "key": "TREE",
+      "layer": "plant",
+      "flags": [],
+      "visual": {
+        "kind": "mesh",
+        "source": -1,
+        "mesh": "woodland:tree",
+        "shadow": "none"
+      }
+    },
+    {
+      "value": 11,
+      "id": "core:dead_tree",
+      "key": "DEAD_TREE",
+      "layer": "plant",
+      "flags": [],
+      "visual": {
+        "kind": "sprite",
+        "source": 1,
+        "shadow": "core:dead_tree",
+        "region": [
+          88,
+          24,
+          8,
+          16
+        ]
+      }
+    },
+    {
+      "value": 12,
+      "id": "core:bush",
+      "key": "BUSH",
+      "layer": "plant",
+      "flags": [],
+      "visual": {
+        "kind": "sprite",
+        "source": 2,
+        "shadow": "core:bush",
+        "region": [
+          96,
+          24,
+          8,
+          8
+        ],
+        "spatial_bush": true
+      }
+    },
+    {
+      "value": 13,
+      "id": "core:mud",
+      "key": "MUD",
+      "layer": "terrain",
+      "flags": [
+        "land",
+        "walkable",
+        "supports_objects"
+      ],
+      "visual": {
+        "kind": "terrain",
+        "source": 3,
+        "material": "mud",
+        "atlas_layer": "path"
+      }
+    },
+    {
+      "value": 14,
+      "id": "core:bridge",
+      "key": "BRIDGE",
+      "layer": "path",
+      "flags": [
+        "walkable",
+        "spans_water"
+      ],
+      "visual": {
+        "kind": "bridge",
+        "source": -1,
+        "connection_group": "bridge",
+        "connects_to": [
+          "bridge"
+        ]
+      }
+    },
+    {
+      "value": 15,
+      "id": "core:tilled_soil",
+      "key": "TILLED_SOIL",
+      "layer": "floor",
+      "flags": [],
+      "visual": {
+        "kind": "farm_row",
+        "source": -1,
+        "row_stage": 0,
+        "connection_group": "field",
+        "connects_to": [
+          "field"
+        ]
+      }
+    },
+    {
+      "value": 16,
+      "id": "core:young_crops",
+      "key": "YOUNG_CROPS",
+      "layer": "plant",
+      "flags": [
+        "requires_simulation"
+      ],
+      "visual": {
+        "kind": "farm_row",
+        "source": -1,
+        "row_stage": 1,
+        "connection_group": "field",
+        "connects_to": [
+          "field"
+        ],
+        "shadow": "core:young_crops"
+      }
+    },
+    {
+      "value": 17,
+      "id": "core:ripe_crops",
+      "key": "RIPE_CROPS",
+      "layer": "plant",
+      "flags": [],
+      "visual": {
+        "kind": "farm_row",
+        "source": -1,
+        "row_stage": 2,
+        "connection_group": "field",
+        "connects_to": [
+          "field"
+        ],
+        "shadow": "core:ripe_crops"
+      }
+    },
+    {
+      "value": 18,
+      "id": "core:sand",
+      "key": "SAND",
+      "layer": "terrain",
+      "flags": [
+        "land",
+        "walkable",
+        "supports_objects",
+        "gentle_shore",
+        "sandy_substrate"
+      ],
+      "visual": {
+        "kind": "terrain",
+        "source": -1,
+        "material": "sand"
+      }
+    },
+    {
+      "value": 19,
+      "id": "core:roof_panel",
+      "key": "ROOF_PANEL",
+      "layer": "roof",
+      "flags": [
+        "provides_shelter"
+      ],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_panel"
+      }
+    },
+    {
+      "value": 20,
+      "id": "core:roof_broken_n",
+      "key": "ROOF_BROKEN_N",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_n"
+      }
+    },
+    {
+      "value": 21,
+      "id": "core:roof_broken_e",
+      "key": "ROOF_BROKEN_E",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_e"
+      }
+    },
+    {
+      "value": 22,
+      "id": "core:roof_broken_s",
+      "key": "ROOF_BROKEN_S",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_s"
+      }
+    },
+    {
+      "value": 23,
+      "id": "core:roof_broken_w",
+      "key": "ROOF_BROKEN_W",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_w"
+      }
+    },
+    {
+      "value": 24,
+      "id": "core:roof_rafter_ew",
+      "key": "ROOF_RAFTER_EW",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_rafter_ew"
+      }
+    },
+    {
+      "value": 25,
+      "id": "core:roof_rafter_ns",
+      "key": "ROOF_RAFTER_NS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_rafter_ns"
+      }
+    },
+    {
+      "value": 26,
+      "id": "core:roof_rafter_cross",
+      "key": "ROOF_RAFTER_CROSS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_rafter_cross"
+      }
+    },
+    {
+      "value": 27,
+      "id": "core:roof_panel_ew",
+      "key": "ROOF_PANEL_EW",
+      "layer": "roof",
+      "flags": [
+        "provides_shelter"
+      ],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_panel_ew"
+      }
+    },
+    {
+      "value": 28,
+      "id": "core:roof_panel_ns",
+      "key": "ROOF_PANEL_NS",
+      "layer": "roof",
+      "flags": [
+        "provides_shelter"
+      ],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_panel_ns"
+      }
+    },
+    {
+      "value": 29,
+      "id": "core:roof_panel_cross",
+      "key": "ROOF_PANEL_CROSS",
+      "layer": "roof",
+      "flags": [
+        "provides_shelter"
+      ],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_panel_cross"
+      }
+    },
+    {
+      "value": 30,
+      "id": "core:roof_broken_n_ew",
+      "key": "ROOF_BROKEN_N_EW",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_n_ew"
+      }
+    },
+    {
+      "value": 31,
+      "id": "core:roof_broken_n_ns",
+      "key": "ROOF_BROKEN_N_NS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_n_ns"
+      }
+    },
+    {
+      "value": 32,
+      "id": "core:roof_broken_n_cross",
+      "key": "ROOF_BROKEN_N_CROSS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_n_cross"
+      }
+    },
+    {
+      "value": 33,
+      "id": "core:roof_broken_e_ew",
+      "key": "ROOF_BROKEN_E_EW",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_e_ew"
+      }
+    },
+    {
+      "value": 34,
+      "id": "core:roof_broken_e_ns",
+      "key": "ROOF_BROKEN_E_NS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_e_ns"
+      }
+    },
+    {
+      "value": 35,
+      "id": "core:roof_broken_e_cross",
+      "key": "ROOF_BROKEN_E_CROSS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_e_cross"
+      }
+    },
+    {
+      "value": 36,
+      "id": "core:roof_broken_s_ew",
+      "key": "ROOF_BROKEN_S_EW",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_s_ew"
+      }
+    },
+    {
+      "value": 37,
+      "id": "core:roof_broken_s_ns",
+      "key": "ROOF_BROKEN_S_NS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_s_ns"
+      }
+    },
+    {
+      "value": 38,
+      "id": "core:roof_broken_s_cross",
+      "key": "ROOF_BROKEN_S_CROSS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_s_cross"
+      }
+    },
+    {
+      "value": 39,
+      "id": "core:roof_broken_w_ew",
+      "key": "ROOF_BROKEN_W_EW",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_w_ew"
+      }
+    },
+    {
+      "value": 40,
+      "id": "core:roof_broken_w_ns",
+      "key": "ROOF_BROKEN_W_NS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_w_ns"
+      }
+    },
+    {
+      "value": 41,
+      "id": "core:roof_broken_w_cross",
+      "key": "ROOF_BROKEN_W_CROSS",
+      "layer": "roof",
+      "flags": [],
+      "visual": {
+        "kind": "roof",
+        "source": -1,
+        "shadow": "core:roof_broken_w_cross"
+      }
+    }
+  ]
+}

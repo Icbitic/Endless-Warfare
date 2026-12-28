@@ -2,8 +2,8 @@
 class_name GameProtocol
 extends RefCounted
 
-const VERSION = 3
-const ARCHITECTURE = 3
+const VERSION = 6
+const ARCHITECTURE = 4
 const FRAME_BYTES = 1048576
 const REQUEST_BYTES = 524288
 const COORDINATE = 1000000000
@@ -11,6 +11,9 @@ const EDIT_RECORDS = 262144
 const ENTITIES = 100000
 const EDIT_PAGE = 1024
 const ENTITY_PAGE = 8
+const MAP_PAGE = 512
+const MAP_RECORDS = 262144
+const MAP_SPAN = 32768
 
 const RETRYABLE = {"invalid_request": false, "forbidden": false, "not_found": false, "fenced": true, "conflict": true, "busy": true, "timeout": true, "unavailable": true, "build_mismatch": false, "internal": false}
 const COMMANDS = {"place_tile": {"required": ["type", "position", "tile"], "optional": []}, "spawn_entity": {"required": ["type", "position", "id"], "optional": ["inventory"]}}
@@ -26,6 +29,10 @@ static func command_shape(command: Variant) -> bool:
 		if key not in rule.required and key not in rule.optional:
 			return false
 	return true
+
+static func chunk_coords(value: Variant) -> bool:
+	var limit = COORDINATE / WorldTypes.CHUNK_SIZE - 1
+	return DataChecks.pair(value, -limit, limit, true)
 
 static func failure(code: String, message: String) -> Dictionary:
 	return {"ok": false, "code": code, "error": message, "retryable": RETRYABLE.get(code, false)}
