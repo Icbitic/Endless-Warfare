@@ -221,7 +221,7 @@ vec4 sash_glass(ivec2 lookup, ivec2 p, ivec4 apertures, vec3 ink, vec2 sun, inou
 	if (sash_bar(p.x)) { return vec4(ink * (p.x == 7 ? 1.10 : 0.55),0.0); }
 	float tone = p.y == 5 ? 0.56 : (p.y == 9 ? 1.19 : 0.93);
 	if ((p.x + p.y) % 7 == 3) { tone += 0.38; }
-	vec2 face = vec2(apertures.g - apertures.b,apertures.r - apertures.a);
+	vec2 face = vec2(apertures.gr - apertures.ba);
 	vec2 warm = room_bounce(lookup,sign(face)*0.48,0);
 	vec3 sky = vec3(0.152,0.247,0.269);
 	radiance += vec3(0.54,0.245,0.042) * (warm.x+warm.y) * world_twilight.w * tone;
