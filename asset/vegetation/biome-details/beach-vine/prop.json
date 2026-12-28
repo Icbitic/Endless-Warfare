@@ -1,0 +1,24 @@
+{
+  "id": "detail:beach-vine",
+  "kind": "beach-vine",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/biome-details/beach-vine/art.png",
+  "geometry": "res://asset/vegetation/biome-details/beach-vine/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "mound",
+  "adaptive_resolution": false,
+  "region": "warm-shore"
+}

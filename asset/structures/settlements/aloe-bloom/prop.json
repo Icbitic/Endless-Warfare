@@ -1,0 +1,20 @@
+{
+  "id": "detail:aloe-bloom",
+  "kind": "aloe-bloom",
+  "native_size": [
+    32,
+    32
+  ],
+  "root": [
+    16,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/aloe-bloom/art.png",
+  "geometry": "res://asset/structures/settlements/aloe-bloom/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

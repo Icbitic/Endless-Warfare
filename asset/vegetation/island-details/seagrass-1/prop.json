@@ -1,0 +1,24 @@
+{
+  "id": "detail:seagrass-1",
+  "kind": "seagrass",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/island-details/seagrass-1/art.png",
+  "geometry": "res://asset/vegetation/island-details/seagrass-1/geometry.json",
+  "casts_shadow": false,
+  "contact_shadow": false,
+  "motion_mode": 0,
+  "physical_form": "submerged",
+  "adaptive_resolution": false,
+  "submerged": true
+}

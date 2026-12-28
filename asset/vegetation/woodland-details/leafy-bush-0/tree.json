@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "detail:leafy-bush-0",
+  "native_size": [
+    24,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "art": "res://asset/vegetation/woodland-details/leafy-bush-0/art.png",
+  "geometry": "res://asset/vegetation/woodland-details/leafy-bush-0/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 0.5,
+  "neighbour_probe_margin_native": 1.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/woodland-details/leafy-bush-0/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "db1028974da84ceed6ff4c076813450d42a9c3ccd90eebeb934f60e54c2a93d4",
+  "native_rgba_sha256": "d882a0c1b7ea61ef272e29e9684f2ce8ca0dd4ddc59501234f42014cc324f4ae",
+  "daylight_pigment": true,
+  "name": "leafy-bush"
+}

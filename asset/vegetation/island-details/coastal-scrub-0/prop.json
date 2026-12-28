@@ -1,0 +1,24 @@
+{
+  "id": "detail:coastal-scrub-0",
+  "kind": "coastal-scrub",
+  "native_size": [
+    24,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "art": "res://asset/vegetation/island-details/coastal-scrub-0/art.png",
+  "geometry": "res://asset/vegetation/island-details/coastal-scrub-0/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "plant",
+  "adaptive_resolution": false,
+  "submerged": false
+}

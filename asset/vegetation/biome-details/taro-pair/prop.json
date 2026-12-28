@@ -1,0 +1,24 @@
+{
+  "id": "detail:taro-pair",
+  "kind": "taro",
+  "native_size": [
+    24,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "art": "res://asset/vegetation/biome-details/taro-pair/art.png",
+  "geometry": "res://asset/vegetation/biome-details/taro-pair/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "plant",
+  "adaptive_resolution": false,
+  "region": "equatorial"
+}

@@ -1,0 +1,24 @@
+{
+  "id": "detail:ginger",
+  "kind": "ginger",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/biome-details/ginger/art.png",
+  "geometry": "res://asset/vegetation/biome-details/ginger/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "plant",
+  "adaptive_resolution": false,
+  "region": "equatorial"
+}

@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "detail:berry-bush-0",
+  "native_size": [
+    24,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "art": "res://asset/vegetation/woodland-details/berry-bush-0/art.png",
+  "geometry": "res://asset/vegetation/woodland-details/berry-bush-0/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 0.5,
+  "neighbour_probe_margin_native": 1.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/woodland-details/berry-bush-0/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "595992b922a3080ed98aed13651850dfc06fa4ffadf6eba7750411e399ec8fbf",
+  "native_rgba_sha256": "f0738909a281560eee47caded580ef0c6bb0e6a0293c22bb655a1302acc4b69e",
+  "daylight_pigment": true,
+  "name": "berry-bush"
+}
