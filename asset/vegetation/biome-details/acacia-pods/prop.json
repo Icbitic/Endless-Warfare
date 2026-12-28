@@ -1,0 +1,24 @@
+{
+  "id": "detail:acacia-pods",
+  "kind": "acacia-pods",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/biome-details/acacia-pods/art.png",
+  "geometry": "res://asset/vegetation/biome-details/acacia-pods/geometry.json",
+  "casts_shadow": false,
+  "contact_shadow": false,
+  "motion_mode": 0,
+  "physical_form": "flat",
+  "adaptive_resolution": false,
+  "region": "subtropical"
+}

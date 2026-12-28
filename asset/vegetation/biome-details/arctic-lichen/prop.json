@@ -1,0 +1,24 @@
+{
+  "id": "detail:arctic-lichen",
+  "kind": "arctic-lichen",
+  "native_size": [
+    8,
+    8
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    4,
+    8
+  ],
+  "art": "res://asset/vegetation/biome-details/arctic-lichen/art.png",
+  "geometry": "res://asset/vegetation/biome-details/arctic-lichen/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "mound",
+  "adaptive_resolution": false,
+  "region": "polar"
+}

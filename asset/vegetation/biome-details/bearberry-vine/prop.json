@@ -1,0 +1,24 @@
+{
+  "id": "detail:bearberry-vine",
+  "kind": "bearberry",
+  "native_size": [
+    32,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    16,
+    32
+  ],
+  "art": "res://asset/vegetation/biome-details/bearberry-vine/art.png",
+  "geometry": "res://asset/vegetation/biome-details/bearberry-vine/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "mound",
+  "adaptive_resolution": false,
+  "region": "cold-polar"
+}

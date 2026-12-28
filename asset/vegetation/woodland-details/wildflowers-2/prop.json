@@ -1,0 +1,19 @@
+{
+  "id": "detail:wildflowers-2",
+  "kind": "wildflowers",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/woodland-details/wildflowers-2/art.png",
+  "geometry": "res://asset/vegetation/woodland-details/wildflowers-2/geometry.json",
+  "adaptive_resolution": false
+}
