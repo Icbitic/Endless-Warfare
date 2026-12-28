@@ -92,7 +92,14 @@ def main():
         owner.send('add_client')
         clients = owner.wait(lambda s: len(s.get('clients', [])) == 2)
         check(clients['clients'] == [2, 3], 'extra clients use separate stable player profiles')
-        identities = Path.home() / 'Library/Application Support/.endlesswarfare/identities'
+        # Godot resolves the project's custom user:// directory under the OS data path.
+        if sys.platform == 'darwin':
+            data = Path.home() / 'Library/Application Support'
+        elif sys.platform == 'win32':
+            data = Path(os.environ['APPDATA'])
+        else:
+            data = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
+        identities = data / '.endlesswarfare' / 'identities'
         homes = []
         for number in [2, 3]:
             token_path = identities / f'editor-player-{number}.identity'
