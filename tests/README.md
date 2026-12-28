@@ -32,8 +32,9 @@ fixtures exclude procedural habitat that their CPU reference does not model.
 
 Run graphics tests locally with `python3 tools/validate.py --visual-smoke` for
 the short selection in `suites.json` or `--visual-only` for the full suite.
-GitHub Actions runs Godot headlessly and uploads its nested logs and JSON
-reports. Rendered captures stay on the local machine.
+Pushes and pull requests run repository and native checks. A manual run of
+**Correctness** also runs the full headless Linux suite and uploads its
+logs and JSON reports. Rendered captures stay on the local machine.
 
 Architecture checks include exact baked/source mesh parity, typed presentation
 inputs, atomic map paging, stale-response fencing, real rendered edits after

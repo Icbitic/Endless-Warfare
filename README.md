@@ -87,7 +87,9 @@ python3 tools/validate.py
 python3 tools/check_native.py --sanitizer thread
 ```
 
-Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental persistence, SQL rollback, terminated database sessions, repeated mailbox overload, late replies, sanitizer workloads, randomized geography, shared generation budgets, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts, a restarted gateway and database crash/recovery through lease expiry. GitHub Actions runs repository checks, the native sanitizer matrix and the full headless Godot validator.
+Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental persistence, SQL rollback, terminated database sessions, repeated mailbox overload, late replies, sanitizer workloads, randomized geography, shared generation budgets, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts, a restarted gateway and database crash/recovery through lease expiry.
+
+Pushes and pull requests run repository checks and the native sanitizer matrix. For the full headless Linux game and multiplayer tests, choose **Actions → Correctness → Run workflow** on GitHub.
 
 Run graphics tests locally in a graphical session. Use `python3 tools/validate.py --visual-smoke` for a quick check or `python3 tools/validate.py --visual-only` for the full rendering suite.
 
