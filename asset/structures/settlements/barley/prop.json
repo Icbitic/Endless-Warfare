@@ -1,0 +1,20 @@
+{
+  "id": "detail:barley",
+  "kind": "barley",
+  "native_size": [
+    24,
+    24
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/barley/art.png",
+  "geometry": "res://asset/structures/settlements/barley/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

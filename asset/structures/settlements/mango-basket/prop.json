@@ -1,0 +1,20 @@
+{
+  "id": "detail:mango-basket",
+  "kind": "mango-basket",
+  "native_size": [
+    24,
+    24
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/mango-basket/art.png",
+  "geometry": "res://asset/structures/settlements/mango-basket/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

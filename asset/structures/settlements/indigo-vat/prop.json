@@ -1,0 +1,20 @@
+{
+  "id": "detail:indigo-vat",
+  "kind": "indigo-vat",
+  "native_size": [
+    40,
+    40
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/indigo-vat/art.png",
+  "geometry": "res://asset/structures/settlements/indigo-vat/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

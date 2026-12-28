@@ -1,0 +1,20 @@
+{
+  "id": "detail:dye-rail",
+  "kind": "dye-rail",
+  "native_size": [
+    32,
+    32
+  ],
+  "root": [
+    16,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/dye-rail/art.png",
+  "geometry": "res://asset/structures/settlements/dye-rail/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

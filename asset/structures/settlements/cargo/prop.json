@@ -1,0 +1,20 @@
+{
+  "id": "detail:cargo",
+  "kind": "cargo",
+  "native_size": [
+    40,
+    40
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/cargo/art.png",
+  "geometry": "res://asset/structures/settlements/cargo/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

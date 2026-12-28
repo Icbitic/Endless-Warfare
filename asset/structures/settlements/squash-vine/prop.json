@@ -1,0 +1,20 @@
+{
+  "id": "detail:squash-vine",
+  "kind": "squash-vine",
+  "native_size": [
+    24,
+    24
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/squash-vine/art.png",
+  "geometry": "res://asset/structures/settlements/squash-vine/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

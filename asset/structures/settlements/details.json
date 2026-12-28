@@ -1,0 +1,1000 @@
+{
+  "schema_version": 1,
+  "native_cell": [
+    16,
+    16
+  ],
+  "adaptive_resolution": false,
+  "variants": [
+    {
+      "name": "mudpot",
+      "kind": "mudpot",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/mudpot/prop.json"
+    },
+    {
+      "name": "salt-crust",
+      "kind": "salt-crust",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/salt-crust/prop.json"
+    },
+    {
+      "name": "hoodoo",
+      "kind": "hoodoo",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/hoodoo/prop.json"
+    },
+    {
+      "name": "scree",
+      "kind": "scree",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/scree/prop.json"
+    },
+    {
+      "name": "pillow-lava",
+      "kind": "pillow-lava",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/pillow-lava/prop.json"
+    },
+    {
+      "name": "erratic",
+      "kind": "erratic",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/erratic/prop.json"
+    },
+    {
+      "name": "ice-lens",
+      "kind": "ice-lens",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/ice-lens/prop.json"
+    },
+    {
+      "name": "fossil",
+      "kind": "fossil",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/fossil/prop.json"
+    },
+    {
+      "name": "baker-stall",
+      "kind": "baker-stall",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/baker-stall/prop.json"
+    },
+    {
+      "name": "cloth-stall",
+      "kind": "cloth-stall",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/cloth-stall/prop.json"
+    },
+    {
+      "name": "fruit-stall",
+      "kind": "fruit-stall",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/fruit-stall/prop.json"
+    },
+    {
+      "name": "palm-stall",
+      "kind": "palm-stall",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/palm-stall/prop.json"
+    },
+    {
+      "name": "potter-stall",
+      "kind": "potter-stall",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/potter-stall/prop.json"
+    },
+    {
+      "name": "nurse-log",
+      "kind": "nurse-log",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/nurse-log/prop.json"
+    },
+    {
+      "name": "nurse-log-fallen",
+      "kind": "nurse-log",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/nurse-log-fallen/prop.json"
+    },
+    {
+      "name": "nurse-log-fork",
+      "kind": "nurse-log",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/nurse-log-fork/prop.json"
+    },
+    {
+      "name": "trail-tent",
+      "kind": "trail-tent",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/trail-tent/prop.json"
+    },
+    {
+      "name": "trail-tent-fly",
+      "kind": "trail-tent",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/trail-tent-fly/prop.json"
+    },
+    {
+      "name": "trail-tent-blue",
+      "kind": "trail-tent",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/trail-tent-blue/prop.json"
+    },
+    {
+      "name": "survey-tripod",
+      "kind": "survey-tripod",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/survey-tripod/prop.json"
+    },
+    {
+      "name": "survey-tripod-level",
+      "kind": "survey-tripod",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/survey-tripod-level/prop.json"
+    },
+    {
+      "name": "survey-tripod-ring",
+      "kind": "survey-tripod",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/survey-tripod-ring/prop.json"
+    },
+    {
+      "name": "ice-samples",
+      "kind": "ice-samples",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/ice-samples/prop.json"
+    },
+    {
+      "name": "windsock",
+      "kind": "windsock",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/windsock/prop.json"
+    },
+    {
+      "name": "flag-cairn",
+      "kind": "flag-cairn",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/flag-cairn/prop.json"
+    },
+    {
+      "name": "herbarium",
+      "kind": "herbarium",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/herbarium/prop.json"
+    },
+    {
+      "name": "apples",
+      "kind": "apples",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/apples/prop.json"
+    },
+    {
+      "name": "mango-basket",
+      "kind": "mango-basket",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/mango-basket/prop.json"
+    },
+    {
+      "name": "linens",
+      "kind": "linens",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/linens/prop.json"
+    },
+    {
+      "name": "barrel",
+      "kind": "barrel",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/barrel/prop.json"
+    },
+    {
+      "name": "jugs",
+      "kind": "jugs",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/jugs/prop.json"
+    },
+    {
+      "name": "crate",
+      "kind": "crate",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/crate/prop.json"
+    },
+    {
+      "name": "sheaf",
+      "kind": "sheaf",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sheaf/prop.json"
+    },
+    {
+      "name": "woodpile",
+      "kind": "woodpile",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/woodpile/prop.json"
+    },
+    {
+      "name": "fire-ring",
+      "kind": "fire-ring",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/fire-ring/prop.json"
+    },
+    {
+      "name": "column",
+      "kind": "column",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/column/prop.json"
+    },
+    {
+      "name": "rubble",
+      "kind": "rubble",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/rubble/prop.json"
+    },
+    {
+      "name": "basket",
+      "kind": "basket",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/basket/prop.json"
+    },
+    {
+      "name": "coil",
+      "kind": "coil",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/coil/prop.json"
+    },
+    {
+      "name": "anchor",
+      "kind": "anchor",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/anchor/prop.json"
+    },
+    {
+      "name": "net",
+      "kind": "net",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/net/prop.json"
+    },
+    {
+      "name": "wheel",
+      "kind": "wheel",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/wheel/prop.json"
+    },
+    {
+      "name": "sign",
+      "kind": "sign",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sign/prop.json"
+    },
+    {
+      "name": "sack",
+      "kind": "sack",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sack/prop.json"
+    },
+    {
+      "name": "stool",
+      "kind": "stool",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/stool/prop.json"
+    },
+    {
+      "name": "cider-press",
+      "kind": "cider-press",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/cider-press/prop.json"
+    },
+    {
+      "name": "dye-rail",
+      "kind": "dye-rail",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/dye-rail/prop.json"
+    },
+    {
+      "name": "wood-shed",
+      "kind": "wood-shed",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/wood-shed/prop.json"
+    },
+    {
+      "name": "saw-frame",
+      "kind": "saw-frame",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/saw-frame/prop.json"
+    },
+    {
+      "name": "weather-vane",
+      "kind": "weather-vane",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/weather-vane/prop.json"
+    },
+    {
+      "name": "stall",
+      "kind": "stall",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/stall/prop.json"
+    },
+    {
+      "name": "cart",
+      "kind": "cart",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/cart/prop.json"
+    },
+    {
+      "name": "arch",
+      "kind": "arch",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/arch/prop.json"
+    },
+    {
+      "name": "thatch",
+      "kind": "thatch",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/thatch/prop.json"
+    },
+    {
+      "name": "beams",
+      "kind": "beams",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/beams/prop.json"
+    },
+    {
+      "name": "anvil",
+      "kind": "anvil",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/anvil/prop.json"
+    },
+    {
+      "name": "millstone",
+      "kind": "millstone",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/millstone/prop.json"
+    },
+    {
+      "name": "stove",
+      "kind": "stove",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/stove/prop.json"
+    },
+    {
+      "name": "table",
+      "kind": "table",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/table/prop.json"
+    },
+    {
+      "name": "shelf",
+      "kind": "shelf",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/shelf/prop.json"
+    },
+    {
+      "name": "debris",
+      "kind": "debris",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/debris/prop.json"
+    },
+    {
+      "name": "stele",
+      "kind": "stele",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/stele/prop.json"
+    },
+    {
+      "name": "flag",
+      "kind": "flag",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/flag/prop.json"
+    },
+    {
+      "name": "seat",
+      "kind": "seat",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/seat/prop.json"
+    },
+    {
+      "name": "sea-arch",
+      "kind": "sea-arch",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sea-arch/prop.json"
+    },
+    {
+      "name": "sea-arch-slant",
+      "kind": "sea-arch",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sea-arch-slant/prop.json"
+    },
+    {
+      "name": "sea-arch-low",
+      "kind": "sea-arch",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sea-arch-low/prop.json"
+    },
+    {
+      "name": "stacks-split",
+      "kind": "stacks",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/stacks-split/prop.json"
+    },
+    {
+      "name": "shelf-rock-thrift",
+      "kind": "shelf-rock",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/shelf-rock-thrift/prop.json"
+    },
+    {
+      "name": "shelf-rock-ledge",
+      "kind": "shelf-rock",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/shelf-rock-ledge/prop.json"
+    },
+    {
+      "name": "hatchet",
+      "kind": "hatchet",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/hatchet/prop.json"
+    },
+    {
+      "name": "cut-logs",
+      "kind": "cut-logs",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/cut-logs/prop.json"
+    },
+    {
+      "name": "trestle",
+      "kind": "trestle",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/trestle/prop.json"
+    },
+    {
+      "name": "steps",
+      "kind": "steps",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/steps/prop.json"
+    },
+    {
+      "name": "tool-pot",
+      "kind": "tool-pot",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/tool-pot/prop.json"
+    },
+    {
+      "name": "washtub",
+      "kind": "washtub",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/washtub/prop.json"
+    },
+    {
+      "name": "herb-pot",
+      "kind": "herb-pot",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/herb-pot/prop.json"
+    },
+    {
+      "name": "hand-pump",
+      "kind": "hand-pump",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/hand-pump/prop.json"
+    },
+    {
+      "name": "ewer",
+      "kind": "ewer",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/ewer/prop.json"
+    },
+    {
+      "name": "parcel",
+      "kind": "parcel",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/parcel/prop.json"
+    },
+    {
+      "name": "guidepost",
+      "kind": "guidepost",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/guidepost/prop.json"
+    },
+    {
+      "name": "pail",
+      "kind": "pail",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/pail/prop.json"
+    },
+    {
+      "name": "stone-lantern",
+      "kind": "stone-lantern",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/stone-lantern/prop.json"
+    },
+    {
+      "name": "kitchen-herbs",
+      "kind": "kitchen-herbs",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/kitchen-herbs/prop.json"
+    },
+    {
+      "name": "marigolds",
+      "kind": "marigolds",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/marigolds/prop.json"
+    },
+    {
+      "name": "planks",
+      "kind": "planks",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/planks/prop.json"
+    },
+    {
+      "name": "copper-still",
+      "kind": "copper-still",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/copper-still/prop.json"
+    },
+    {
+      "name": "barrow",
+      "kind": "barrow",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/barrow/prop.json"
+    },
+    {
+      "name": "votive-lamp",
+      "kind": "votive-lamp",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/votive-lamp/prop.json"
+    },
+    {
+      "name": "daisies",
+      "kind": "daisies",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/daisies/prop.json"
+    },
+    {
+      "name": "sage",
+      "kind": "sage",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sage/prop.json"
+    },
+    {
+      "name": "cabbages",
+      "kind": "cabbages",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/cabbages/prop.json"
+    },
+    {
+      "name": "taro",
+      "kind": "taro",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/taro/prop.json"
+    },
+    {
+      "name": "citrus",
+      "kind": "citrus",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/citrus/prop.json"
+    },
+    {
+      "name": "radishes",
+      "kind": "radishes",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/radishes/prop.json"
+    },
+    {
+      "name": "ladder",
+      "kind": "ladder",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/ladder/prop.json"
+    },
+    {
+      "name": "chopping-block",
+      "kind": "chopping-block",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/chopping-block/prop.json"
+    },
+    {
+      "name": "laundry",
+      "kind": "laundry",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/laundry/prop.json"
+    },
+    {
+      "name": "ivy-post",
+      "kind": "ivy-post",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/ivy-post/prop.json"
+    },
+    {
+      "name": "field-pack",
+      "kind": "field-pack",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/field-pack/prop.json"
+    },
+    {
+      "name": "beacon",
+      "kind": "beacon",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/beacon/prop.json"
+    },
+    {
+      "name": "signal",
+      "kind": "signal",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/signal/prop.json"
+    },
+    {
+      "name": "spire",
+      "kind": "spire",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/spire/prop.json"
+    },
+    {
+      "name": "basalt",
+      "kind": "basalt",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/basalt/prop.json"
+    },
+    {
+      "name": "pump",
+      "kind": "pump",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/pump/prop.json"
+    },
+    {
+      "name": "produce",
+      "kind": "produce",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/produce/prop.json"
+    },
+    {
+      "name": "urns",
+      "kind": "urns",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/urns/prop.json"
+    },
+    {
+      "name": "supper",
+      "kind": "supper",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/supper/prop.json"
+    },
+    {
+      "name": "loom",
+      "kind": "loom",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/loom/prop.json"
+    },
+    {
+      "name": "winch",
+      "kind": "winch",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/winch/prop.json"
+    },
+    {
+      "name": "casks",
+      "kind": "casks",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/casks/prop.json"
+    },
+    {
+      "name": "bread-oven",
+      "kind": "bread-oven",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/bread-oven/prop.json"
+    },
+    {
+      "name": "baking-table",
+      "kind": "baking-table",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/baking-table/prop.json"
+    },
+    {
+      "name": "indigo-vat",
+      "kind": "indigo-vat",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/indigo-vat/prop.json"
+    },
+    {
+      "name": "madder-vat",
+      "kind": "madder-vat",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/madder-vat/prop.json"
+    },
+    {
+      "name": "storm-bell",
+      "kind": "storm-bell",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/storm-bell/prop.json"
+    },
+    {
+      "name": "post-bell",
+      "kind": "post-bell",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/post-bell/prop.json"
+    },
+    {
+      "name": "broken-axle",
+      "kind": "broken-axle",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/broken-axle/prop.json"
+    },
+    {
+      "name": "fallen-signal",
+      "kind": "fallen-signal",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/fallen-signal/prop.json"
+    },
+    {
+      "name": "chart-board",
+      "kind": "chart-board",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/chart-board/prop.json"
+    },
+    {
+      "name": "well",
+      "kind": "well",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/well/prop.json"
+    },
+    {
+      "name": "kiln",
+      "kind": "kiln",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/kiln/prop.json"
+    },
+    {
+      "name": "bench",
+      "kind": "bench",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/bench/prop.json"
+    },
+    {
+      "name": "barley",
+      "kind": "barley",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/barley/prop.json"
+    },
+    {
+      "name": "rice",
+      "kind": "rice",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/rice/prop.json"
+    },
+    {
+      "name": "maize",
+      "kind": "maize",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/maize/prop.json"
+    },
+    {
+      "name": "squash-vine",
+      "kind": "squash-vine",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/squash-vine/prop.json"
+    },
+    {
+      "name": "pole-bean",
+      "kind": "pole-bean",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/pole-bean/prop.json"
+    },
+    {
+      "name": "bean-frame",
+      "kind": "bean-frame",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/bean-frame/prop.json"
+    },
+    {
+      "name": "pumpkin",
+      "kind": "pumpkin",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/pumpkin/prop.json"
+    },
+    {
+      "name": "wellspring",
+      "kind": "wellspring",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/wellspring/prop.json"
+    },
+    {
+      "name": "wellspring-fern",
+      "kind": "wellspring",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/wellspring-fern/prop.json"
+    },
+    {
+      "name": "wellspring-ochre",
+      "kind": "wellspring",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/wellspring-ochre/prop.json"
+    },
+    {
+      "name": "travertine",
+      "kind": "travertine",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/travertine/prop.json"
+    },
+    {
+      "name": "tower",
+      "kind": "tower",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/tower/prop.json"
+    },
+    {
+      "name": "crane",
+      "kind": "crane",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/crane/prop.json"
+    },
+    {
+      "name": "stacks",
+      "kind": "stacks",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/stacks/prop.json"
+    },
+    {
+      "name": "shelf-rock",
+      "kind": "shelf-rock",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/shelf-rock/prop.json"
+    },
+    {
+      "name": "cargo",
+      "kind": "cargo",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/cargo/prop.json"
+    },
+    {
+      "name": "sails",
+      "kind": "sails",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sails/prop.json"
+    },
+    {
+      "name": "sawhorse",
+      "kind": "sawhorse",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sawhorse/prop.json"
+    },
+    {
+      "name": "forge",
+      "kind": "forge",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/forge/prop.json"
+    },
+    {
+      "name": "posts",
+      "kind": "posts",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/posts/prop.json"
+    },
+    {
+      "name": "rock-shelter",
+      "kind": "rock-shelter",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/rock-shelter/prop.json"
+    },
+    {
+      "name": "rock-shelter-buff",
+      "kind": "rock-shelter",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/rock-shelter-buff/prop.json"
+    },
+    {
+      "name": "rock-shelter-slate",
+      "kind": "rock-shelter",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/rock-shelter-slate/prop.json"
+    },
+    {
+      "name": "waystone",
+      "kind": "waystone",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/waystone/prop.json"
+    },
+    {
+      "name": "waystone-sun",
+      "kind": "waystone",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/waystone-sun/prop.json"
+    },
+    {
+      "name": "waystone-wave",
+      "kind": "waystone",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/waystone-wave/prop.json"
+    },
+    {
+      "name": "tree-fern",
+      "kind": "tree-fern",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/tree-fern/prop.json"
+    },
+    {
+      "name": "buttress",
+      "kind": "buttress",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/buttress/prop.json"
+    },
+    {
+      "name": "bromeliad",
+      "kind": "bromeliad",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/bromeliad/prop.json"
+    },
+    {
+      "name": "yucca",
+      "kind": "yucca",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/yucca/prop.json"
+    },
+    {
+      "name": "prickly-pear",
+      "kind": "prickly-pear",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/prickly-pear/prop.json"
+    },
+    {
+      "name": "aloe-bloom",
+      "kind": "aloe-bloom",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/aloe-bloom/prop.json"
+    },
+    {
+      "name": "bracket-stump",
+      "kind": "bracket-stump",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/bracket-stump/prop.json"
+    },
+    {
+      "name": "thorn-rose",
+      "kind": "thorn-rose",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/thorn-rose/prop.json"
+    },
+    {
+      "name": "cloudberry-mound",
+      "kind": "cloudberry-mound",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/cloudberry-mound/prop.json"
+    },
+    {
+      "name": "drift-root",
+      "kind": "drift-root",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/drift-root/prop.json"
+    },
+    {
+      "name": "jetty",
+      "kind": "jetty",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/jetty/prop.json"
+    },
+    {
+      "name": "expedition-sled",
+      "kind": "expedition-sled",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/expedition-sled/prop.json"
+    },
+    {
+      "name": "madder-rail",
+      "kind": "madder-rail",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/madder-rail/prop.json"
+    },
+    {
+      "name": "spinning-wheel",
+      "kind": "spinning-wheel",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/spinning-wheel/prop.json"
+    },
+    {
+      "name": "plane-bench",
+      "kind": "plane-bench",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/plane-bench/prop.json"
+    },
+    {
+      "name": "trail-map",
+      "kind": "trail-map",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/trail-map/prop.json"
+    }
+  ]
+}
