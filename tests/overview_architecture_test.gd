@@ -209,12 +209,20 @@ func _check_settlement(visuals: TileVisuals, ink: Image) -> void:
 		var timber = image.get_pixel(4*density,5*density)
 		var stone = image.get_pixel(5*density,5*density)
 		check(stone.g - timber.g > 0.13, "finish survives the transition to a distant village")
-		var quilt = image.get_pixel(7*density,5*density)
-		check(quilt.r < timber.r - 0.2 and quilt.b > timber.b, "a blue quilt covers the boards in a distant house")
 		var partial = objects.duplicate()
 		partial.erase(Vector3i(-26,5,OverviewArchitecture.FIXTURE))
 		var edited = OverviewArchitecture.build(area,stride,partial,visuals,ink,func(): return false)[0]
-		check(edited.get_pixel(7*density,5*density) == timber, "a removed headboard takes the quilt with it")
+		# At one pixel per cell the quilt and boards can have the same blue
+		# channel. Check the entire cell against the painted bed over timber.
+		var cell = Rect2i(Vector2i(7, 5) * density, Vector2i.ONE * density)
+		var expected = image.get_region(Rect2i(Vector2i(4, 5) * density, cell.size))
+		check(edited.get_region(cell).get_data() == expected.get_data(), "a removed headboard takes the quilt with it")
+		var furnished = image.get_region(cell).get_data()
+		check(furnished != expected.get_data(), "a complete bed is visible against the timber")
+		var tile = Rect2(Art.Part.BLUE_END * 16, 0, 16, 16)
+		var quilt = OverviewArchitecture._pigment(visuals.interiors.art, tile, density, 16)
+		expected.blend_rect(quilt, Rect2i(Vector2i.ZERO, cell.size), Vector2i.ZERO)
+		check(furnished == expected.get_data(), "the distant house shows its blue quilt over the boards")
 		var clip = Rect2i(-20,10,12,5)
 		var drawing = OverviewArchitecture.build(clip,stride,objects,visuals,ink,func(): return false)[0]
 		check(not drawing.is_invisible(), "a landmark below the visible area retains its upper storey")
