@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprite library · Endless Warfare</title>
+<style>
+:root{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#203b32;background:#fbfbf7;--line:#dce2d9;--muted:#65766c;--pine:#22553f;--paper:#ebeee3;--ink:#22382d;--scale:3}
+*{box-sizing:border-box}
+body,h1,p,figure,h2{margin:0}
+button,select,input{font:inherit;color:inherit;cursor:pointer}
+button{border:none;background:none;padding:0}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #cd9339;outline-offset:2px}
+button:hover{color:#176041}
+svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.6}
+aside{position:fixed;inset:0 auto 0 0;width:236px;display:flex;flex-direction:column;background:#f3f5ee;border-right:1px solid var(--line)}
+.brand{display:flex;gap:12px;align-items:center;padding:24px 19px 21px;line-height:1.32}
+.brand img{image-rendering:pixelated;width:44px;height:44px}
+.brand b{font-size:16px;letter-spacing:-.55px}
+.brand span{display:block;font-size:12px;color:var(--muted)}
+.find{flex:none;display:flex;align-items:center;gap:8px;border-radius:8px;border:1px solid #d7ddd3;background:#fff;margin:0 16px 12px;padding:0 9px;height:37px;color:var(--muted)}
+.find:focus-within{border-color:#5a8368;box-shadow:0 0 0 2px #9cc59444}
+.find input{background:none;border:0;padding:0;min-width:0;flex:1;cursor:text;outline:0;color:#203b32;font-size:13px}
+kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+nav{overflow-y:auto;padding:0 13px 20px;scrollbar-width:thin;overscroll-behavior:contain}
+nav h2{font-size:10.5px;text-transform:uppercase;color:#708074;letter-spacing:1.25px;margin:20px 10px 6px}
+nav button{width:100%;display:flex;align-items:center;justify-content:space-between;border-radius:6px;padding:6px 11px;gap:4px;text-align:left;font-size:13px}
+nav button:hover{background:#e5ebdf}
+nav .current{font-weight:630;background:#d7e5d3;color:#194b34}
+nav .usage{margin-left:auto;margin-right:5px}
+.usage{background:#eee8db;color:#775b31;padding:2px 5px;border-radius:4px;font-size:11px;font-weight:550;line-height:1.35}
+#usage{font-size:13px;color:#4a594b;margin:-5px 0 20px;line-height:1.55}
+#usage .usage,.label .usage{margin-right:6px}
+#usage a{color:var(--pine);font-weight:600;text-underline-offset:3px}
+nav .edited small:before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:#338659;margin-right:6px;vertical-align:1px}
+nav small{font-size:11px;font-variant-numeric:tabular-nums;color:#6a7d70;font-weight:400}
+aside footer{border-top:1px solid var(--line);color:var(--muted);padding:14px 23px;font-size:12px}
+main{margin-left:236px;padding:0 clamp(22px,3.35vw,65px) 56px}
+header{padding:34px 0 25px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#section{font-weight:550;font-size:13px;color:var(--muted)}
+h1{font-size:clamp(28px,3.4vw,42px);letter-spacing:-1.3px;line-height:1.14;font-weight:590;margin-top:5px}
+.copy{background:var(--pine);padding:10px 14px;color:#fff;display:inline-flex;justify-content:center;align-items:center;gap:9px;font-weight:550;font-size:13px;border-radius:8px}
+.copy:hover{background:#19432f;color:#fff}
+.bar{position:sticky;top:0;z-index:9;margin-bottom:21px;display:flex;align-items:center;gap:9px;padding:12px 0;border-block:1px solid var(--line);background:#fbfbf7;flex-wrap:wrap}
+#stats{font-size:13px;color:var(--muted);margin-right:auto}
+.bar select,.toggle,.step{background:#fff;border:1px solid var(--line);border-radius:6px;font-size:12px;padding:6px 10px;height:32px;display:flex;gap:6px;align-items:center;justify-content:center}
+.toggle[aria-pressed=true]{border-color:#6f9880;background:#e1eedd;color:#184e35}
+.bar select{font-weight:600}
+.refresh{border-color:#bdd1c1;color:var(--pine);font-weight:550}
+.refresh:hover{background:#e9f1e7;border-color:#82a18b}
+.refresh:disabled{cursor:progress;opacity:.65}
+.refresh svg{width:15px;height:15px}
+#feedback{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:8px 16px;border-radius:7px;font-size:13px;box-shadow:0 3px 15px #18291e20;z-index:20}
+#feedback:empty{display:none}
+#draft{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-5px 0 17px;color:#435f50;font-size:13px}
+#draft strong{color:var(--pine)}
+#draft .toggle{font-weight:550}
+#draftInfo{margin-right:auto}
+#draftNote{width:100%;font-size:12px;color:#79592e}
+#sheet{color:var(--pine);text-decoration:underline;text-underline-offset:3px;font-weight:500}
+#sheetView img{image-rendering:pixelated;display:block;max-width:none}
+#sheetView .canvas{height:auto;max-height:68vh}
+#sheetView{width:min(94vw,1010px)}
+.label .draft-mark{margin-left:.5em}
+.draft-mark{font-weight:550;font-size:11px;color:var(--pine);background:#e1ecdb;display:inline-block;padding:1px 5px;border-radius:3px}
+
+.swatches{display:flex;gap:8px;align-items:center;padding:0 6px}
+.swatches button{border-radius:50%;width:18px;height:18px;border:1px solid #203b3233}
+.swatches button[aria-pressed=true]{outline:1.5px solid var(--pine);outline-offset:2px}
+#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--card,176px)),1fr));gap:22px 16px}
+.card{text-align:left;min-width:0;display:flex;flex-direction:column;align-items:stretch}
+.canvas{background:var(--paper);border-radius:10px;height:var(--stage,158px);display:flex;align-items:center;justify-content:center;position:relative;overflow:auto;isolation:isolate}
+.card:hover .canvas{box-shadow:0 0 0 2px #4e8367}
+.card .label{font-size:13px;font-weight:550;margin:10px 3px 1px;overflow-wrap:anywhere}
+.card .small{color:var(--muted);margin-left:3px;font-size:11.5px;font-variant-numeric:tabular-nums}
+.sprite{display:block;flex:none;position:relative;margin:auto}
+.frame{overflow:hidden;display:block;position:absolute;inset:0}
+.frame img{image-rendering:pixelated;display:block;user-select:none;pointer-events:none;max-width:none}
+.grid .sprite:before{content:"";position:absolute;inset:-1200px;background-image:linear-gradient(to right,#687e7650 1px,transparent 1px),linear-gradient(to bottom,#687e7650 1px,transparent 1px);background-size:var(--cell) var(--cell);background-position:calc(1200px + var(--x)) calc(1200px + var(--y));pointer-events:none}
+.grid .canvas{overflow:clip}
+.pin .sprite:after{content:"";position:absolute;top:var(--y);left:var(--x);width:7px;height:7px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px #713c2b;background:#df6942}
+#empty{color:var(--muted);padding:3em 0}
+dialog{border:none;width:min(92vw,630px);padding:22px;color:var(--ink);background:#fafbf6;border-radius:16px;box-shadow:0 14px 60px #142c2344}
+dialog::backdrop{background:#0c211d77}
+dialog .canvas{margin:16px 0;height:min(54vh,440px)}
+dialog h2{font-size:21px;letter-spacing:-.4px}
+dialog p{color:var(--muted);font-size:13px;margin-top:5px}
+dialog footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+dialog .copy{margin-left:auto}
+.close{float:right;height:32px;width:32px;border-radius:50%;background:#e4ebdf;font-size:19px}
+code{font-size:12px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:720px){
+ aside{position:static;width:auto;border:0;padding:12px 15px 14px}
+ .brand{padding:0 0 10px}.brand img{width:34px;height:34px}
+ nav,aside footer,kbd{display:none}
+ .find{margin:0 0 8px}#jump{display:block!important;width:100%;height:36px;border:1px solid #d7ddd3;border-radius:7px;background:#fff;padding:0 8px}
+ main{margin:0;padding:0 15px 40px}header{padding:16px 0}.bar{gap:6px}
+ #stats{width:100%}h1{font-size:27px}.copy{font-size:12px;padding:9px}
+}
+</style>
+</head>
+<body>
+<aside>
+ <div class="brand"><img alt="" src="../asset/branding/endless-warfare-256.png"><div><b>Endless Warfare</b><span>Sprite library</span></div></div>
+ <label class="find"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></svg><input id="search" type="search" placeholder="Find a sprite" aria-label="Search every family" autocomplete="off"><kbd>/</kbd></label>
+ <select id="jump" aria-label="Choose a family" hidden></select>
+ <nav id="families" aria-label="Artwork families"></nav>
+ <footer id="total"></footer>
+</aside>
+<main>
+ <header><div><span id="section"></span><h1 id="title"></h1></div>
+ <button class="copy" id="copy" title="Copy the .aseprite file path"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg><span>Copy master path</span></button>
+ </header>
+ <div class="bar">
+  <p id="stats" aria-live="polite"></p>
+  <button class="toggle refresh" id="refresh" title="Reload artwork (R)" aria-keyshortcuts="r"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-.7 6M20 4v6h-6"/></svg>Refresh</button>
+  <button class="toggle" id="play" hidden>Pause</button>
+  <div class="swatches" aria-label="Preview surface">
+   <button style="background:#ebeee3" aria-label="Ivory surface" aria-pressed="true"></button>
+   <button style="background:#819e71" aria-label="Grass surface" aria-pressed="false"></button>
+   <button style="background:#394f52" aria-label="Slate surface" aria-pressed="false"></button>
+  </div>
+  <button class="toggle" id="grid" title="One square is 16 by 16 native pixels" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/></svg>Grid</button>
+  <button class="toggle" id="pin" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/></svg>Pivots</button>
+  <select id="scale" aria-label="Pixel scale"><option value="0">Auto</option><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option><option value="6">6×</option><option value="8">8×</option></select>
+ </div>
+ <p id="usage" hidden></p>
+ <div id="draft" hidden>
+  <strong id="mode"></strong><span id="draftInfo"></span>
+  <button id="sheet" hidden>Full sheet</button>
+  <button class="toggle" id="compare"></button>
+  <p id="draftNote" hidden></p>
+ </div>
+ <section id="gallery" aria-label="Sprites"></section>
+ <p id="empty" hidden>No matching sprites. Try a family name or part of a slice ID.</p>
+ <output id="feedback" role="status"></output>
+</main>
+<dialog id="sheetView">
+ <button class="close" aria-label="Close" onclick="this.parentNode.close()">×</button>
+ <h2>Saved sheet</h2><p>All visible paint, including pixels beyond the slice bounds.</p>
+ <div id="sheetPixels" class="canvas"></div>
+ <button class="toggle refresh" id="refreshSheet" aria-keyshortcuts="r">Refresh</button>
+</dialog>
+<dialog id="detail">
+ <button class="close" aria-label="Close" onclick="this.parentNode.close()">×</button>
+ <h2 id="spriteName"></h2><span class="draft-mark" id="oneMode" hidden></span><p id="dimensions"></p>
+ <div class="canvas" id="large"></div>
+ <footer><button class="step" id="previous" aria-label="Previous sprite">←</button><button class="step" id="next" aria-label="Next sprite">→</button><code id="asset"></code><button class="step refresh" id="refreshOne" title="Reload artwork (R)" aria-keyshortcuts="r">Refresh</button><button class="copy" id="copyOne">Copy path</button></footer>
+</dialog>
+<script src=".catalogue.js"></script>
+<script>
+const get = id => document.getElementById(id);
+const gallery = get('gallery'), search = get('search'), dialog = get('detail');
+const groups = ['trees','plants','land','terrain','water','buildings','interiors','settlements','effects'];
+const titles = {trees:'Trees',plants:'Undergrowth',land:'Landmarks & ground',terrain:'Terrain',water:'Water',buildings:'Construction',interiors:'Interiors',settlements:'Settlements',effects:'Animation'};
+const label = word => word[0].toUpperCase()+word.slice(1).replaceAll('-',' ');
+// These sheets have a renderer but do not appear on newly generated islands.
+const usage = {
+  'buildings/bridges': ['Placed', 'Bridges appear where a bridge tile has been placed.'],
+  'terrain/gravel': ['Placed', 'This sheet paints cement road tiles. Island paths use dirt or stone.'],
+  'terrain/fields': ['Placed', 'These rows belong to placed farm tiles.', 'settlements/gardens', 'See village garden plants'],
+  'effects/crops': ['Placed', 'These frames animate placed crop rows.', 'settlements/gardens', 'See village garden plants']
+};
+const caption = key => label(key.split('/')[1]) + (usage[key]?' · '+usage[key][0]:'');
+function showUsage(key){
+  const note=get('usage'), info=usage[key];
+  note.hidden=!info;
+  note.replaceChildren();
+  if(!info) return;
+  const [tag,description,target,action]=info;
+  el('span',note,'usage',tag);
+  note.append(description+' ');
+  if(target) el('a',note,'',action).href='#'+target;
+}
+const assets = [], links = {};
+let current, matching = [], visible = [], selected = 0, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, tick = 0;
+function el(tag, parent, name, text){
+  const item = document.createElement(tag);
+  if(name) item.className = name;
+  if(text) item.textContent = text;
+  parent.append(item);
+  return item;
+}
+for(const group of groups){
+  el('h2',get('families'),'',titles[group]);
+  const options=el('optgroup',get('jump'));
+  options.label=titles[group];
+  for(const key of Object.keys(families).filter(k=>k.startsWith(group+'/'))){
+    const name=label(key.split('/')[1]);
+    const button=links[key]=el('button',get('families'),'',name);
+    if(usage[key]) el('span',button,'usage',usage[key][0]);
+    el('small',button,'',String(families[key].length));
+    el('option',options,'',caption(key)).value=key;
+    button.onclick=()=>choose(key);
+    for(const [id,png,w,h,px,py,x,y,dx,dy,frames] of families[key]){
+      assets.push({key,id,png,w,h,px,py,x,y,dx,dy,frames,match:(id+' '+key+' '+titles[group]).replace(/[-/]/g,' ').toLowerCase()});
+    }
+  }
+}
+get('total').textContent=Object.keys(families).length+' families · '+assets.length+' sprites';
+get('jump').onchange=e=>choose(e.target.value);
+function choose(key){
+  search.value='';
+  if(location.hash.slice(1)===key) display();
+  else location.hash=key;
+}
+function frame(node){
+  const n = tick % node.data.frames;
+  const {x,y,dx,dy} = node.data;
+  node.style.transform='translate('+(-(x+n*dx)*node.z)+'px,'+(-(y+n*dy)*node.z)+'px)';
+}
+// Keep a single URL for all slices and frames sharing an atlas.
+let revision = Date.now(), drafts = {}, showSaved = true;
+function readDrafts(){
+  // The optional local preview is produced from saved documents by Aseprite.
+  // Fetch a new snapshot for each refresh, independent of the browser cache.
+  return new Promise(resolve=>{
+    const tag=document.createElement('script');
+    window.savedDrafts=null;
+    tag.onload=tag.onerror=()=>{
+      drafts=window.savedDrafts||{};
+      tag.remove();
+      resolve();
+    };
+    tag.src='../builds/art-preview/saved.js?v='+revision;
+    document.head.append(tag);
+  });
+}
+function preview(item){
+  const doc=showSaved && drafts[item.key];
+  const slice=doc && doc.slices[item.id];
+  if(!Array.isArray(slice))return item;
+  const [x,y,w,h,px,py]=slice;
+  return {...item,x,y,w,h,px,py,dx:0,dy:doc.stride,frames:doc.frames,preview:doc};
+}
+function viewSheet(doc){
+  const img=new Image();
+  img.alt='Saved Aseprite sheet';
+  img.onload=()=>img.width=img.naturalWidth*Math.max(1,Math.min(4,Math.floor((innerWidth*.9-52)/img.naturalWidth)));
+  img.src=doc.image;
+  get('sheetPixels').replaceChildren(img);
+  if(!get('sheetView').open) get('sheetView').showModal();
+}
+function draftBar(){
+  const keys=[...new Set(visible.map(item=>item.key).filter(key=>drafts[key]))];
+  get('draft').hidden=!keys.length;
+  if(!keys.length){
+    get('sheetView').close();
+    return;
+  }
+  const doc=drafts[keys[0]], single=keys.length===1;
+  get('mode').textContent=showSaved?(single?'Saved draft':'Saved drafts'):'Game export';
+  get('draftInfo').textContent=single?'Saved at '+doc.saved:keys.length+' families with drafts';
+  get('compare').textContent=showSaved?'Show game export':'Show saved draft';
+  get('sheet').hidden=!single;
+  get('sheet').onclick=()=>viewSheet(doc);
+  if(get('sheetView').open) viewSheet(doc);
+  const outside=keys.reduce((n,k)=>n+drafts[k].outside,0);
+  const missing=matching.filter(item=>drafts[item.key]&&!drafts[item.key].slices[item.id]).length;
+  const warnings=[];
+  if(outside)warnings.push(outside+' pixels outside slices. These block game export.');
+  if(missing)warnings.push(missing+' missing slices. Showing their last game export.');
+  get('draftNote').hidden=!warnings.length;
+  get('draftNote').textContent=warnings.join(' ');
+}
+get('compare').onclick=()=>{showSaved=!showSaved;display(false)};
+function source(art){
+  return art.preview ? art.preview.image : '../'+art.png+'?v='+revision;
+}
+function draw(parent, art, z){
+  const sprite=el('span',parent,'sprite');
+  sprite.style.cssText='width:'+art.w*z+'px;height:'+art.h*z+'px;--cell:'+16*z+'px;--x:'+art.px*z+'px;--y:'+art.py*z+'px';
+  const image=el('img',el('span',sprite,'frame'));
+  if(art.preview?.outside){
+    // Show bleed in the surrounding gutter. Leave the anchor exactly in place.
+    const pad=Math.max(0,Math.min(3,art.x,art.y,art.preview.stride-art.y-art.h));
+    image.parentElement.style.inset=-(pad*z)+'px';
+    art={...art,x:art.x-pad,y:art.y-pad};
+  }
+  image.data=art; image.z=z; image.alt=''; image.draggable=false;
+  image.onload=()=>{ image.style.width=image.naturalWidth*z+'px'; image.style.height=image.naturalHeight*z+'px'; image.style.visibility='visible'; };
+  image.onerror=()=>{image.alt='Missing PNG';image.style.visibility='visible';};
+  image.style.visibility='hidden';
+  image.src=source(art);
+  if(art.frames>1) image.classList.add('moving');
+  frame(image);
+}
+function details(i){
+  selected=(i+visible.length)%visible.length;
+  const item=visible[selected];
+  get('spriteName').textContent=item.id;
+  get('oneMode').hidden=!drafts[item.key];
+  get('oneMode').textContent=item.preview?'Saved draft · '+item.preview.saved:'Game export';
+  get('asset').textContent=item.key+'.aseprite';
+  get('dimensions').textContent=item.w+' × '+item.h+' px    ·    Pivot ('+item.px+', '+item.py+')    ·    '+item.frames+(item.frames===1?' frame':' frames');
+  const holder=get('large');
+  holder.replaceChildren();
+  if(!dialog.open) dialog.showModal();
+  draw(holder,item,Math.max(1,Math.min(16, Math.floor((holder.clientWidth-26)/item.w), Math.floor((holder.clientHeight-30)/item.h))));
+}
+function display(scroll=true, keepOpen=false){
+  const active=keepOpen && dialog.open ? visible[selected]?.id : null;
+  if(dialog.open && !active) dialog.close();
+  const requested=location.hash.slice(1);
+  const family=Object.hasOwn(families,requested)?requested:'trees/tropical';
+  if(family!==current) showSaved=true;
+  current=family;
+  const [group,name]=current.split('/');
+  const query=search.value.trim().toLowerCase().replace(/[-/]/g,' ');
+  for(const [key,button] of Object.entries(links)){
+    button.classList.toggle('current',!query && key===current);
+    button.classList.toggle('edited',!!drafts[key]);
+    button.title=(drafts[key]?'Saved draft · '+drafts[key].saved:'Game export')+(usage[key]?' · '+usage[key][1]:'');
+    button.setAttribute('aria-current',!query && key===current ? 'page':'false');
+  }
+  for(const option of get('jump').options){
+    option.textContent=caption(option.value)+(drafts[option.value]?' · Draft':'');
+  }
+  get('jump').value=current;
+  get('copy').hidden=!!query;
+  get('section').textContent=query?'All families':titles[group];
+  get('title').textContent=query?'Search results':label(name);
+  document.title=get('title').textContent+' · Endless Warfare';
+  matching=assets.filter(s=>query ? query.split(/\s+/).every(q=>s.match.includes(q)) : s.key===current);
+  visible=matching.map(preview);
+  showUsage(query?null:current);
+  draftBar();
+  const animated=visible.some(i=>i.frames>1);
+  get('play').hidden=!animated;
+  get('play').textContent=playing?'Pause':'Play';
+  get('empty').hidden=visible.length>0;
+  gallery.replaceChildren();
+  const w=Math.max(1,...visible.map(i=>i.w)), h=Math.max(1,...visible.map(i=>i.h));
+  const scale=Number(get('scale').value) || Math.max(1,Math.min(5,Math.floor(161/Math.max(w,h))));
+  const maxSize=Math.min(gallery.clientWidth-28,540);
+  const zoom=item=>Math.max(1,Math.min(scale,Math.floor(maxSize/Math.max(item.w,item.h))));
+  const widest=Math.max(0,...visible.map(i=>zoom(i)*i.w));
+  const tallest=Math.max(0,...visible.map(i=>zoom(i)*i.h));
+  gallery.style.setProperty('--card',Math.max(162,widest+26)+'px');
+  gallery.style.setProperty('--stage',Math.max(129,tallest+38)+'px');
+  get('stats').textContent=visible.length+(visible.length===1?' sprite':' sprites')+'  ·  '+scale+'×  ·  16 px per cell';
+  visible.forEach((item,i)=>{
+    const card=el('button',gallery,'card');
+    card.onclick=()=>details(i);
+    card.title=item.key+'  /  '+item.id;
+    draw(el('span',card,'canvas'),item,zoom(item));
+    const label=el('span',card,'label');
+    if(query && usage[item.key])el('span',label,'usage',usage[item.key][0]);
+    label.append(item.id);
+    if(query && item.preview)el('span',label,'draft-mark','Draft');
+    el('span',card,'small',item.w+' × '+item.h+' px'+(item.frames>1?'  ·  '+item.frames+' frames':'')+(query?'  ·  '+item.key:''));
+  });
+  if(active){
+    const i=visible.findIndex(item=>item.id===active);
+    if(i<0)dialog.close();else details(i);
+  }
+  if(scroll) window.scrollTo(0,0);
+}
+let notice;
+async function refresh(){
+  if(get('refresh').disabled) return;
+  const buttons = document.querySelectorAll('.refresh');
+  buttons.forEach(button=>button.disabled=true);
+  clearTimeout(notice);
+  const feedback=get('feedback');
+  (document.querySelector('dialog[open]') || document.body).append(feedback);
+  feedback.textContent='Refreshing…';
+  revision = Math.max(Date.now(),revision+1);
+  let missing=0;
+  try{
+    // Load offscreen first so a slow read never flashes a blank sprite.
+    await readDrafts();
+    showSaved=true;
+    const urls = new Set(matching.map(item=>source(preview(item))));
+    const brand = document.querySelector('.brand img');
+    const icon = brand.src.split('?')[0]+'?v='+revision;
+    urls.add(icon);
+    await Promise.all([...urls].map(async url=>{
+      const img=new Image();
+      img.src=url;
+      try{await img.decode()}catch{missing++}
+    }));
+    brand.src=icon;
+    display(false,true);
+    feedback.textContent=missing?'Could not read '+missing+' image'+(missing===1?'':'s')
+      : window.savedDrafts ? 'Artwork refreshed' : 'Exports refreshed. Open Live Preview.command for saved drafts.';
+  }finally{
+    buttons.forEach(button=>button.disabled=false);
+    notice=setTimeout(()=>feedback.textContent='',2200);
+  }
+}
+for(const button of document.querySelectorAll('.refresh')) button.onclick=refresh;
+async function copy(button,key){
+  const url=new URL(key+'.aseprite',location.href);
+  const path=url.protocol==='file:'?decodeURIComponent(url.pathname):'art/'+key+'.aseprite';
+  try{
+    await navigator.clipboard.writeText(path);
+    const node=button.querySelector('span')||button;
+    const initial=node.textContent;node.textContent='Copied';
+    setTimeout(()=>node.textContent=initial,1300);
+  }catch{window.prompt('Aseprite master path',path)}
+}
+get('copy').onclick=e=>copy(e.currentTarget,current);
+get('copyOne').onclick=e=>copy(e.currentTarget,visible[selected].key);
+for(const id of ['grid','pin']){
+  get(id).onclick=e=>e.currentTarget.setAttribute('aria-pressed',document.body.classList.toggle(id));
+}
+for(const swatch of document.querySelectorAll('.swatches button')){
+  swatch.onclick=()=>{
+    for(const button of swatch.parentElement.children)button.setAttribute('aria-pressed',button===swatch);
+    document.documentElement.style.setProperty('--paper',swatch.style.backgroundColor);
+  };
+}
+get('previous').onclick=()=>details(selected-1);
+get('next').onclick=()=>details(selected+1);
+get('scale').onchange=()=>display();
+get('play').onclick=e=>{playing=!playing;e.currentTarget.textContent=playing?'Pause':'Play'};
+setInterval(()=>{
+  if(!playing || document.hidden || get('play').hidden)return;
+  tick++;
+  document.querySelectorAll('img.moving').forEach(frame);
+},155);
+document.addEventListener('keydown',e=>{
+  if(e.key.toLowerCase()==='r' && !e.altKey && !e.metaKey && !e.ctrlKey && e.target!==search){
+    if(!e.repeat) refresh();
+    return;
+  }
+  if(get('sheetView').open)return;
+  if(dialog.open){
+    if(e.key==='ArrowLeft')details(selected-1);
+    if(e.key==='ArrowRight')details(selected+1);
+    return;
+  }
+  if(e.key==='/' && e.target!==search){e.preventDefault();search.select();search.focus()}
+  if(e.key==='Escape'){search.value='';search.blur();display()}
+});
+search.oninput=()=>display();
+window.addEventListener('hashchange',()=>display());
+let resized;
+window.addEventListener('resize',()=>{clearTimeout(resized);resized=setTimeout(()=>dialog.open?details(selected):display(false),140)});
+readDrafts().then(()=>{
+  display(false);
+  links[current].scrollIntoView({block:'nearest'});
+});
+</script>
+</body>
+</html>

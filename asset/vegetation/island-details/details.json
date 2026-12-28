@@ -1,0 +1,1300 @@
+{
+  "schema_version": 1,
+  "native_cell": [
+    16,
+    16
+  ],
+  "adaptive_resolution": false,
+  "variants": [
+    {
+      "kind": "flowering-shrub",
+      "name": "flowering-shrub-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/flowering-shrub-0/prop.json",
+      "art": "res://asset/vegetation/island-details/flowering-shrub-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "flowering-shrub",
+      "name": "flowering-shrub-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/flowering-shrub-1/prop.json",
+      "art": "res://asset/vegetation/island-details/flowering-shrub-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "flowering-shrub",
+      "name": "flowering-shrub-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/flowering-shrub-2/prop.json",
+      "art": "res://asset/vegetation/island-details/flowering-shrub-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "flowering-shrub",
+      "name": "flowering-shrub-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/flowering-shrub-3/prop.json",
+      "art": "res://asset/vegetation/island-details/flowering-shrub-3/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "fern",
+      "name": "fern-0",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/fern-0/prop.json",
+      "art": "res://asset/vegetation/island-details/fern-0/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "fern",
+      "name": "fern-1",
+      "weight": 1,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/fern-1/prop.json",
+      "art": "res://asset/vegetation/island-details/fern-1/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "fern",
+      "name": "fern-2",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/fern-2/prop.json",
+      "art": "res://asset/vegetation/island-details/fern-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "fern",
+      "name": "fern-3",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/fern-3/prop.json",
+      "art": "res://asset/vegetation/island-details/fern-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "fern",
+      "name": "fern-4",
+      "weight": 1,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/fern-4/prop.json",
+      "art": "res://asset/vegetation/island-details/fern-4/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "leaf-pile",
+      "name": "leaf-pile-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/leaf-pile-0/prop.json",
+      "art": "res://asset/vegetation/island-details/leaf-pile-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "leaf-pile",
+      "name": "leaf-pile-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/leaf-pile-1/prop.json",
+      "art": "res://asset/vegetation/island-details/leaf-pile-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "acorns",
+      "name": "acorns-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/acorns-0/prop.json",
+      "art": "res://asset/vegetation/island-details/acorns-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "acorns",
+      "name": "acorns-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/acorns-1/prop.json",
+      "art": "res://asset/vegetation/island-details/acorns-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "clover",
+      "name": "clover-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/clover-0/prop.json",
+      "art": "res://asset/vegetation/island-details/clover-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "clover",
+      "name": "clover-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/clover-1/prop.json",
+      "art": "res://asset/vegetation/island-details/clover-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "clover",
+      "name": "clover-2",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/clover-2/prop.json",
+      "art": "res://asset/vegetation/island-details/clover-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "clover",
+      "name": "clover-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/clover-3/prop.json",
+      "art": "res://asset/vegetation/island-details/clover-3/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "clover",
+      "name": "clover-4",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/clover-4/prop.json",
+      "art": "res://asset/vegetation/island-details/clover-4/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "broadleaf-weed",
+      "name": "broadleaf-weed-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/broadleaf-weed-0/prop.json",
+      "art": "res://asset/vegetation/island-details/broadleaf-weed-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "broadleaf-weed",
+      "name": "broadleaf-weed-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/broadleaf-weed-1/prop.json",
+      "art": "res://asset/vegetation/island-details/broadleaf-weed-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "broadleaf-weed",
+      "name": "broadleaf-weed-2",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/broadleaf-weed-2/prop.json",
+      "art": "res://asset/vegetation/island-details/broadleaf-weed-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "broadleaf-weed",
+      "name": "broadleaf-weed-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/broadleaf-weed-3/prop.json",
+      "art": "res://asset/vegetation/island-details/broadleaf-weed-3/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "broadleaf-weed",
+      "name": "broadleaf-weed-4",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/broadleaf-weed-4/prop.json",
+      "art": "res://asset/vegetation/island-details/broadleaf-weed-4/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "broadleaf-weed",
+      "name": "broadleaf-weed-5",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/broadleaf-weed-5/prop.json",
+      "art": "res://asset/vegetation/island-details/broadleaf-weed-5/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "mossy-rock",
+      "name": "mossy-rock-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/mossy-rock-0/prop.json",
+      "art": "res://asset/vegetation/island-details/mossy-rock-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "mossy-rock",
+      "name": "mossy-rock-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/mossy-rock-1/prop.json",
+      "art": "res://asset/vegetation/island-details/mossy-rock-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "mossy-rock",
+      "name": "mossy-rock-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/mossy-rock-2/prop.json",
+      "art": "res://asset/vegetation/island-details/mossy-rock-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "mossy-rock",
+      "name": "mossy-rock-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/mossy-rock-3/prop.json",
+      "art": "res://asset/vegetation/island-details/mossy-rock-3/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "lichen-rock",
+      "name": "lichen-rock-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lichen-rock-0/prop.json",
+      "art": "res://asset/vegetation/island-details/lichen-rock-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "lichen-rock",
+      "name": "lichen-rock-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lichen-rock-1/prop.json",
+      "art": "res://asset/vegetation/island-details/lichen-rock-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "lichen-rock",
+      "name": "lichen-rock-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lichen-rock-2/prop.json",
+      "art": "res://asset/vegetation/island-details/lichen-rock-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "lichen-rock",
+      "name": "lichen-rock-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lichen-rock-3/prop.json",
+      "art": "res://asset/vegetation/island-details/lichen-rock-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "lichen-rock",
+      "name": "lichen-rock-4",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lichen-rock-4/prop.json",
+      "art": "res://asset/vegetation/island-details/lichen-rock-4/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "shells",
+      "name": "shells-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/shells-0/prop.json",
+      "art": "res://asset/vegetation/island-details/shells-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "shells",
+      "name": "shells-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/shells-1/prop.json",
+      "art": "res://asset/vegetation/island-details/shells-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seaweed",
+      "name": "seaweed-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seaweed-0/prop.json",
+      "art": "res://asset/vegetation/island-details/seaweed-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seaweed",
+      "name": "seaweed-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seaweed-1/prop.json",
+      "art": "res://asset/vegetation/island-details/seaweed-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "driftwood",
+      "name": "driftwood-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/driftwood-0/prop.json",
+      "art": "res://asset/vegetation/island-details/driftwood-0/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "driftwood",
+      "name": "driftwood-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/driftwood-1/prop.json",
+      "art": "res://asset/vegetation/island-details/driftwood-1/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "barnacle-rock",
+      "name": "barnacle-rock-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/barnacle-rock-0/prop.json",
+      "art": "res://asset/vegetation/island-details/barnacle-rock-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "barnacle-rock",
+      "name": "barnacle-rock-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/barnacle-rock-1/prop.json",
+      "art": "res://asset/vegetation/island-details/barnacle-rock-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "lily-pad",
+      "name": "lily-pad-0",
+      "weight": 3,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lily-pad-0/prop.json",
+      "art": "res://asset/vegetation/island-details/lily-pad-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "lily-pad",
+      "name": "lily-pad-1",
+      "weight": 3,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lily-pad-1/prop.json",
+      "art": "res://asset/vegetation/island-details/lily-pad-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "lily-pad",
+      "name": "lily-pad-2",
+      "weight": 4,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lily-pad-2/prop.json",
+      "art": "res://asset/vegetation/island-details/lily-pad-2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "lily-pad",
+      "name": "lily-pad-3",
+      "weight": 3,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lily-pad-3/prop.json",
+      "art": "res://asset/vegetation/island-details/lily-pad-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "lily-pad",
+      "name": "lily-pad-4",
+      "weight": 1.5,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lily-pad-4/prop.json",
+      "art": "res://asset/vegetation/island-details/lily-pad-4/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "lily-pad",
+      "name": "lily-pad-5",
+      "weight": 1.5,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/lily-pad-5/prop.json",
+      "art": "res://asset/vegetation/island-details/lily-pad-5/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "pottery",
+      "name": "pottery-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/pottery-0/prop.json",
+      "art": "res://asset/vegetation/island-details/pottery-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "pottery",
+      "name": "pottery-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/pottery-1/prop.json",
+      "art": "res://asset/vegetation/island-details/pottery-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "masonry",
+      "name": "masonry-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/masonry-0/prop.json",
+      "art": "res://asset/vegetation/island-details/masonry-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "masonry",
+      "name": "masonry-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/masonry-1/prop.json",
+      "art": "res://asset/vegetation/island-details/masonry-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "rubble",
+      "name": "rubble-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/rubble-0/prop.json",
+      "art": "res://asset/vegetation/island-details/rubble-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "rubble",
+      "name": "rubble-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/rubble-1/prop.json",
+      "art": "res://asset/vegetation/island-details/rubble-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seed-cluster",
+      "name": "seed-cluster-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seed-cluster-0/prop.json",
+      "art": "res://asset/vegetation/island-details/seed-cluster-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seed-cluster",
+      "name": "seed-cluster-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seed-cluster-1/prop.json",
+      "art": "res://asset/vegetation/island-details/seed-cluster-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "pebbles",
+      "name": "pebbles-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/pebbles-0/prop.json",
+      "art": "res://asset/vegetation/island-details/pebbles-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "pebbles",
+      "name": "pebbles-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/pebbles-1/prop.json",
+      "art": "res://asset/vegetation/island-details/pebbles-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "pebbles",
+      "name": "pebbles-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/pebbles-2/prop.json",
+      "art": "res://asset/vegetation/island-details/pebbles-2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "pebbles",
+      "name": "pebbles-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/pebbles-3/prop.json",
+      "art": "res://asset/vegetation/island-details/pebbles-3/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "loose-stone",
+      "name": "loose-stone-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/loose-stone-0/prop.json",
+      "art": "res://asset/vegetation/island-details/loose-stone-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "loose-stone",
+      "name": "loose-stone-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/loose-stone-1/prop.json",
+      "art": "res://asset/vegetation/island-details/loose-stone-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "loose-stone",
+      "name": "loose-stone-2",
+      "weight": 0.5,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/loose-stone-2/prop.json",
+      "art": "res://asset/vegetation/island-details/loose-stone-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "loose-stone",
+      "name": "loose-stone-3",
+      "weight": 0.5,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/loose-stone-3/prop.json",
+      "art": "res://asset/vegetation/island-details/loose-stone-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "gravel",
+      "name": "gravel-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/gravel-0/prop.json",
+      "art": "res://asset/vegetation/island-details/gravel-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "gravel",
+      "name": "gravel-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/gravel-1/prop.json",
+      "art": "res://asset/vegetation/island-details/gravel-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "short-grass",
+      "name": "short-grass-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/short-grass-0/prop.json",
+      "art": "res://asset/vegetation/island-details/short-grass-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "short-grass",
+      "name": "short-grass-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/short-grass-1/prop.json",
+      "art": "res://asset/vegetation/island-details/short-grass-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "short-grass",
+      "name": "short-grass-2",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/short-grass-2/prop.json",
+      "art": "res://asset/vegetation/island-details/short-grass-2/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "short-grass",
+      "name": "short-grass-3",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/short-grass-3/prop.json",
+      "art": "res://asset/vegetation/island-details/short-grass-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "short-grass",
+      "name": "short-grass-4",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/short-grass-4/prop.json",
+      "art": "res://asset/vegetation/island-details/short-grass-4/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "seed-heads",
+      "name": "seed-heads-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seed-heads-0/prop.json",
+      "art": "res://asset/vegetation/island-details/seed-heads-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seed-heads",
+      "name": "seed-heads-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seed-heads-1/prop.json",
+      "art": "res://asset/vegetation/island-details/seed-heads-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "seed-heads",
+      "name": "seed-heads-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seed-heads-2/prop.json",
+      "art": "res://asset/vegetation/island-details/seed-heads-2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seed-heads",
+      "name": "seed-heads-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seed-heads-3/prop.json",
+      "art": "res://asset/vegetation/island-details/seed-heads-3/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seed-heads",
+      "name": "seed-heads-4",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seed-heads-4/prop.json",
+      "art": "res://asset/vegetation/island-details/seed-heads-4/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "coastal-scrub",
+      "name": "coastal-scrub-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/coastal-scrub-0/prop.json",
+      "art": "res://asset/vegetation/island-details/coastal-scrub-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "coastal-scrub",
+      "name": "coastal-scrub-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/coastal-scrub-1/prop.json",
+      "art": "res://asset/vegetation/island-details/coastal-scrub-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "coastal-scrub",
+      "name": "coastal-scrub-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/coastal-scrub-2/prop.json",
+      "art": "res://asset/vegetation/island-details/coastal-scrub-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "coastal-scrub",
+      "name": "coastal-scrub-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/coastal-scrub-3/prop.json",
+      "art": "res://asset/vegetation/island-details/coastal-scrub-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "shell-fragments",
+      "name": "shell-fragments-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/shell-fragments-0/prop.json",
+      "art": "res://asset/vegetation/island-details/shell-fragments-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "shell-fragments",
+      "name": "shell-fragments-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/shell-fragments-1/prop.json",
+      "art": "res://asset/vegetation/island-details/shell-fragments-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "tide-pool",
+      "name": "tide-pool-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/tide-pool-0/prop.json",
+      "art": "res://asset/vegetation/island-details/tide-pool-0/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "tide-pool",
+      "name": "tide-pool-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/tide-pool-1/prop.json",
+      "art": "res://asset/vegetation/island-details/tide-pool-1/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "puddle",
+      "name": "puddle-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/puddle-0/prop.json",
+      "art": "res://asset/vegetation/island-details/puddle-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "puddle",
+      "name": "puddle-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/puddle-1/prop.json",
+      "art": "res://asset/vegetation/island-details/puddle-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "seagrass",
+      "name": "seagrass-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seagrass-0/prop.json",
+      "art": "res://asset/vegetation/island-details/seagrass-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seagrass",
+      "name": "seagrass-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seagrass-1/prop.json",
+      "art": "res://asset/vegetation/island-details/seagrass-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "seagrass",
+      "name": "seagrass-2",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seagrass-2/prop.json",
+      "art": "res://asset/vegetation/island-details/seagrass-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "seagrass",
+      "name": "seagrass-3",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seagrass-3/prop.json",
+      "art": "res://asset/vegetation/island-details/seagrass-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "seagrass",
+      "name": "seagrass-4",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/seagrass-4/prop.json",
+      "art": "res://asset/vegetation/island-details/seagrass-4/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "rooted-seaweed",
+      "name": "rooted-seaweed-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/rooted-seaweed-0/prop.json",
+      "art": "res://asset/vegetation/island-details/rooted-seaweed-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "rooted-seaweed",
+      "name": "rooted-seaweed-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/rooted-seaweed-1/prop.json",
+      "art": "res://asset/vegetation/island-details/rooted-seaweed-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "rooted-seaweed",
+      "name": "rooted-seaweed-2",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/rooted-seaweed-2/prop.json",
+      "art": "res://asset/vegetation/island-details/rooted-seaweed-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "rooted-seaweed",
+      "name": "rooted-seaweed-3",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/rooted-seaweed-3/prop.json",
+      "art": "res://asset/vegetation/island-details/rooted-seaweed-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "rooted-seaweed",
+      "name": "rooted-seaweed-4",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/rooted-seaweed-4/prop.json",
+      "art": "res://asset/vegetation/island-details/rooted-seaweed-4/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "submerged-rock",
+      "name": "submerged-rock-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/submerged-rock-0/prop.json",
+      "art": "res://asset/vegetation/island-details/submerged-rock-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "submerged-rock",
+      "name": "submerged-rock-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/submerged-rock-1/prop.json",
+      "art": "res://asset/vegetation/island-details/submerged-rock-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "submerged-rock",
+      "name": "submerged-rock-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/submerged-rock-2/prop.json",
+      "art": "res://asset/vegetation/island-details/submerged-rock-2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "submerged-rock",
+      "name": "submerged-rock-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/submerged-rock-3/prop.json",
+      "art": "res://asset/vegetation/island-details/submerged-rock-3/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "submerged-rock",
+      "name": "submerged-rock-4",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/submerged-rock-4/prop.json",
+      "art": "res://asset/vegetation/island-details/submerged-rock-4/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "submerged-rock",
+      "name": "submerged-rock-5",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/submerged-rock-5/prop.json",
+      "art": "res://asset/vegetation/island-details/submerged-rock-5/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "submerged-rock",
+      "name": "submerged-rock-6",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/submerged-rock-6/prop.json",
+      "art": "res://asset/vegetation/island-details/submerged-rock-6/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "wood-fragments",
+      "name": "wood-fragments-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/wood-fragments-0/prop.json",
+      "art": "res://asset/vegetation/island-details/wood-fragments-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "wood-fragments",
+      "name": "wood-fragments-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/wood-fragments-1/prop.json",
+      "art": "res://asset/vegetation/island-details/wood-fragments-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "stepping-stones",
+      "name": "stepping-stones-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/stepping-stones-0/prop.json",
+      "art": "res://asset/vegetation/island-details/stepping-stones-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "stepping-stones",
+      "name": "stepping-stones-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/stepping-stones-1/prop.json",
+      "art": "res://asset/vegetation/island-details/stepping-stones-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "moss-patch",
+      "name": "moss-patch-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/moss-patch-0/prop.json",
+      "art": "res://asset/vegetation/island-details/moss-patch-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "moss-patch",
+      "name": "moss-patch-1",
+      "weight": 0.35,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/moss-patch-1/prop.json",
+      "art": "res://asset/vegetation/island-details/moss-patch-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "moss-patch",
+      "name": "moss-patch-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/moss-patch-2/prop.json",
+      "art": "res://asset/vegetation/island-details/moss-patch-2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "moss-patch",
+      "name": "moss-patch-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/moss-patch-3/prop.json",
+      "art": "res://asset/vegetation/island-details/moss-patch-3/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "moss-patch",
+      "name": "moss-patch-4",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/moss-patch-4/prop.json",
+      "art": "res://asset/vegetation/island-details/moss-patch-4/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "leaf-mat",
+      "name": "leaf-mat-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/leaf-mat-0/prop.json",
+      "art": "res://asset/vegetation/island-details/leaf-mat-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "leaf-mat",
+      "name": "leaf-mat-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/leaf-mat-1/prop.json",
+      "art": "res://asset/vegetation/island-details/leaf-mat-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "leaf-heap",
+      "name": "leaf-heap-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/leaf-heap-0/prop.json",
+      "art": "res://asset/vegetation/island-details/leaf-heap-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "leaf-heap",
+      "name": "leaf-heap-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/island-details/leaf-heap-1/prop.json",
+      "art": "res://asset/vegetation/island-details/leaf-heap-1/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "source": "https://pixelagegames.itch.io/3d-pixelart-vegetation",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2026 Eduardo Schildt",
+  "source_scene_sha256": "ed11f565512d556bfedd1160749b4b130412696eab67e788dc1650bef37aeec2",
+  "files": [
+    {
+      "file": "grass_plane.glb",
+      "source": "Assets/Meshes/grass_plane.glb",
+      "sha256": "a0400eb00a10487d36115a2bdcb7b19383e96115946a26aa7e36af444a4815e7",
+      "unchanged": true,
+      "runtime": true
+    },
+    {
+      "file": "grass_round.png",
+      "source": "Assets/Textures/grass_round.png",
+      "sha256": "f66caf8f2a84e70d6cbe39abb9c8643b608982886ef814480eeb3fe305621525",
+      "unchanged": true,
+      "runtime": true
+    },
+    {
+      "file": "grass_thin.png",
+      "source": "Assets/Textures/grass_thin.png",
+      "sha256": "b68a20ae6fde1b63a1a209ba8181d13db313a14e48cf1dc6395aadb2f69ca964",
+      "unchanged": true,
+      "runtime": true
+    },
+    {
+      "file": "noise.tres",
+      "source": "Assets/Textures/noise.tres",
+      "sha256": "108809a9d73c87989972f9ef8dabf0771648a68c1acb5fac1d189d2f85e7173c",
+      "unchanged": true,
+      "runtime": true
+    },
+    {
+      "file": "LICENSE.txt",
+      "source": "LICENSE",
+      "sha256": "708b03d6cda4d44b1e8689ebf912bdadf3d8e3720e7eaefadc02fc5ed124fe5d",
+      "unchanged": true,
+      "runtime": true
+    }
+  ]
+}

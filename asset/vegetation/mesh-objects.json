@@ -1,0 +1,35 @@
+{
+  "schema_version": 3,
+  "woodland_details": "res://asset/vegetation/woodland-details/details.json",
+  "settlement_details": "res://asset/structures/settlements/details.json",
+  "island_details": "res://asset/vegetation/island-details/details.json",
+  "materials": {
+    "volume_shadow": {
+      "shader": "res://core/rendering/object_volume_shadow.gdshader",
+      "textures": {},
+      "parameters": {}
+    },
+    "grass": {
+      "shader": "res://core/rendering/volumetric_grass.gdshader",
+      "textures": {
+        "grass_round": "res://asset/vegetation/pixelage/grass_round.png",
+        "grass_thin": "res://asset/vegetation/pixelage/grass_thin.png",
+        "vegetation_noise": "res://asset/vegetation/pixelage/noise.tres"
+      },
+      "parameters": {}
+    }
+  },
+  "tree": {
+    "anchor": [
+      4,
+      8
+    ],
+    "halo": [
+      5,
+      9
+    ]
+  },
+  "biome_details": "res://asset/vegetation/biome-details/details.json",
+  "regional_tree_family": "res://asset/vegetation/lightloom/biomes/family.json",
+  "tree_family": "res://asset/vegetation/lightloom/forest/family.json"
+}

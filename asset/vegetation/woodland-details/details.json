@@ -1,0 +1,395 @@
+{
+  "schema_version": 1,
+  "native_cell": [
+    16,
+    16
+  ],
+  "adaptive_resolution": false,
+  "variants": [
+    {
+      "kind": "leafy-bush",
+      "name": "leafy-bush-0",
+      "lighting": "lightloom",
+      "manifest": "res://asset/vegetation/woodland-details/leafy-bush-0/tree.json",
+      "art": "res://asset/vegetation/woodland-details/leafy-bush-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "leafy-bush",
+      "name": "leafy-bush-1",
+      "lighting": "lightloom",
+      "manifest": "res://asset/vegetation/woodland-details/leafy-bush-1/tree.json",
+      "art": "res://asset/vegetation/woodland-details/leafy-bush-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "leafy-bush",
+      "name": "leafy-bush-2",
+      "lighting": "lightloom",
+      "manifest": "res://asset/vegetation/woodland-details/leafy-bush-2/tree.json",
+      "art": "res://asset/vegetation/woodland-details/leafy-bush-2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "berry-bush",
+      "name": "berry-bush-0",
+      "lighting": "lightloom",
+      "manifest": "res://asset/vegetation/woodland-details/berry-bush-0/tree.json",
+      "art": "res://asset/vegetation/woodland-details/berry-bush-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "berry-bush",
+      "name": "berry-bush-1",
+      "lighting": "lightloom",
+      "manifest": "res://asset/vegetation/woodland-details/berry-bush-1/tree.json",
+      "art": "res://asset/vegetation/woodland-details/berry-bush-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sapling",
+      "name": "sapling-0",
+      "lighting": "lightloom",
+      "manifest": "res://asset/vegetation/woodland-details/sapling-0/tree.json",
+      "art": "res://asset/vegetation/woodland-details/sapling-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "sapling",
+      "name": "sapling-1",
+      "lighting": "lightloom",
+      "manifest": "res://asset/vegetation/woodland-details/sapling-1/tree.json",
+      "art": "res://asset/vegetation/woodland-details/sapling-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sapling",
+      "name": "sapling-2",
+      "lighting": "lightloom",
+      "manifest": "res://asset/vegetation/woodland-details/sapling-2/tree.json",
+      "art": "res://asset/vegetation/woodland-details/sapling-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "stones",
+      "name": "stones-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/stones-0/prop.json",
+      "art": "res://asset/vegetation/woodland-details/stones-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "stones",
+      "name": "stones-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/stones-1/prop.json",
+      "art": "res://asset/vegetation/woodland-details/stones-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "boulder",
+      "name": "boulder-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/boulder-0/prop.json",
+      "art": "res://asset/vegetation/woodland-details/boulder-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "boulder",
+      "name": "boulder-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/boulder-1/prop.json",
+      "art": "res://asset/vegetation/woodland-details/boulder-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "boulder",
+      "name": "boulder-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/boulder-2/prop.json",
+      "art": "res://asset/vegetation/woodland-details/boulder-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "boulder",
+      "name": "boulder-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/boulder-3/prop.json",
+      "art": "res://asset/vegetation/woodland-details/boulder-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "bramble",
+      "name": "bramble-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/bramble-0/prop.json",
+      "art": "res://asset/vegetation/woodland-details/bramble-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "bramble",
+      "name": "bramble-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/bramble-1/prop.json",
+      "art": "res://asset/vegetation/woodland-details/bramble-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "wildflowers",
+      "name": "wildflowers-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/wildflowers-0/prop.json",
+      "art": "res://asset/vegetation/woodland-details/wildflowers-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "wildflowers",
+      "name": "wildflowers-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/wildflowers-1/prop.json",
+      "art": "res://asset/vegetation/woodland-details/wildflowers-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "wildflowers",
+      "name": "wildflowers-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/wildflowers-2/prop.json",
+      "art": "res://asset/vegetation/woodland-details/wildflowers-2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "wildflowers",
+      "name": "wildflowers-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/wildflowers-3/prop.json",
+      "art": "res://asset/vegetation/woodland-details/wildflowers-3/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "wildflowers",
+      "name": "wildflowers-4",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/wildflowers-4/prop.json",
+      "art": "res://asset/vegetation/woodland-details/wildflowers-4/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "fallen-log",
+      "name": "fallen-log-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/fallen-log-0/prop.json",
+      "art": "res://asset/vegetation/woodland-details/fallen-log-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "fallen-log",
+      "name": "fallen-log-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/fallen-log-1/prop.json",
+      "art": "res://asset/vegetation/woodland-details/fallen-log-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "fallen-log",
+      "name": "fallen-log-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/fallen-log-2/prop.json",
+      "art": "res://asset/vegetation/woodland-details/fallen-log-2/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "fallen-log",
+      "name": "fallen-log-3",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/fallen-log-3/prop.json",
+      "art": "res://asset/vegetation/woodland-details/fallen-log-3/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "fallen-log",
+      "name": "fallen-log-4",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/fallen-log-4/prop.json",
+      "art": "res://asset/vegetation/woodland-details/fallen-log-4/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "fallen-log",
+      "name": "fallen-log-5",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/fallen-log-5/prop.json",
+      "art": "res://asset/vegetation/woodland-details/fallen-log-5/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "fallen-log",
+      "name": "fallen-log-6",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/fallen-log-6/prop.json",
+      "art": "res://asset/vegetation/woodland-details/fallen-log-6/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "stump",
+      "name": "stump-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/stump-0/prop.json",
+      "art": "res://asset/vegetation/woodland-details/stump-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "stump",
+      "name": "stump-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/stump-1/prop.json",
+      "art": "res://asset/vegetation/woodland-details/stump-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "mushrooms",
+      "name": "mushrooms-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/mushrooms-0/prop.json",
+      "art": "res://asset/vegetation/woodland-details/mushrooms-0/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "mushrooms",
+      "name": "mushrooms-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/mushrooms-1/prop.json",
+      "art": "res://asset/vegetation/woodland-details/mushrooms-1/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "mushrooms",
+      "name": "mushrooms-2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/mushrooms-2/prop.json",
+      "art": "res://asset/vegetation/woodland-details/mushrooms-2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "reeds",
+      "name": "reeds-0",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/reeds-0/prop.json",
+      "art": "res://asset/vegetation/woodland-details/reeds-0/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "reeds",
+      "name": "reeds-1",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/woodland-details/reeds-1/prop.json",
+      "art": "res://asset/vegetation/woodland-details/reeds-1/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    }
+  ]
+}

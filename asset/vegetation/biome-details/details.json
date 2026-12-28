@@ -1,0 +1,2077 @@
+{
+  "schema_version": 1,
+  "native_cell": [
+    16,
+    16
+  ],
+  "adaptive_resolution": false,
+  "variants": [
+    {
+      "kind": "ginger",
+      "name": "ginger",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/ginger/prop.json",
+      "art": "res://asset/vegetation/biome-details/ginger/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "ginger",
+      "name": "ginger-leafy",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/ginger-leafy/prop.json",
+      "art": "res://asset/vegetation/biome-details/ginger-leafy/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "ginger",
+      "name": "ginger-flower",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/ginger-flower/prop.json",
+      "art": "res://asset/vegetation/biome-details/ginger-flower/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "ginger",
+      "name": "ginger-rosette",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/ginger-rosette/prop.json",
+      "art": "res://asset/vegetation/biome-details/ginger-rosette/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "ginger",
+      "name": "ginger-torch",
+      "weight": 0.48,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/ginger-torch/prop.json",
+      "art": "res://asset/vegetation/biome-details/ginger-torch/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "ginger",
+      "name": "ginger-trumpet",
+      "weight": 0.48,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/ginger-trumpet/prop.json",
+      "art": "res://asset/vegetation/biome-details/ginger-trumpet/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "hibiscus",
+      "name": "hibiscus",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/hibiscus/prop.json",
+      "art": "res://asset/vegetation/biome-details/hibiscus/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "hibiscus",
+      "name": "hibiscus-side",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/hibiscus-side/prop.json",
+      "art": "res://asset/vegetation/biome-details/hibiscus-side/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "hibiscus",
+      "name": "hibiscus-creeper",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/hibiscus-creeper/prop.json",
+      "art": "res://asset/vegetation/biome-details/hibiscus-creeper/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "hibiscus",
+      "name": "hibiscus-buds",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/hibiscus-buds/prop.json",
+      "art": "res://asset/vegetation/biome-details/hibiscus-buds/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "hibiscus",
+      "name": "hibiscus-young",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/hibiscus-young/prop.json",
+      "art": "res://asset/vegetation/biome-details/hibiscus-young/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "pineapple",
+      "name": "pineapple",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/pineapple/prop.json",
+      "art": "res://asset/vegetation/biome-details/pineapple/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "pineapple",
+      "name": "pineapple-shoot",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/pineapple-shoot/prop.json",
+      "art": "res://asset/vegetation/biome-details/pineapple-shoot/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "pineapple",
+      "name": "pineapple-ripe",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/pineapple-ripe/prop.json",
+      "art": "res://asset/vegetation/biome-details/pineapple-ripe/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "pineapple",
+      "name": "pineapple-young",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/pineapple-young/prop.json",
+      "art": "res://asset/vegetation/biome-details/pineapple-young/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "taro",
+      "name": "taro",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/taro/prop.json",
+      "art": "res://asset/vegetation/biome-details/taro/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "taro",
+      "name": "taro-heart",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/taro-heart/prop.json",
+      "art": "res://asset/vegetation/biome-details/taro-heart/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "taro",
+      "name": "taro-pair",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/taro-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/taro-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "taro",
+      "name": "taro-cup",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/taro-cup/prop.json",
+      "art": "res://asset/vegetation/biome-details/taro-cup/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "taro",
+      "name": "taro-low",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/taro-low/prop.json",
+      "art": "res://asset/vegetation/biome-details/taro-low/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "taro",
+      "name": "taro-clump",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/taro-clump/prop.json",
+      "art": "res://asset/vegetation/biome-details/taro-clump/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "taro",
+      "name": "taro-curl",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/taro-curl/prop.json",
+      "art": "res://asset/vegetation/biome-details/taro-curl/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "coconut-husks",
+      "name": "coconut-husks",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/coconut-husks/prop.json",
+      "art": "res://asset/vegetation/biome-details/coconut-husks/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "coconut-husks",
+      "name": "coconut-pile",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/coconut-pile/prop.json",
+      "art": "res://asset/vegetation/biome-details/coconut-pile/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "coconut-husks",
+      "name": "coconut-pair",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/coconut-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/coconut-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tropical-fern",
+      "name": "tropical-fern",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tropical-fern/prop.json",
+      "art": "res://asset/vegetation/biome-details/tropical-fern/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "tropical-fern",
+      "name": "tropical-fern-curled",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tropical-fern-curled/prop.json",
+      "art": "res://asset/vegetation/biome-details/tropical-fern-curled/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tropical-fern",
+      "name": "tropical-fern-scroll",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tropical-fern-scroll/prop.json",
+      "art": "res://asset/vegetation/biome-details/tropical-fern-scroll/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tropical-fern",
+      "name": "tropical-fern-split",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tropical-fern-split/prop.json",
+      "art": "res://asset/vegetation/biome-details/tropical-fern-split/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "tropical-fern",
+      "name": "tropical-fern-new",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tropical-fern-new/prop.json",
+      "art": "res://asset/vegetation/biome-details/tropical-fern-new/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tropical-fern",
+      "name": "tropical-fern-low",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tropical-fern-low/prop.json",
+      "art": "res://asset/vegetation/biome-details/tropical-fern-low/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "aloe",
+      "name": "aloe",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/aloe/prop.json",
+      "art": "res://asset/vegetation/biome-details/aloe/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "aloe",
+      "name": "aloe-low",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/aloe-low/prop.json",
+      "art": "res://asset/vegetation/biome-details/aloe-low/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "aloe",
+      "name": "aloe-rosette",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/aloe-rosette/prop.json",
+      "art": "res://asset/vegetation/biome-details/aloe-rosette/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "aloe",
+      "name": "aloe-torch",
+      "weight": 0.36,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/aloe-torch/prop.json",
+      "art": "res://asset/vegetation/biome-details/aloe-torch/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-tussock",
+      "name": "dry-tussock-v2",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-tussock-v2/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-tussock-v2/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dry-tussock",
+      "name": "dry-tussock-seeded",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-tussock-seeded/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-tussock-seeded/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-tussock",
+      "name": "dry-tussock-swept",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-tussock-swept/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-tussock-swept/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "dry-tussock",
+      "name": "dry-tussock-honey",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-tussock-honey/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-tussock-honey/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-tussock",
+      "name": "dry-tussock-bent",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-tussock-bent/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-tussock-bent/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-tussock",
+      "name": "dry-tussock-oat",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-tussock-oat/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-tussock-oat/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "strawflower",
+      "name": "strawflower",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/strawflower/prop.json",
+      "art": "res://asset/vegetation/biome-details/strawflower/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "strawflower",
+      "name": "strawflower-bud",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/strawflower-bud/prop.json",
+      "art": "res://asset/vegetation/biome-details/strawflower-bud/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "strawflower",
+      "name": "strawflower-pair",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/strawflower-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/strawflower-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "strawflower",
+      "name": "strawflower-low",
+      "weight": 0.625,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/strawflower-low/prop.json",
+      "art": "res://asset/vegetation/biome-details/strawflower-low/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "strawflower",
+      "name": "strawflower-honey",
+      "weight": 0.625,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/strawflower-honey/prop.json",
+      "art": "res://asset/vegetation/biome-details/strawflower-honey/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "strawflower",
+      "name": "strawflower-pair-gold",
+      "weight": 0.36,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/strawflower-pair-gold/prop.json",
+      "art": "res://asset/vegetation/biome-details/strawflower-pair-gold/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "acacia-pods",
+      "name": "acacia-pods",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/acacia-pods/prop.json",
+      "art": "res://asset/vegetation/biome-details/acacia-pods/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "acacia-pods",
+      "name": "acacia-husk",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/acacia-husk/prop.json",
+      "art": "res://asset/vegetation/biome-details/acacia-husk/art.png",
+      "native_size": [
+        8,
+        8
+      ]
+    },
+    {
+      "kind": "juniper-sprig",
+      "name": "juniper-sprig",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/juniper-sprig/prop.json",
+      "art": "res://asset/vegetation/biome-details/juniper-sprig/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "heath",
+      "name": "heath-grove",
+      "weight": 0.625,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/heath-grove/prop.json",
+      "art": "res://asset/vegetation/biome-details/heath-grove/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "heath",
+      "name": "heath-sprig",
+      "weight": 0.5,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/heath-sprig/prop.json",
+      "art": "res://asset/vegetation/biome-details/heath-sprig/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "heath",
+      "name": "heath-trailing",
+      "weight": 0.625,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/heath-trailing/prop.json",
+      "art": "res://asset/vegetation/biome-details/heath-trailing/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "heath",
+      "name": "heath-bells",
+      "weight": 0.25,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/heath-bells/prop.json",
+      "art": "res://asset/vegetation/biome-details/heath-bells/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "heath",
+      "name": "heath-nodding",
+      "weight": 0.375,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/heath-nodding/prop.json",
+      "art": "res://asset/vegetation/biome-details/heath-nodding/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "heath",
+      "name": "heath-ivory",
+      "weight": 0.375,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/heath-ivory/prop.json",
+      "art": "res://asset/vegetation/biome-details/heath-ivory/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "heath",
+      "name": "heath-leafy",
+      "weight": 0.625,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/heath-leafy/prop.json",
+      "art": "res://asset/vegetation/biome-details/heath-leafy/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "heath",
+      "name": "heath-mat",
+      "weight": 0.625,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/heath-mat/prop.json",
+      "art": "res://asset/vegetation/biome-details/heath-mat/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "bilberry",
+      "name": "bilberry",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bilberry/prop.json",
+      "art": "res://asset/vegetation/biome-details/bilberry/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "bilberry",
+      "name": "bilberry-shoot",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bilberry-shoot/prop.json",
+      "art": "res://asset/vegetation/biome-details/bilberry-shoot/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "bilberry",
+      "name": "bilberry-runner",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bilberry-runner/prop.json",
+      "art": "res://asset/vegetation/biome-details/bilberry-runner/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "bilberry",
+      "name": "bilberry-pair",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bilberry-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/bilberry-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "bilberry",
+      "name": "bilberry-drop",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bilberry-drop/prop.json",
+      "art": "res://asset/vegetation/biome-details/bilberry-drop/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "cloudberry",
+      "name": "cloudberry",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cloudberry/prop.json",
+      "art": "res://asset/vegetation/biome-details/cloudberry/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "cloudberry",
+      "name": "cloudberry-pair",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cloudberry-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/cloudberry-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "cloudberry",
+      "name": "cloudberry-bloom",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cloudberry-bloom/prop.json",
+      "art": "res://asset/vegetation/biome-details/cloudberry-bloom/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "cloudberry",
+      "name": "cloudberry-lean",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cloudberry-lean/prop.json",
+      "art": "res://asset/vegetation/biome-details/cloudberry-lean/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "bearberry",
+      "name": "bearberry",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bearberry/prop.json",
+      "art": "res://asset/vegetation/biome-details/bearberry/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "bearberry",
+      "name": "bearberry-vine",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bearberry-vine/prop.json",
+      "art": "res://asset/vegetation/biome-details/bearberry-vine/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "bearberry",
+      "name": "bearberry-mat",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bearberry-mat/prop.json",
+      "art": "res://asset/vegetation/biome-details/bearberry-mat/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "bearberry",
+      "name": "bearberry-upright",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bearberry-upright/prop.json",
+      "art": "res://asset/vegetation/biome-details/bearberry-upright/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "cottongrass",
+      "name": "cottongrass",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cottongrass/prop.json",
+      "art": "res://asset/vegetation/biome-details/cottongrass/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "cottongrass",
+      "name": "cottongrass-shoot",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cottongrass-shoot/prop.json",
+      "art": "res://asset/vegetation/biome-details/cottongrass-shoot/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "cottongrass",
+      "name": "cottongrass-twin",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cottongrass-twin/prop.json",
+      "art": "res://asset/vegetation/biome-details/cottongrass-twin/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "cottongrass",
+      "name": "cottongrass-single",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cottongrass-single/prop.json",
+      "art": "res://asset/vegetation/biome-details/cottongrass-single/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "cottongrass",
+      "name": "sedge-bow",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sedge-bow/prop.json",
+      "art": "res://asset/vegetation/biome-details/sedge-bow/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "cottongrass",
+      "name": "sedge-clump",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sedge-clump/prop.json",
+      "art": "res://asset/vegetation/biome-details/sedge-clump/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "cottongrass",
+      "name": "sedge-feather",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sedge-feather/prop.json",
+      "art": "res://asset/vegetation/biome-details/sedge-feather/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "cottongrass",
+      "name": "sedge-forks",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sedge-forks/prop.json",
+      "art": "res://asset/vegetation/biome-details/sedge-forks/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "creeping-willow",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/creeping-willow/prop.json",
+      "art": "res://asset/vegetation/biome-details/creeping-willow/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "willow-bud",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/willow-bud/prop.json",
+      "art": "res://asset/vegetation/biome-details/willow-bud/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "willow-fan",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/willow-fan/prop.json",
+      "art": "res://asset/vegetation/biome-details/willow-fan/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "willow-creeper",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/willow-creeper/prop.json",
+      "art": "res://asset/vegetation/biome-details/willow-creeper/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "willow-branch",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/willow-branch/prop.json",
+      "art": "res://asset/vegetation/biome-details/willow-branch/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "willow-bush",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/willow-bush/prop.json",
+      "art": "res://asset/vegetation/biome-details/willow-bush/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "willow-catkin",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/willow-catkin/prop.json",
+      "art": "res://asset/vegetation/biome-details/willow-catkin/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "willow-gold",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/willow-gold/prop.json",
+      "art": "res://asset/vegetation/biome-details/willow-gold/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "creeping-willow",
+      "name": "willow-rise",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/willow-rise/prop.json",
+      "art": "res://asset/vegetation/biome-details/willow-rise/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "saxifrage",
+      "name": "saxifrage",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/saxifrage/prop.json",
+      "art": "res://asset/vegetation/biome-details/saxifrage/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "saxifrage",
+      "name": "saxifrage-rosette",
+      "weight": 3,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/saxifrage-rosette/prop.json",
+      "art": "res://asset/vegetation/biome-details/saxifrage-rosette/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "saxifrage",
+      "name": "saxifrage-star",
+      "weight": 1,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/saxifrage-star/prop.json",
+      "art": "res://asset/vegetation/biome-details/saxifrage-star/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "saxifrage",
+      "name": "saxifrage-pink",
+      "weight": 1,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/saxifrage-pink/prop.json",
+      "art": "res://asset/vegetation/biome-details/saxifrage-pink/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "saxifrage",
+      "name": "saxifrage-low",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/saxifrage-low/prop.json",
+      "art": "res://asset/vegetation/biome-details/saxifrage-low/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "saxifrage",
+      "name": "saxifrage-side",
+      "weight": 3,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/saxifrage-side/prop.json",
+      "art": "res://asset/vegetation/biome-details/saxifrage-side/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "saxifrage",
+      "name": "saxifrage-trail",
+      "weight": 3,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/saxifrage-trail/prop.json",
+      "art": "res://asset/vegetation/biome-details/saxifrage-trail/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "saxifrage",
+      "name": "saxifrage-bent",
+      "weight": 1,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/saxifrage-bent/prop.json",
+      "art": "res://asset/vegetation/biome-details/saxifrage-bent/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "arctic-lichen",
+      "name": "arctic-lichen",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/arctic-lichen/prop.json",
+      "art": "res://asset/vegetation/biome-details/arctic-lichen/art.png",
+      "native_size": [
+        8,
+        8
+      ]
+    },
+    {
+      "kind": "arctic-lichen",
+      "name": "lichen-forked",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/lichen-forked/prop.json",
+      "art": "res://asset/vegetation/biome-details/lichen-forked/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "arctic-lichen",
+      "name": "lichen-cup",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/lichen-cup/prop.json",
+      "art": "res://asset/vegetation/biome-details/lichen-cup/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "arctic-lichen",
+      "name": "lichen-cushion",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/lichen-cushion/prop.json",
+      "art": "res://asset/vegetation/biome-details/lichen-cushion/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "arctic-lichen",
+      "name": "lichen-sprout",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/lichen-sprout/prop.json",
+      "art": "res://asset/vegetation/biome-details/lichen-sprout/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "arctic-lichen",
+      "name": "lichen-corals",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/lichen-corals/prop.json",
+      "art": "res://asset/vegetation/biome-details/lichen-corals/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "broadleaf-seedling",
+      "name": "broadleaf-seedling-grove",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/broadleaf-seedling-grove/prop.json",
+      "art": "res://asset/vegetation/biome-details/broadleaf-seedling-grove/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "broadleaf-seedling",
+      "name": "broadleaf-seedling-open",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/broadleaf-seedling-open/prop.json",
+      "art": "res://asset/vegetation/biome-details/broadleaf-seedling-open/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "broadleaf-seedling",
+      "name": "broadleaf-seedling-bud",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/broadleaf-seedling-bud/prop.json",
+      "art": "res://asset/vegetation/biome-details/broadleaf-seedling-bud/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "broadleaf-seedling",
+      "name": "broadleaf-seedling-fan",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/broadleaf-seedling-fan/prop.json",
+      "art": "res://asset/vegetation/biome-details/broadleaf-seedling-fan/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "broadleaf-seedling",
+      "name": "broadleaf-seedling-pair",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/broadleaf-seedling-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/broadleaf-seedling-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "mangrove-seedling",
+      "name": "mangrove-seedling",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/mangrove-seedling/prop.json",
+      "art": "res://asset/vegetation/biome-details/mangrove-seedling/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "mangrove-seedling",
+      "name": "mangrove-fork",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/mangrove-fork/prop.json",
+      "art": "res://asset/vegetation/biome-details/mangrove-fork/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "sea-purslane",
+      "name": "sea-purslane",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sea-purslane/prop.json",
+      "art": "res://asset/vegetation/biome-details/sea-purslane/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dune-grass",
+      "name": "dune-grass",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dune-grass/prop.json",
+      "art": "res://asset/vegetation/biome-details/dune-grass/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dune-grass",
+      "name": "dune-grass-shoot",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dune-grass-shoot/prop.json",
+      "art": "res://asset/vegetation/biome-details/dune-grass-shoot/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dune-grass",
+      "name": "dune-grass-wind",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dune-grass-wind/prop.json",
+      "art": "res://asset/vegetation/biome-details/dune-grass-wind/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dune-grass",
+      "name": "dune-grass-oat",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dune-grass-oat/prop.json",
+      "art": "res://asset/vegetation/biome-details/dune-grass-oat/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "beach-vine",
+      "name": "beach-vine",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/beach-vine/prop.json",
+      "art": "res://asset/vegetation/biome-details/beach-vine/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "beach-vine",
+      "name": "beach-vine-mat",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/beach-vine-mat/prop.json",
+      "art": "res://asset/vegetation/biome-details/beach-vine-mat/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "beach-vine",
+      "name": "beach-vine-pair",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/beach-vine-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/beach-vine-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "beach-vine",
+      "name": "beach-vine-ivory",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/beach-vine-ivory/prop.json",
+      "art": "res://asset/vegetation/biome-details/beach-vine-ivory/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "beach-vine",
+      "name": "beach-vine-runner",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/beach-vine-runner/prop.json",
+      "art": "res://asset/vegetation/biome-details/beach-vine-runner/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "beach-vine",
+      "name": "beach-vine-speck",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/beach-vine-speck/prop.json",
+      "art": "res://asset/vegetation/biome-details/beach-vine-speck/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sea-thrift",
+      "name": "sea-thrift",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sea-thrift/prop.json",
+      "art": "res://asset/vegetation/biome-details/sea-thrift/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "sea-thrift",
+      "name": "sea-thrift-rose",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sea-thrift-rose/prop.json",
+      "art": "res://asset/vegetation/biome-details/sea-thrift-rose/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "sea-thrift",
+      "name": "sea-thrift-white",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sea-thrift-white/prop.json",
+      "art": "res://asset/vegetation/biome-details/sea-thrift-white/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-grove",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-grove/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-grove/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-rosette",
+      "weight": 0.4,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-rosette/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-rosette/art.png",
+      "native_size": [
+        40,
+        40
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-fork",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-fork/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-fork/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-twin",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-twin/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-twin/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-bud",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-bud/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-bud/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-crown",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-crown/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-crown/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-spread",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-spread/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-spread/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-sprout",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-sprout/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-sprout/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "conifer-litter",
+      "name": "conifer-litter",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/conifer-litter/prop.json",
+      "art": "res://asset/vegetation/biome-details/conifer-litter/art.png",
+      "native_size": [
+        8,
+        8
+      ]
+    },
+    {
+      "kind": "conifer-litter",
+      "name": "pine-cone",
+      "weight": 0.16,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/pine-cone/prop.json",
+      "art": "res://asset/vegetation/biome-details/pine-cone/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "conifer-litter",
+      "name": "needle-spray",
+      "weight": 0.16,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/needle-spray/prop.json",
+      "art": "res://asset/vegetation/biome-details/needle-spray/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "conifer-litter",
+      "name": "pine-sprig",
+      "weight": 0.16,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/pine-sprig/prop.json",
+      "art": "res://asset/vegetation/biome-details/pine-sprig/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "conifer-litter",
+      "name": "cone-scales",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cone-scales/prop.json",
+      "art": "res://asset/vegetation/biome-details/cone-scales/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "conifer-litter",
+      "name": "cone-open",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cone-open/prop.json",
+      "art": "res://asset/vegetation/biome-details/cone-open/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "conifer-litter",
+      "name": "needle-tip",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/needle-tip/prop.json",
+      "art": "res://asset/vegetation/biome-details/needle-tip/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "conifer-litter",
+      "name": "pine-twig",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/pine-twig/prop.json",
+      "art": "res://asset/vegetation/biome-details/pine-twig/art.png",
+      "native_size": [
+        8,
+        8
+      ]
+    },
+    {
+      "kind": "cushion-plant",
+      "name": "cushion-plant",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cushion-plant/prop.json",
+      "art": "res://asset/vegetation/biome-details/cushion-plant/art.png",
+      "native_size": [
+        8,
+        8
+      ]
+    },
+    {
+      "kind": "cushion-plant",
+      "name": "cushion-twin",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cushion-twin/prop.json",
+      "art": "res://asset/vegetation/biome-details/cushion-twin/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "cushion-plant",
+      "name": "cushion-mat",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cushion-mat/prop.json",
+      "art": "res://asset/vegetation/biome-details/cushion-mat/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "cushion-plant",
+      "name": "cushion-star",
+      "weight": 0.55,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cushion-star/prop.json",
+      "art": "res://asset/vegetation/biome-details/cushion-star/art.png",
+      "native_size": [
+        32,
+        32
+      ]
+    },
+    {
+      "kind": "cushion-plant",
+      "name": "cushion-leaves",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cushion-leaves/prop.json",
+      "art": "res://asset/vegetation/biome-details/cushion-leaves/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "cushion-plant",
+      "name": "cushion-fold",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/cushion-fold/prop.json",
+      "art": "res://asset/vegetation/biome-details/cushion-fold/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-grass",
+      "name": "dry-grass",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-grass/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-grass/art.png",
+      "native_size": [
+        8,
+        8
+      ]
+    },
+    {
+      "kind": "dry-grass",
+      "name": "dry-grass-awned",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-grass-awned/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-grass-awned/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dry-grass",
+      "name": "dry-grass-fan",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-grass-fan/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-grass-fan/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dry-grass",
+      "name": "dry-grass-straw",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-grass-straw/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-grass-straw/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "dry-grass",
+      "name": "dry-grass-bent",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-grass-bent/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-grass-bent/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone-slab",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone-slab/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone-slab/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone-spur",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone-spur/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone-spur/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone-tuft",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone-tuft/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone-tuft/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone-moss",
+      "weight": 3,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone-moss/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone-moss/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone-pair",
+      "weight": 2,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone-ledge",
+      "weight": 3,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone-ledge/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone-ledge/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone-lichen",
+      "weight": 1,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone-lichen/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone-lichen/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "tide-stone",
+      "name": "tide-stone-twin",
+      "weight": 1,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/tide-stone-twin/prop.json",
+      "art": "res://asset/vegetation/biome-details/tide-stone-twin/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "marsh-rush",
+      "name": "marsh-rush",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/marsh-rush/prop.json",
+      "art": "res://asset/vegetation/biome-details/marsh-rush/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "marsh-rush",
+      "name": "marsh-rush-bronze",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/marsh-rush-bronze/prop.json",
+      "art": "res://asset/vegetation/biome-details/marsh-rush-bronze/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "marsh-rush",
+      "name": "marsh-rush-low",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/marsh-rush-low/prop.json",
+      "art": "res://asset/vegetation/biome-details/marsh-rush-low/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "marsh-rush",
+      "name": "marsh-rush-twin",
+      "weight": 0.5,
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/marsh-rush-twin/prop.json",
+      "art": "res://asset/vegetation/biome-details/marsh-rush-twin/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sandstone",
+      "name": "sandstone",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sandstone/prop.json",
+      "art": "res://asset/vegetation/biome-details/sandstone/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sandstone",
+      "name": "sandstone-slab",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sandstone-slab/prop.json",
+      "art": "res://asset/vegetation/biome-details/sandstone-slab/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sandstone",
+      "name": "sandstone-pair",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sandstone-pair/prop.json",
+      "art": "res://asset/vegetation/biome-details/sandstone-pair/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sandstone",
+      "name": "sandstone-shelf",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sandstone-shelf/prop.json",
+      "art": "res://asset/vegetation/biome-details/sandstone-shelf/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sandstone",
+      "name": "sandstone-dome",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sandstone-dome/prop.json",
+      "art": "res://asset/vegetation/biome-details/sandstone-dome/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "sandstone",
+      "name": "sandstone-cleft",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/sandstone-cleft/prop.json",
+      "art": "res://asset/vegetation/biome-details/sandstone-cleft/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "chalk",
+      "name": "chalk",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/chalk/prop.json",
+      "art": "res://asset/vegetation/biome-details/chalk/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "chalk",
+      "name": "split-chalk",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/split-chalk/prop.json",
+      "art": "res://asset/vegetation/biome-details/split-chalk/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "chalk",
+      "name": "chalk-fin",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/chalk-fin/prop.json",
+      "art": "res://asset/vegetation/biome-details/chalk-fin/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "chalk",
+      "name": "chalk-blocks",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/chalk-blocks/prop.json",
+      "art": "res://asset/vegetation/biome-details/chalk-blocks/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "basalt",
+      "name": "basalt",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/basalt/prop.json",
+      "art": "res://asset/vegetation/biome-details/basalt/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "basalt",
+      "name": "leaning-basalt",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/leaning-basalt/prop.json",
+      "art": "res://asset/vegetation/biome-details/leaning-basalt/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "basalt",
+      "name": "pitted-basalt",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/pitted-basalt/prop.json",
+      "art": "res://asset/vegetation/biome-details/pitted-basalt/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "basalt",
+      "name": "mossy-basalt",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/mossy-basalt/prop.json",
+      "art": "res://asset/vegetation/biome-details/mossy-basalt/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "basalt",
+      "name": "basalt-pillar",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/basalt-pillar/prop.json",
+      "art": "res://asset/vegetation/biome-details/basalt-pillar/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "basalt",
+      "name": "basalt-shelf",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/basalt-shelf/prop.json",
+      "art": "res://asset/vegetation/biome-details/basalt-shelf/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "basalt",
+      "name": "basalt-organ",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/basalt-organ/prop.json",
+      "art": "res://asset/vegetation/biome-details/basalt-organ/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "basalt",
+      "name": "basalt-splinter",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/basalt-splinter/prop.json",
+      "art": "res://asset/vegetation/biome-details/basalt-splinter/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "bedrock-slab",
+      "name": "bedrock-slab",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/bedrock-slab/prop.json",
+      "art": "res://asset/vegetation/biome-details/bedrock-slab/art.png",
+      "native_size": [
+        24,
+        24
+      ]
+    },
+    {
+      "kind": "dry-sage",
+      "name": "dry-sage-low",
+      "lighting": "simple",
+      "manifest": "res://asset/vegetation/biome-details/dry-sage-low/prop.json",
+      "art": "res://asset/vegetation/biome-details/dry-sage-low/art.png",
+      "native_size": [
+        16,
+        16
+      ]
+    }
+  ]
+}
