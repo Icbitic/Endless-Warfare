@@ -43,13 +43,21 @@ func release_velocity(time_usec: int, minimum_speed: float, maximum_speed: float
 	if _times.size() < 2 or time_usec < _times.back():
 		return Vector2.ZERO
 	var start_usec := maxi(_times.front(), time_usec - WINDOW_USEC)
-	var span := time_usec - start_usec
-	if span < MINIMUM_SPAN_USEC:
-		return Vector2.ZERO
 	var start: Vector2 = _positions.front()
 	if start_usec > _times.front():
 		var fraction := float(start_usec - _times[0]) / float(_times[1] - _times[0])
 		start = start.lerp(_positions[1], fraction)
+	# A flick back across the last few pixels can oppose a longer drag.
+	# Measure from that turn, ignoring small pointer tremors at release.
+	for i in range(_positions.size() - 2, 0, -1):
+		var tail: Vector2 = _positions.back() - _positions[i]
+		if tail.length_squared() >= 16.0 and tail.dot(_positions[i] - _positions[i - 1]) < 0.0:
+			start = _positions[i]
+			start_usec = _times[i]
+			break
+	var span := time_usec - start_usec
+	if span < MINIMUM_SPAN_USEC:
+		return Vector2.ZERO
 	var velocity: Vector2 = (_positions.back() - start) * (1000000.0 / span)
 	if velocity.length() < maxf(minimum_speed, 0.0):
 		return Vector2.ZERO

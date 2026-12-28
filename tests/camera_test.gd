@@ -128,6 +128,10 @@ func check_drag_sampling():
 	tracker.sample(Vector2(-96, 0), 160000)
 	check(tracker.release_velocity(160000, 40, 2400).is_equal_approx(Vector2(-1200, 0)), "recent reversal replaces earlier drag direction")
 	tracker.begin(0)
+	tracker.sample(Vector2(90, 0), 60000)
+	tracker.sample(Vector2(-14, 0), 80000)
+	check(tracker.release_velocity(80000, 40, 2400).is_equal_approx(Vector2(-700, 0)), "a quick turn before release overrides an earlier long stroke")
+	tracker.begin(0)
 	tracker.sample(Vector2(2, 0), 80000)
 	check(tracker.release_velocity(80000, 40, 2400).is_zero_approx(), "precise slow drags do not cause a creeping glide")
 	tracker.begin(0)
@@ -157,19 +161,22 @@ func start_glide(velocity: Vector2 = Vector2(1200, 0), level: float = 2.0):
 
 func check_drag_inertia(point: Vector2):
 	check_drag_sampling()
+	start_glide(Vector2(125, 0))
+	camera._process(0.1)
+	check(camera.position.is_zero_approx() and not camera._gliding, "small placement drags settle under the pointer")
 	var velocity := Vector2(1000, -300)
 	var destinations: Array[Vector2] = []
 	for fps in [30, 60, 144]:
 		start_glide(velocity)
-		var previous_speed := camera._inertia_velocity.length()
+		var previous_speed := camera._pan_velocity.length()
 		for _frame in range(fps):
 			var before := camera.position
 			camera._process(1.0 / fps)
-			check((camera.position - before).dot(velocity) >= 0.0 and camera._inertia_velocity.length() <= previous_speed + 0.01,
+			check((camera.position - before).dot(velocity) >= 0.0 and camera._pan_velocity.length() <= previous_speed + 0.01,
 				"released drag slows monotonically without reversing or oscillating")
-			previous_speed = camera._inertia_velocity.length()
+			previous_speed = camera._pan_velocity.length()
 		var expected := velocity.normalized() * ((velocity.length() - WorldCamera.DRAG_STOP_SPEED) / camera.drag_inertia_friction) / 2.0
-		check(camera.position.distance_to(expected) < 0.02 and camera._inertia_velocity.is_zero_approx(), "glide reaches its bounded stop at " + str(fps) + " FPS")
+		check(camera.position.distance_to(expected) < 0.02 and camera._pan_velocity.is_zero_approx(), "glide reaches its bounded stop at " + str(fps) + " FPS")
 		destinations.append(camera.position)
 	check(destinations[0].distance_to(destinations[2]) < 0.02, "drag inertia travel is independent of frame rate")
 	for level in [1.0, 2.35, 6.0]:
@@ -181,18 +188,25 @@ func check_drag_inertia(point: Vector2):
 	wheel(MOUSE_BUTTON_MIDDLE, point)
 	var stopped := camera.position
 	camera._process(0.1)
-	check(camera.position == stopped and camera._inertia_velocity.is_zero_approx(), "grabbing the map immediately stops an existing glide")
+	check(camera.position == stopped and camera._pan_velocity.is_zero_approx(), "grabbing the map immediately stops an existing glide")
 	wheel(MOUSE_BUTTON_MIDDLE, point, 1.0, false)
 	start_glide()
 	send_key(KEY_A, true)
+	check(camera._pan_velocity == Vector2(1200, 0), "keyboard takeover retains velocity at the input boundary")
+	camera._process(0.1)
+	check(camera._pan_velocity.x < 0.0 and not camera._gliding, "keyboard steering reverses a glide within 100 ms")
 	camera._process(0.1)
 	send_key(KEY_A, false)
-	check(camera.position.x < 0.0 and camera._inertia_velocity.is_zero_approx(), "keyboard movement takes over without fighting the glide")
+	check(camera.position.x < 0.0, "keyboard takeover makes prompt progress in the requested direction")
 	start_glide()
 	var anchor := world_at(point)
 	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	check(camera._pan_velocity == Vector2(1200, 0), "zoom requests preserve a released drag's momentum")
+	camera._process(1.0 / 60.0)
+	check(camera._pan_velocity.x > 0.0 and camera.zoom.x > 2.0 and world_at(point).x > anchor.x,
+		"a glide and cursor-anchored zoom run together without an abrupt stop")
 	settle()
-	check(camera._inertia_velocity.is_zero_approx() and world_at(point).distance_to(anchor) < 0.02, "zoom cancels inertia and preserves the pointer anchor")
+	check(camera._pan_velocity.is_zero_approx() and camera.zoom == camera.target_zoom, "combined glide and zoom settle completely")
 	start_glide()
 	camera._on_focus_exited()
 	camera._on_focus_entered()
@@ -229,7 +243,7 @@ func check_drag_inertia(point: Vector2):
 	var limit := 1024.0 - root.get_visible_rect().size.x * 0.5 / camera.zoom.x
 	camera.position.x = limit - 1.0
 	camera._process(0.1)
-	check(is_equal_approx(camera.position.x, limit) and camera._inertia_velocity.x == 0.0 and camera._inertia_velocity.y > 0.0,
+	check(is_equal_approx(camera.position.x, limit) and camera._pan_velocity.x == 0.0 and camera._pan_velocity.y > 0.0,
 		"map edges stop the blocked momentum axis and retain motion along the edge")
 	stopped = camera.position
 	camera._process(0.1)
@@ -247,14 +261,14 @@ func check_drag_inertia(point: Vector2):
 			camera._process(1.0 / 60.0)
 			check(camera.position.is_equal_approx(Vector2(-8, 4) * step), "held drag follows the pointer without added smoothing or inertia")
 		wheel(button, point + Vector2(96, -48), 1.0, false)
-		var release_speed := camera._inertia_velocity.length()
+		var release_speed := camera._pan_velocity.length()
 		stopped = camera.position
 		camera._process(1.0 / 60.0)
-		check(camera.position.x < stopped.x and camera.position.y > stopped.y and release_speed > 100.0 and camera._inertia_velocity.length() < release_speed,
+		check(camera.position.x < stopped.x and camera.position.y > stopped.y and release_speed > 100.0 and camera._pan_velocity.length() < release_speed,
 			"mouse/trackpad release starts a smooth glide in the dragged direction")
 		check(clicked_points.size() == clicks_before, "an inertial drag never emits a painting click")
 		settle()
-		check(camera._inertia_velocity.is_zero_approx(), "real input glide settles promptly")
+		check(camera._pan_velocity.is_zero_approx(), "real input glide settles promptly")
 
 	reset_view()
 	wheel(MOUSE_BUTTON_LEFT, point)
@@ -264,7 +278,7 @@ func check_drag_inertia(point: Vector2):
 	wheel(MOUSE_BUTTON_LEFT, point + Vector2(48, 0), 1.0, false)
 	stopped = camera.position
 	camera._process(0.1)
-	check(camera.position == stopped and camera._inertia_velocity.is_zero_approx(), "drag then hold still releases without an unwanted fling")
+	check(camera.position == stopped and camera._pan_velocity.is_zero_approx(), "drag then hold still releases without an unwanted fling")
 	reset_view()
 	wheel(MOUSE_BUTTON_MIDDLE, point)
 	await create_timer(0.016).timeout
@@ -272,8 +286,140 @@ func check_drag_inertia(point: Vector2):
 	wheel(MOUSE_BUTTON_MIDDLE, point + Vector2(48, 0), 1.0, false, false, true)
 	stopped = camera.position
 	camera._process(0.1)
-	check(camera.position == stopped and camera._inertia_velocity.is_zero_approx(), "canceled releases discard sampled momentum")
+	check(camera.position == stopped and camera._pan_velocity.is_zero_approx(), "canceled releases discard sampled momentum")
 	reset_view()
+
+func check_coordinated_motion(point: Vector2):
+	# Retargeting changes intent without resetting either motion derivative.
+	reset_view()
+	send_key(KEY_D, true)
+	camera._process(0.05)
+	var velocity := camera._pan_velocity
+	var acceleration := camera._pan_acceleration
+	send_key(KEY_W, true)
+	check(camera._pan_velocity == velocity and camera._pan_acceleration == acceleration,
+		"changing direction preserves velocity and acceleration at the event boundary")
+	camera._process(0.05)
+	velocity = camera._pan_velocity
+	acceleration = camera._pan_acceleration
+	send_key(KEY_D, false)
+	send_key(KEY_W, false)
+	check(camera._pan_velocity == velocity and camera._pan_acceleration == acceleration, "key release starts braking without a velocity snap")
+	settle()
+	check(camera._pan_velocity.is_zero_approx() and camera._pan_acceleration.is_zero_approx(), "keyboard motion settles without residual drift")
+
+	# Zoom and pan together must follow the same path at ordinary refresh rates.
+	var destinations: Array[Vector2] = []
+	var zooms: Array[float] = []
+	for fps in [30, 60, 144]:
+		reset_view()
+		send_key(KEY_D, true)
+		camera._request_zoom(2.0, point)
+		for _frame in range(fps / 2):
+			camera._process(1.0 / fps)
+		destinations.append(camera.position)
+		zooms.append(camera.zoom.x)
+		send_key(KEY_D, false)
+	check(destinations[0].distance_to(destinations[1]) < 0.1 and destinations[0].distance_to(destinations[2]) < 0.1,
+		"simultaneous pan and zoom follow the same path at 30/60/144 FPS: " + str(destinations))
+	check(zooms.max() - zooms.min() < 0.0001, "zoom timing is independent of frame rate")
+
+	# Once cruising, changing scale must not accelerate or slow screen panning.
+	reset_view()
+	send_key(KEY_D, true)
+	settle(30)
+	var screen_travel := 0.0
+	camera._request_zoom(1.5, root.get_visible_rect().size * 0.5)
+	for _frame in range(60):
+		var before := camera.position
+		var old_zoom := camera.zoom.x
+		camera._process(1.0 / 60.0)
+		screen_travel += (camera.position.x - before.x) * sqrt(old_zoom * camera.zoom.x)
+	send_key(KEY_D, false)
+	check(absf(screen_travel - camera.movement_pixels_per_second) < 0.5,
+		"zooming retains the cruising screen speed: " + str(screen_travel))
+
+	reset_view()
+	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	camera._process(1.0 / 60.0)
+	var zoom_velocity := camera._zoom_velocity
+	var previous_zoom := camera.zoom.x
+	var anchored := world_at(point)
+	wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	check(camera._zoom_velocity == zoom_velocity and camera.zoom.x == previous_zoom, "successive wheel steps retain zoom velocity without jumping")
+	for _frame in range(60):
+		camera._process(1.0 / 60.0)
+		check(camera.zoom.x >= previous_zoom and camera.zoom.x <= camera.target_zoom.x, "retargeted zoom stays monotonic and never overshoots")
+		check(world_at(point).distance_to(anchored) < 0.02, "retargeted zoom retains its cursor anchor")
+		previous_zoom = camera.zoom.x
+	check(camera.zoom == camera.target_zoom and is_zero_approx(camera._zoom_velocity), "zoom settles with zero velocity")
+
+	# Reverse during a burst, while multiple steps are still queued.
+	reset_view()
+	for i in range(4): wheel(MOUSE_BUTTON_WHEEL_UP, point)
+	camera._process(1.0 / 30.0)
+	previous_zoom = camera.zoom.x
+	anchored = world_at(point)
+	wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
+	camera._process(1.0 / 60.0)
+	check(camera.zoom.x < previous_zoom and world_at(point).distance_to(anchored) < 0.02,
+		"opposing wheel input reverses on the next frame and stays anchored")
+
+	# A quick scroll reversal remains bounded and resolves to the latest intent.
+	reset_view()
+	camera._request_zoom(1.5, point)
+	camera._process(0.05)
+	camera._request_zoom(0.5, point)
+	for _frame in range(60):
+		camera._process(1.0 / 60.0)
+		check(camera.zoom.x >= camera.minimum_zoom and camera.zoom.x <= camera.maximum_zoom, "rapid zoom reversal respects scale limits")
+	check(camera.zoom == camera.target_zoom, "rapid zoom reversal reaches the latest request")
+
+	# Floating-origin rebases must not appear in the sampled drag displacement.
+	camera.configure(0)
+	camera.restore_view(Vector2(4090, 0), Vector2(2, 2))
+	wheel(MOUSE_BUTTON_MIDDLE, point)
+	var now := Time.get_ticks_usec()
+	camera._drag_momentum.begin(now - 80000)
+	var absolute_before := Vector2(camera.cell_origin) * WorldTypes.CELL_SIZE + camera.position
+	camera._pan_by(Vector2(40, 0))
+	var absolute_after := Vector2(camera.cell_origin) * WorldTypes.CELL_SIZE + camera.position
+	check(camera.cell_origin != Vector2i.ZERO and absolute_after - absolute_before == Vector2(20, 0), "a drag crosses an ocean origin without a position jump")
+	check(camera._drag_momentum._displacement.is_equal_approx(Vector2(40, 0)), "origin rebasing never creates spurious fling velocity")
+	var zoom_before := camera.zoom
+	camera._process(NAN)
+	check(camera.position.is_finite() and camera.zoom == zoom_before, "invalid frame durations cannot corrupt the camera")
+	wheel(MOUSE_BUTTON_MIDDLE, point, 1.0, false, false, true)
+	for edge in [-WorldGeography.HALF_HEIGHT,WorldGeography.HALF_HEIGHT-1]:
+		camera.restore_view(Vector2.ZERO,Vector2(2,2),Vector2i(0,edge))
+		for step in range(18):
+			camera._pan_by(Vector2(0.25,signi(edge)*1.5))
+			check(camera.position.y == 0.0,"fractional drags cannot jitter at the poles")
+		camera._pan_by(Vector2(0,-signi(edge)))
+		check(camera.position.y == -signi(edge)*0.5,"immediately release the polar clamp on reversal")
+	camera.configure(256)
+	reset_view()
+
+func check_rainforest_arrival() -> void:
+	var launcher = load("res://ui/local_play.gd")
+	var world = WorldData.new(0, 18)
+	world.generation_info = {"profile": TerrainGenerationProfile.new().snapshot()}
+	camera.configure(0)
+	camera.home_cell = Vector2i(3424, 5744)
+	camera.teleport_to_cell(camera.home_cell)
+	launcher.frame_rainforest(camera, world)
+	var trees = camera.home_cell + Vector2i(12, -12)
+	check(camera.focus_cell() == trees and camera.zoom == Vector2(4,4), "standalone rainforest opens at the clearing edge")
+	settle(10)
+	check(camera.focus_cell() == trees and camera.target_zoom == camera.zoom, "first frame keeps its focus")
+	send_key(KEY_HOME, true)
+	send_key(KEY_HOME, false)
+	check(camera.focus_cell() == Vector2i(3424, 5744), "Home still centres the assigned island")
+	camera.home_cell = WorldGeography.cell_at(0, 63)
+	camera.teleport_to_cell(camera.home_cell)
+	launcher.frame_rainforest(camera, world)
+	check(camera.focus_cell() == camera.home_cell, "other biomes retain the normal island entry")
+
 
 func _run():
 	camera = load("res://game_world/camera.tscn").instantiate()
@@ -315,15 +461,26 @@ func _run():
 
 	# Integration should give the same travel and braking at different frame rates.
 	var travel: Array[float] = []
+	var taps: Array[float] = []
 	for fps in [30, 60, 144]:
+		reset_view()
+		send_key(KEY_D, true)
+		send_key(KEY_D, false)
+		for _frame in range(fps / 2):
+			camera._process(1.0 / fps)
+		taps.append(camera.position.x * camera.zoom.x)
 		reset_view()
 		send_key(KEY_D, true)
 		for _frame in range(fps):
 			camera._process(1.0 / fps)
+		var released := camera.position.x
 		send_key(KEY_D, false)
 		for _frame in range(fps / 2):
 			camera._process(1.0 / fps)
+		var coast := (camera.position.x - released) * camera.zoom.x
+		check(coast > 0.0 and coast <= 32.0, "braking covers at most two tiles at default zoom")
 		travel.append(camera.position.x)
+	check(taps.min() > 1.0 and taps.max() < 16.0 and taps.max() - taps.min() < 0.1, "between-frame taps travel consistently at 30/60/144 FPS")
 	check(travel.max() - travel.min() < 0.1, "movement and braking are consistent at 30/60/144 FPS")
 	var screen_travel: Array[float] = []
 	for level in [1.0, 2.0, 4.0]:
@@ -337,7 +494,7 @@ func _run():
 	send_key(KEY_D, true, 0, KEY_MASK_SHIFT)
 	camera._process(0.1)
 	send_key(KEY_D, false)
-	check(camera.position.x > 50.0, "Shift provides faster panning")
+	check(camera.position.x > 45.0, "Shift provides faster panning with the same eased start")
 	reset_view()
 	send_key(KEY_D, true)
 	send_key(KEY_W, true)
@@ -378,6 +535,10 @@ func _run():
 	field.size = Vector2(200, 40)
 	root.add_child(field)
 	field.grab_focus()
+	var saved_zoom := camera.zoom
+	send_key(KEY_P, true)
+	send_key(KEY_P, false)
+	check(camera.target_zoom == saved_zoom, "typing p leaves zoom alone")
 	send_key(KEY_W, true)
 	camera._process(0.1)
 	send_key(KEY_W, false)
@@ -386,9 +547,37 @@ func _run():
 	field.queue_free()
 	await process_frame
 
+	# The headless window starts at 64×64 and cannot show a whole art
+	# pixel even at the closest zoom. Give this case a real window size.
+	var saved_size := root.size
+	root.size = Vector2i(1440,900)
+	await settle_window()
+	var stretch := root.get_stretch_transform().get_scale().x
+	reset_view(3.73 / stretch)
+	var start_zoom := camera.zoom
+	for modifier in [KEY_MASK_CTRL, KEY_MASK_META, KEY_MASK_ALT, KEY_MASK_SHIFT]:
+		send_key(KEY_P, true, 0, modifier)
+		send_key(KEY_P, false, 0, modifier)
+	check(camera.target_zoom == start_zoom, "modified P belongs to desktop shortcuts")
+	var before_grid := center()
+	send_key(KEY_P, true)
+	send_key(KEY_P, false)
+	settle()
+	check(is_equal_approx(camera.zoom.x * stretch, 2.0 * WorldTypes.PIXELS_PER_UNIT), "P settles on whole display pixels")
+	check(center().distance_to(before_grid) < 0.01, "matching the grid keeps the same view centre")
+	root.size = saved_size
+	await settle_window()
 	var point := root.get_visible_rect().size * Vector2(0.68, 0.62)
 	reset_view()
 	var anchor := world_at(point)
+	for direction in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		for _step in range(5):
+			wheel(direction, point)
+			settle()
+		var expected := 2.0 if direction == MOUSE_BUTTON_WHEEL_UP else 1.0
+		check(camera.zoom.x / WorldTypes.PIXELS_PER_UNIT == expected, "five wheel steps land exactly on the next whole pixel scale")
+		check(world_at(point).distance_to(anchor) < 0.02, "whole-pixel wheel stops keep the cursor anchored")
+	reset_view()
 	wheel(MOUSE_BUTTON_WHEEL_UP, point, 0.25)
 	check(camera.target_zoom.x > 2.0 and camera.target_zoom.x < 2.1 and camera.zoom.x == 2.0, "fractional wheel deltas request gentle animated zoom")
 	var target := camera.target_zoom
@@ -398,11 +587,13 @@ func _run():
 		camera._process(1.0 / 60.0)
 		check(world_at(point).distance_to(anchor) < 0.02, "the cursor's world point stays fixed throughout zoom")
 	gesture(Vector2(0, 8), point)
-	check(camera.target_zoom.x < target.x, "macOS precise scroll gestures zoom out")
+	check(camera.zoom.x < target.x and camera.zoom == camera.target_zoom, "macOS precise scroll follows the gesture immediately")
 	settle()
+	var pre_pinch = camera.zoom
 	pinch(1.25, point)
-	check(camera.target_zoom.x > camera.zoom.x, "trackpad pinch zooms in")
+	check(camera.zoom.is_equal_approx(pre_pinch * 1.25) and camera.target_zoom == camera.zoom, "pinch applies the exact scale at contact")
 	settle()
+	check(camera.zoom.is_equal_approx(pre_pinch * 1.25), "pinch has no additional motion after release")
 	check(world_at(point).distance_to(anchor) < 0.02, "scroll and pinch share the same world anchor")
 	target = camera.target_zoom
 	pinch(0.0, point)
@@ -411,11 +602,13 @@ func _run():
 	wheel(MOUSE_BUTTON_WHEEL_UP, point, 0.0)
 	wheel(MOUSE_BUTTON_WHEEL_UP, point, NAN)
 	check(camera.target_zoom == target, "zero and invalid wheel deltas do not add a zoom step")
-	for _step in range(50):
+	for _step in range(120):
 		wheel(MOUSE_BUTTON_WHEEL_DOWN, point)
 	settle()
-	check(camera.zoom.x == camera.minimum_zoom, "zoom out stops at the overview limit")
-	for _step in range(50):
+	check(is_equal_approx(camera.zoom.x, camera.zoom_floor()), "zoom out stops at the overview limit")
+	check(maxf(root.get_visible_rect().size.x, root.get_visible_rect().size.y) / (camera.zoom.x * WorldTypes.CELL_SIZE) <= camera.maximum_view_cells + 0.1,
+		"the overview fits the configured world band across the longest screen dimension")
+	for _step in range(120):
 		wheel(MOUSE_BUTTON_WHEEL_UP, point)
 	settle()
 	check(camera.zoom.x == camera.maximum_zoom, "zoom in stops at the detail limit")
@@ -519,6 +712,7 @@ func _run():
 	wheel(MOUSE_BUTTON_MIDDLE, point, 1.0, false)
 	check(camera.position.is_zero_approx(), "focus loss also cancels mouse drags")
 	await check_drag_inertia(point)
+	check_coordinated_motion(point)
 
 	for level in [1.0, 2.35, 6.0]:
 		reset_view(level)
@@ -539,6 +733,9 @@ func _run():
 	send_key(KEY_HOME, false)
 	check(camera.position.is_zero_approx(), "Home returns to the map center")
 
+	check_rainforest_arrival()
+	camera.configure(256)
+	reset_view()
 	camera.set_process(true)
 	var before := center()
 	send_key(KEY_D, true)

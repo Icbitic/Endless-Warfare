@@ -6,21 +6,27 @@ signal world_clicked(position: Vector2)
 signal origin_shifted(cell_origin: Vector2i)
 
 const MOVE_ACTIONS: Array[StringName] = [&"camera_left", &"camera_right", &"camera_up", &"camera_down"]
-const DRAG_STOP_SPEED := 8.0
+const DRAG_STOP_SPEED := 16.0
+const TAP_SECONDS := 1.0 / 60.0
+# Bound the integration error when panning and changing scale together. Pure
+# pan/zoom use their exact solutions; only their combination needs small steps.
+const MAX_MOTION_STEP := 1.0 / 120.0
 
 # Speed is measured in viewport pixels so zooming does not change control feel.
 @export var movement_pixels_per_second: float = 1200.0
 @export var fast_movement_multiplier: float = 1.8
-@export var acceleration: float = 18.0
-@export var braking: float = 24.0
-@export var minimum_zoom: float = 1.0
+@export var pan_response: float = 54.0
+@export var pan_braking_response: float = 76.0
+@export var minimum_zoom: float = 0.0001
+@export_range(256, 786432) var maximum_view_cells: int = WorldGeography.CIRCUMFERENCE
 @export var maximum_zoom: float = 6.0
-@export var wheel_zoom_ratio: float = 1.15
+# Five wheel notches double the size of a painted pixel.
+@export var wheel_zoom_ratio: float = pow(2.0, 1.0 / 5.0)
 @export var gesture_zoom_sensitivity: float = 0.006
-@export var zoom_response: float = 18.0
-@export var drag_threshold_pixels: float = 6.0
-@export var drag_inertia_friction: float = 8.0
-@export var drag_minimum_speed: float = 40.0
+@export var zoom_response: float = 38.0
+@export var drag_threshold_pixels: float = 4.0
+@export var drag_inertia_friction: float = 9.0
+@export var drag_minimum_speed: float = 100.0
 @export var drag_maximum_speed: float = 2400.0
 
 var world_size: int = 256
@@ -32,11 +38,15 @@ var input_enabled: bool = true:
 		if not value:
 			cancel_controls()
 var target_zoom: Vector2 = Vector2(2, 2)
-var _velocity := Vector2.ZERO
-var _inertia_velocity := Vector2.ZERO
+# All movement, including a released drag, shares viewport-pixel velocity.
+var _pan_velocity := Vector2.ZERO
+var _pan_acceleration := Vector2.ZERO
+var _gliding := false
+var _zoom_velocity := 0.0
 var _drag_momentum := DragMomentum.new()
 var _held_inputs: Dictionary = {}
 var _tap_strengths: Dictionary = {}
+var _tap_left := 0.0
 var _window_focused := true
 var _shortcut_modifiers_held := false
 var _shift_held := false
@@ -57,6 +67,8 @@ func _ready() -> void:
 func configure(size: int) -> void:
 	cancel_controls()
 	world_size = size
+	# A player home or a local landmark can override the default centre.
+	home_cell = Vector2i.ONE * (size / 2)
 	cell_origin = Vector2i.ZERO
 	origin_shifted.emit(cell_origin)
 	offset = Vector2.ONE * size * WorldTypes.CELL_SIZE * 0.5
@@ -67,44 +79,109 @@ func configure(size: int) -> void:
 	# and move the world point underneath cursor-anchored zoom.
 	position_smoothing_enabled = false
 	position = Vector2.ZERO
-	zoom = Vector2.ONE * clampf(zoom.x, minimum_zoom, maximum_zoom)
+	zoom = Vector2.ONE * clampf(zoom.x, zoom_floor(), maximum_zoom)
 	target_zoom = zoom
 	_zoom_anchor = get_viewport_rect().size * 0.5
 	_clamp_position()
 	force_update_scroll()
 
 func _process(delta: float) -> void:
+	var floor_zoom = zoom_floor()
+	if zoom.x < floor_zoom:
+		zoom = Vector2.ONE * floor_zoom
+		_zoom_velocity = 0.0
+	if target_zoom.x < floor_zoom: target_zoom = Vector2.ONE * floor_zoom
 	if not _can_control() or _shortcut_modifiers_held or _modifiers_pressed():
 		cancel_controls()
 	# Discard long suspension/resize gaps instead of jumping across the map.
-	var dt := clampf(delta, 0.0, 0.1)
-	var direction := _movement_vector() if _can_control() else Vector2.ZERO
+	var dt := clampf(delta, 0.0, 0.1) if is_finite(delta) else 0.0
+	var direction := _movement_vector()
 	if _drag_button != MOUSE_BUTTON_NONE:
 		direction = Vector2.ZERO
+		_tap_strengths.clear()
 		_drag_momentum.sample(Vector2.ZERO, Time.get_ticks_usec())
-	elif not direction.is_zero_approx():
-		_inertia_velocity = Vector2.ZERO
-	var speed := movement_pixels_per_second / zoom.x
+	elif not _tap_strengths.is_empty():
+		# A press and release between frames is a small, fixed nudge. Held
+		# keys still use the actual frame duration, including at high refresh.
+		var tapped := _movement_vector(_tap_strengths.duplicate())
+		if tapped != direction:
+			var duration := minf(dt, _tap_left)
+			_advance_motion(duration, tapped)
+			dt -= duration
+			_tap_left -= duration
+		if tapped == direction or _tap_left <= 0.0:
+			_tap_strengths.clear()
+	_advance_motion(dt, direction)
+	force_update_scroll()
+
+func _advance_motion(dt: float, direction: Vector2) -> void:
+	if not direction.is_zero_approx():
+		# Keyboard steering inherits a fling's velocity rather than snapping it
+		# to zero. Let the shared spring turn it toward the new direction.
+		_gliding = false
+	var speed := movement_pixels_per_second
 	if _shift_held:
 		speed *= fast_movement_multiplier
 	var desired := direction * speed
-	var response := maxf(acceleration if not direction.is_zero_approx() else braking, 0.01)
-	var decay := exp(-response * dt)
-	# Exact integration of exponential velocity avoids frame-rate-dependent
-	# acceleration and gives a short, predictable ease-out on key release.
-	position += desired * dt + (_velocity - desired) * (1.0 - decay) / response
-	_velocity = desired + (_velocity - desired) * decay
-	if _velocity.length_squared() < 0.01:
-		_velocity = Vector2.ZERO
-	_advance_drag_inertia(dt)
-	var old_zoom := zoom
-	zoom = zoom.lerp(target_zoom, 1.0 - exp(-zoom_response * dt))
-	if absf(zoom.x - target_zoom.x) < 0.0001:
-		zoom = target_zoom
 	var from_center := _zoom_anchor - get_viewport_rect().size * 0.5
-	position += from_center / old_zoom - from_center / zoom
-	_clamp_position()
-	force_update_scroll()
+	var moving := not desired.is_zero_approx() or not _pan_velocity.is_zero_approx() or not _pan_acceleration.is_zero_approx()
+	var steps := maxi(1, ceili(dt / MAX_MOTION_STEP)) if moving and zoom != target_zoom else 1
+	var step := dt / steps
+	for _step in range(steps):
+		var old_zoom := zoom.x
+		_advance_zoom(step)
+		# The midpoint scale keeps the same screen speed through a zoom. Anchor
+		# correction affects only zoom, so deliberate panning can continue too.
+		position += _advance_pan(step, desired) / sqrt(old_zoom * zoom.x)
+		position += from_center * (1.0 / old_zoom - 1.0 / zoom.x)
+		_clamp_position()
+
+func _advance_pan(dt: float, desired: Vector2) -> Vector2:
+	if _gliding:
+		return _advance_drag_inertia(dt)
+	if desired.is_zero_approx() and _pan_velocity.is_zero_approx() and _pan_acceleration.is_zero_approx():
+		return Vector2.ZERO
+	var response := maxf(pan_braking_response if desired.is_zero_approx() else pan_response, 0.01)
+	var error := _pan_velocity - desired
+	var spring := _pan_acceleration + error * response
+	var decay := exp(-response * dt)
+	# Critically damped velocity: both velocity and acceleration are continuous
+	# across key presses, turns and Shift changes, without a second camera lag.
+	var displacement := desired * dt + error * ((1.0 - decay) / response)
+	displacement += spring * ((1.0 - decay * (1.0 + response * dt)) / (response * response))
+	_pan_velocity = desired + (error + spring * dt) * decay
+	_pan_acceleration = (_pan_acceleration - spring * (response * dt)) * decay
+	if desired.is_zero_approx() and _pan_velocity.length_squared() < 0.0001 and _pan_acceleration.length_squared() < 0.01:
+		_stop_pan()
+	return displacement
+
+func _advance_zoom(dt: float) -> void:
+	if zoom == target_zoom and is_zero_approx(_zoom_velocity):
+		return
+	var current := log(zoom.x)
+	var destination := log(target_zoom.x)
+	var response := maxf(zoom_response, 0.01)
+	var error := current - destination
+	var spring := _zoom_velocity + response * error
+	var decay := exp(-response * dt)
+	var next := destination + (error + spring * dt) * decay
+	_zoom_velocity = (_zoom_velocity - response * spring * dt) * decay
+	# Settle the wheel spring once the remaining motion is subpixel even
+	# at the far side of the viewport.
+	if (destination - current) * (destination - next) <= 0.0 or absf(next - destination) < 0.00005:
+		zoom = target_zoom
+		_zoom_velocity = 0.0
+	else:
+		zoom = Vector2.ONE * clampf(exp(next), zoom_floor(), maximum_zoom)
+
+func _stop_pan() -> void:
+	_pan_velocity = Vector2.ZERO
+	_pan_acceleration = Vector2.ZERO
+	_gliding = false
+
+func _stop_zoom() -> void:
+	target_zoom = zoom
+	_zoom_velocity = 0.0
 
 func _can_control() -> bool:
 	return input_enabled and _window_focused and get_viewport().gui_get_focus_owner() == null
@@ -135,7 +212,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE]:
 		# A new grab stops a glide even if the GUI consumes the press afterward.
-		_inertia_velocity = Vector2.ZERO
+		_stop_pan()
 	if _drag_button != MOUSE_BUTTON_NONE:
 		if event is InputEventMouseMotion:
 			if not event.position.is_finite():
@@ -169,13 +246,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMagnifyGesture:
 		if _drag_button == MOUSE_BUTTON_NONE:
-			_request_zoom(event.factor, event.position)
+			_request_zoom(event.factor, event.position, true)
 	elif event is InputEventPanGesture:
 		# macOS delivers precise scrolling and its native momentum as pan gestures.
 		# Keep zoom in native scroll units; ignore sideways finger drift and don't
 		# add a second fling on top of the OS momentum. Shift doesn't change modes.
 		if _drag_button == MOUSE_BUTTON_NONE and is_finite(event.delta.y) and not is_zero_approx(event.delta.y):
-			_request_zoom(exp(clampf(-event.delta.y * gesture_zoom_sensitivity, -0.45, 0.45)), event.position)
+			_request_zoom(exp(clampf(-event.delta.y * gesture_zoom_sensitivity, -0.45, 0.45)), event.position, true)
 	elif event is InputEventMouseButton:
 		if not event.pressed:
 			return
@@ -188,9 +265,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_drag_previous_position = event.position
 			_drag_momentum.begin(Time.get_ticks_usec())
 			_press_world_position = get_viewport().get_canvas_transform().affine_inverse() * event.position
-			_velocity = Vector2.ZERO
+			_stop_pan()
 			# Direct manipulation must not continue a previous zoom ease-out.
-			target_zoom = zoom
+			_stop_zoom()
 			if _dragged:
 				Input.set_default_cursor_shape(Input.CURSOR_DRAG)
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
@@ -207,6 +284,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var plain := event
 		if event is InputEventKey:
 			if event.echo:
+				return
+			if event.pressed and event.keycode == KEY_P and event.get_modifiers_mask() == 0:
+				if _drag_button != MOUSE_BUTTON_NONE: return
+				fit_art_pixels()
+				get_viewport().set_input_as_handled()
 				return
 			plain = event.duplicate()
 			plain.shift_pressed = false
@@ -240,59 +322,99 @@ func _accept_movement(event: InputEvent) -> bool:
 			_tap_strengths[action] = maxf(_tap_strengths.get(action, 0.0), strength)
 	if strengths.is_empty():
 		return false
-	_inertia_velocity = Vector2.ZERO
+	_tap_left = TAP_SECONDS
 	_held_inputs[_input_id(event)] = strengths
 	return true
 
-func _movement_vector() -> Vector2:
-	var strengths := _tap_strengths.duplicate()
-	_tap_strengths.clear()
+func _movement_vector(strengths: Dictionary = {}) -> Vector2:
 	for held in _held_inputs.values():
 		for action in held:
 			strengths[action] = maxf(strengths.get(action, 0.0), held[action])
 	return Vector2(strengths.get(&"camera_right", 0.0) - strengths.get(&"camera_left", 0.0),
 		strengths.get(&"camera_down", 0.0) - strengths.get(&"camera_up", 0.0)).limit_length(1.0)
 
-func _request_zoom(factor: float, anchor: Vector2) -> void:
+# Opt in after a pinch or a window resize. Keep normal gestures continuous.
+func fit_art_pixels() -> void:
+	var stretch := get_viewport().get_stretch_transform().get_scale().x
+	var pitch := stretch / WorldTypes.PIXELS_PER_UNIT
+	# At wider scales the renderer samples several art pixels per texel.
+	# Select the closest whole magnification with a native source.
+	var first := ceilf(maxf(stretch / (FoliageViewport.NATIVE_SPAN_LIMIT + FoliageViewport.NATIVE_VIEW_EPSILON), zoom_floor() * pitch))
+	var last := floorf(maximum_zoom * pitch + 0.00001)
+	if last < first: return
+	var magnification := clampf(roundf(zoom.x * pitch), first, last)
+	_stop_zoom()
+	_zoom_anchor = get_viewport_rect().get_center()
+	target_zoom = Vector2.ONE * minf(maximum_zoom, magnification / pitch)
+
+func _request_zoom(factor: float, anchor: Vector2, direct: bool = false) -> void:
 	if not is_finite(factor) or factor <= 0.0 or not anchor.is_finite():
 		return
-	_inertia_velocity = Vector2.ZERO
-	target_zoom = Vector2.ONE * clampf(target_zoom.x * clampf(factor, 0.25, 4.0), minimum_zoom, maximum_zoom)
-	_zoom_anchor = anchor.clamp(Vector2.ZERO, get_viewport_rect().size)
+	# A wheel reversal should move back from the visible scale immediately,
+	# even if the preceding burst still has several steps left to travel.
+	if direct or (factor - 1.0) * (target_zoom.x - zoom.x) < 0.0:
+		_stop_zoom()
+	var level := target_zoom.x * clampf(factor, 0.25, 4.0)
+	# Vector2 stores floats. Preserve exact whole pixels after repeated steps.
+	if not direct and is_equal_approx(level, roundf(level)):
+		level = roundf(level)
+	target_zoom = Vector2.ONE * clampf(level, zoom_floor(), maximum_zoom)
+	var size := get_viewport_rect().size
+	_zoom_anchor = anchor.clamp(Vector2.ZERO, size)
+	if direct:
+		# Native gestures already provide a continuous sequence. Apply each
+		# ratio at its own contact point, without a second momentum tail.
+		position += (_zoom_anchor - size * 0.5) * (1.0 / zoom.x - 1.0 / target_zoom.x)
+		zoom = target_zoom
+		_clamp_position()
+		force_update_scroll()
 
 func _pan_by(screen_delta: Vector2) -> void:
 	if not screen_delta.is_finite():
 		return
-	_velocity = Vector2.ZERO
+	_stop_pan()
 	var previous := position
+	var previous_origin: Vector2i = cell_origin
 	position += screen_delta / zoom
 	_clamp_position()
-	_drag_momentum.sample((position - previous) * zoom, Time.get_ticks_usec())
+	var applied := position - previous + Vector2(cell_origin - previous_origin) * WorldTypes.CELL_SIZE
+	if world_size == 0:
+		var period = float(WorldGeography.CIRCUMFERENCE * WorldTypes.CELL_SIZE)
+		applied.x = fposmod(applied.x + period * 0.5, period) - period * 0.5
+	_drag_momentum.sample(applied * zoom, Time.get_ticks_usec())
 	force_update_scroll()
 
-func _advance_drag_inertia(dt: float) -> void:
-	var speed := _inertia_velocity.length()
+func _advance_drag_inertia(dt: float) -> Vector2:
+	var speed := _pan_velocity.length()
 	if speed <= DRAG_STOP_SPEED:
-		_inertia_velocity = Vector2.ZERO
-		return
+		_stop_pan()
+		return Vector2.ZERO
 	var friction := maxf(drag_inertia_friction, 0.01)
 	# Integrate only up to the stopping threshold, retaining identical travel
 	# at different frame rates instead of dropping the final frame's movement.
 	var stop_time := log(speed / DRAG_STOP_SPEED) / friction
 	var elapsed := minf(dt, stop_time)
 	var decay := exp(-friction * elapsed)
-	position += _inertia_velocity * ((1.0 - decay) / friction) / zoom
-	_inertia_velocity = _inertia_velocity * decay if dt < stop_time else Vector2.ZERO
+	var displacement := _pan_velocity * ((1.0 - decay) / friction)
+	_pan_velocity = _pan_velocity * decay if dt < stop_time else Vector2.ZERO
+	_gliding = dt < stop_time
+	return displacement
 
 func _release_drag(canceled: bool, time_usec: int) -> void:
 	var momentum := Vector2.ZERO
 	if _dragged and not canceled:
 		momentum = _drag_momentum.release_velocity(time_usec, drag_minimum_speed, drag_maximum_speed)
+		# A careful placement should stop under the pointer. Blend up to
+		# full momentum for a deliberate flick, without a speed discontinuity.
+		if drag_minimum_speed > 0.0:
+			momentum *= smoothstep(drag_minimum_speed, drag_minimum_speed * 3.0, momentum.length())
 	_end_drag()
-	_inertia_velocity = momentum
+	if momentum.length() > DRAG_STOP_SPEED:
+		_pan_velocity = momentum
+		_gliding = true
 
 func _end_drag() -> void:
-	_inertia_velocity = Vector2.ZERO
+	_stop_pan()
 	_drag_momentum.clear()
 	if _drag_button != MOUSE_BUTTON_NONE:
 		_drag_button = MOUSE_BUTTON_NONE
@@ -303,9 +425,8 @@ func _end_drag() -> void:
 func cancel_controls() -> void:
 	_held_inputs.clear()
 	_tap_strengths.clear()
-	_velocity = Vector2.ZERO
 	_shift_held = false
-	target_zoom = zoom
+	_stop_zoom()
 	_end_drag()
 
 func _on_focus_exited() -> void:
@@ -323,7 +444,7 @@ func restore_view(saved_position: Vector2, saved_zoom: Vector2, saved_origin: Ve
 	cell_origin = saved_origin if world_size == 0 else Vector2i.ZERO
 	origin_shifted.emit(cell_origin)
 	position = saved_position
-	zoom = Vector2.ONE * clampf(saved_zoom.x, minimum_zoom, maximum_zoom)
+	zoom = Vector2.ONE * clampf(saved_zoom.x, zoom_floor(), maximum_zoom)
 	target_zoom = zoom
 	_clamp_position()
 	reset_smoothing()
@@ -331,13 +452,19 @@ func restore_view(saved_position: Vector2, saved_zoom: Vector2, saved_origin: Ve
 
 func _clamp_position() -> void:
 	if world_size == 0:
+		var previous_origin: Vector2i = cell_origin
 		var cell = cell_origin + Vector2i((position / WorldTypes.CELL_SIZE).floor())
-		var half = Vector2i((get_viewport_rect().size * 0.5 / zoom / WorldTypes.CELL_SIZE).ceil())
-		var bounded = cell.clamp(Vector2i.ONE * -WorldTypes.OCEAN_COORD_LIMIT + half, Vector2i.ONE * WorldTypes.OCEAN_COORD_LIMIT - half)
-		if bounded != cell:
-			position += Vector2(bounded - cell) * WorldTypes.CELL_SIZE
-			_velocity = Vector2.ZERO
-			_inertia_velocity = Vector2.ZERO
+		var wrapped = WorldGeography.wrap_x(cell.x)
+		if wrapped != cell.x:
+			cell_origin.x += wrapped-cell.x
+		# Clamp the floating position itself. Subtracting whole cells at the
+		# poles let a held drag repeatedly travel through the last cell.
+		var north := float(-WorldGeography.HALF_HEIGHT - cell_origin.y) * WorldTypes.CELL_SIZE
+		var south := float(WorldGeography.HALF_HEIGHT - 1 - cell_origin.y) * WorldTypes.CELL_SIZE
+		if position.y < north or position.y > south:
+			position.y = clampf(position.y, north, south)
+			_pan_velocity.y = 0.0
+			_pan_acceleration.y = 0.0
 		# Keep both the 2D camera and the spatial presentation near zero. Absolute
 		# cells stay integral; only a small residual is ever stored in Vector2.
 		if maxf(absf(position.x), absf(position.y)) > 4096.0:
@@ -346,6 +473,7 @@ func _clamp_position() -> void:
 			var pixels = Vector2(shift) * WorldTypes.CELL_SIZE
 			position -= pixels
 			_press_world_position -= pixels
+		if previous_origin != cell_origin:
 			origin_shifted.emit(cell_origin)
 		return
 	var half_view := get_viewport_rect().size * 0.5 / zoom
@@ -354,16 +482,16 @@ func _clamp_position() -> void:
 	var unclamped := position
 	position = position.clamp(-movement_limit, movement_limit)
 	if position.x != unclamped.x:
-		_velocity.x = 0.0
-		_inertia_velocity.x = 0.0
+		_pan_velocity.x = 0.0
+		_pan_acceleration.x = 0.0
 	if position.y != unclamped.y:
-		_velocity.y = 0.0
-		_inertia_velocity.y = 0.0
+		_pan_velocity.y = 0.0
+		_pan_acceleration.y = 0.0
 
 func teleport_to_cell(cell: Vector2i) -> void:
 	cancel_controls()
 	if world_size == 0:
-		cell = cell.clamp(Vector2i.ONE * -WorldTypes.OCEAN_COORD_LIMIT, Vector2i.ONE * WorldTypes.OCEAN_COORD_LIMIT)
+		cell = WorldGeography.canonical(cell)
 		cell_origin = WorldData.chunk_at(cell) * WorldTypes.CHUNK_SIZE
 		origin_shifted.emit(cell_origin)
 	position = Vector2(cell - cell_origin) * WorldTypes.CELL_SIZE - offset
@@ -373,7 +501,12 @@ func teleport_to_cell(cell: Vector2i) -> void:
 	transported.emit(position)
 
 func center_on_world() -> void:
-	teleport_to_cell(home_cell if world_size == 0 else Vector2i.ONE * (world_size / 2))
+	teleport_to_cell(home_cell)
 
 func focus_cell() -> Vector2i:
 	return cell_origin + Vector2i(((position + offset) / WorldTypes.CELL_SIZE).floor())
+
+func zoom_floor() -> float:
+	# Limit world coverage rather than relying on a particular window size.
+	var screen = get_viewport_rect().size
+	return maxf(minimum_zoom, maxf(screen.x, screen.y) / (maximum_view_cells * WorldTypes.CELL_SIZE))

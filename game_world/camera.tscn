@@ -1,5 +1,7 @@
-[gd_scene load_steps=2 format=3]
-[ext_resource type="Script" path="res://game_world/camera_controller.gd" id="1"]
-[node name="Camera2D" type="Camera2D"]
+[gd_scene format=3 uid="uid://cju1eco38covy"]
+
+[ext_resource type="Script" uid="uid://b5n4ilihet4pk" path="res://game_world/camera_controller.gd" id="1"]
+
+[node name="Camera2D" type="Camera2D" unique_id=821595405]
 zoom = Vector2(2, 2)
 script = ExtResource("1")

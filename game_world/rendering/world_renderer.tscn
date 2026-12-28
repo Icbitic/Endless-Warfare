@@ -1,7 +1,6 @@
-[gd_scene load_steps=2 format=3]
-[ext_resource type="Script" path="res://game_world/rendering/world_renderer.gd" id="1"]
-[node name="Renderer" type="Node2D"]
+[gd_scene format=3 uid="uid://b4gkkb5lx1vvv"]
+
+[ext_resource type="Script" uid="uid://18lt42fhajub" path="res://game_world/rendering/world_renderer.gd" id="1"]
+
+[node name="Renderer" type="Node2D" unique_id=97329291]
 script = ExtResource("1")
-[node name="Ground" type="Node2D" parent="."]
-[node name="Foliage" type="Node2D" parent="."]
-y_sort_enabled = true
