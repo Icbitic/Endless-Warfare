@@ -1,30 +1,26 @@
-[gd_resource type="TileSet" load_steps=5 format=3]
+[gd_resource type="TileSet" format=3 uid="uid://2d52hjxller0"]
 
-[ext_resource type="Texture2D" path="res://asset/Tiles.png" id="1"]
+[ext_resource type="Texture2D" uid="uid://dcgdointl3plh" path="res://asset/Tiles.png" id="1"]
 
 [sub_resource type="TileSetAtlasSource" id="Atlas_0"]
 texture = ExtResource("1")
-margins = Vector2i(40, 8)
-texture_region_size = Vector2i(8, 8)
+margins = Vector2i(320, 0)
 0:0/0 = 0
 metadata/icon = Vector2i(0, 0)
 
 [sub_resource type="TileSetAtlasSource" id="Atlas_1"]
 texture = ExtResource("1")
-margins = Vector2i(48, 24)
-texture_region_size = Vector2i(8, 8)
+margins = Vector2i(336, 0)
 0:0/0 = 0
 metadata/icon = Vector2i(0, 0)
 
 [sub_resource type="TileSetAtlasSource" id="Atlas_2"]
 texture = ExtResource("1")
-margins = Vector2i(48, 32)
-texture_region_size = Vector2i(8, 8)
+margins = Vector2i(352, 0)
 0:0/0 = 0
 metadata/icon = Vector2i(0, 0)
 
 [resource]
-tile_size = Vector2i(8, 8)
 sources/0 = SubResource("Atlas_0")
 sources/1 = SubResource("Atlas_1")
 sources/2 = SubResource("Atlas_2")

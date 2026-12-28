@@ -1,0 +1,28 @@
+{
+  "source": "asset/terrain/meadow.png",
+  "source_sha256": "c4d267fe0f16a86f531020ad0bd473bebce41eb98176d16e0edd02f510facdba",
+  "tile_side": 128,
+  "tiles": 256,
+  "corner_offsets": [
+    [
+      0,
+      0
+    ],
+    [
+      43,
+      0
+    ],
+    [
+      0,
+      59
+    ],
+    [
+      43,
+      59
+    ]
+  ],
+  "compatible_horizontal_pairs": 4096,
+  "compatible_vertical_pairs": 4096,
+  "pigment_blending": false,
+  "output_sha256": "d452cdae0cacc074c6aaa38b77e43233cf9673005be6b6943ae2d1fc5182b50b"
+}

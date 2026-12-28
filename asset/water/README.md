@@ -1,25 +1,29 @@
-# Water caustic masks
+# Jess Hammer water assets
 
-`caustics.png` and `caustic-highlights.png` are unchanged copies of
-`CausticTexture.png` and `CausticTextureHighlights.png` from
+`caustics.png`, `caustic-highlights.png` and `shore-tiles.png` are unchanged copies of
+`CausticTexture.png`, `CausticTextureHighlights.png` and
+`WaterTilesOffsetWithBlur.png` from
 [Jess Hammer's 2D pixel water shader](https://github.com/jess-hammer/2d-pixel-water-shader-godot).
 Copyright (c) 2024 jess-hammer, MIT; see `LICENSE-Jess-Hammer.txt`.
 Source revision: `91f3f4a7ddc38a75d279db461af58a8c829e3e66`.
 
-`WaterVisuals` packs the two source alpha masks into one shared RG8 texture,
-preserving every mask byte. Both render paths bind this texture. Packing keeps
-the Compatibility canvas within its eight-custom-sampler budget and uses one
-quarter of the memory of two RGBA8 masks.
-`water_patterns.gdshaderinc` adapts Jess's moving texture distortion, intermittent
-caustic highlights and opposing-noise specular selection. Samples use nearest
-filtering and whole-pixel distortion. Sparse highlights and subdued underpainting
-leave calm areas. Our bathymetry supplies the offshore breaker envelope; the masks
-break it into pixel foam fragments. Beach wash instead uses a thin cream lip on
-the terrain's rounded tile grid, driven by the same coastal trajectory.
+`WaterVisuals` packs the source caustic/highlight alpha masks into RG of one
+shared RGBA8 texture. BA stores the original shoreline height and coverage for
+all sixteen corner cases and ten animation poses. A further column stores the
+maximum wetted footprint. Packing preserves the source bytes and keeps the
+production terrain material within its ten-custom-sampler budget.
+Four source noise inputs share a second immutable RGBA8 texture.
+
+`water_patterns.gdshaderinc` ports Jess's caustic/highlight mix, opposing-noise
+glints and stepped foam. `water_tide.gdshaderinc` plays the original rounded
+shore drawings with their original relative holds on the terrain's eight-pixel
+grid. The ocean loop takes 2.5 seconds; small timing and frequency adjustments
+close the world clock and floating-origin phase exactly. Pools keep a fixed
+shoreline without breaking foam, retaining subdued caustics and reflections.
 
 The seabed is a separate, stationary rounded-tile material atlas compiled by
 `SeabedTiles`, with small pixel teeth and two painted transition tones. Filtered
-bathymetry selects broad substrate areas without cell-scale flecks. Depth, shore
-movement, retained wet sand and object reflections
-remain our shared presentation implementation. Jess's demo scripts and trail
-system are not dependencies.
+bathymetry selects broad substrate areas without random material patches.
+Depth selection, protected terrain receivers, the recurrent damp sand fringe
+and scene reflections are project integration. Jess's demo scripts and trail
+system are not dependencies. See `docs/WATER_RENDERING.md` for details.
