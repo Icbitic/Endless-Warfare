@@ -54,17 +54,21 @@ func _run() -> void:
 	for y in range(-1, 2):
 		for x in range(-1, 2):
 			var coords = ProceduralTerrain.region_at(center) + Vector2i(x, y)
-			world.install_region(coords, ProceduralTerrain.generate_region(coords, 12345, TerrainGenerationProfile.new(), world.content))
+			RegionFixture.install(world, OceanTerrain.generate_region(coords, 12345, TerrainGenerationProfile.new(), world.content))
 	game.session.world = world
 	game.session.world_replaced.emit(world)
 	game.session.terrain_stream.set_process(false)
 	game.camera.set_process(false)
 	renderer = game.map.renderer
+	renderer.environment.enabled = false # Fixed manual light isolates floating-origin pixels.
 	renderer.set_animation_time(3.125)
 	renderer.cloud_shadows = true
 	var home = game.camera.focus_cell()
 	game.session.world.set_cell(home.x, home.y, 2, WorldTypes.Tile.CLEAN_FLOOR)
 	await settle()
+	# Initial viewport layout/session callbacks can finish while terrain warms.
+	# Rebase the settled current view, rather than the pre-layout focus.
+	home = game.camera.focus_cell()
 	var before = root.get_texture().get_image()
 	before.save_png("/tmp/endless-ocean-before-rebase.png")
 	var spatial_before = renderer._foliage_pass.viewport.get_texture().get_image()
@@ -95,18 +99,58 @@ func _run() -> void:
 	# Overview-sized orthographic views must not clip the lower ground against
 	# a camera near plane, even when every terrain/mesh job has finished.
 	var saved_zoom = game.camera.zoom
+	var saved_overview = renderer.overview_enabled
+	# This regression specifically inspects the native 3D viewport. The
+	# bounded landscape replacement is exercised in landscape_overview_test.
+	renderer.overview_enabled = false
 	game.camera.minimum_zoom = 0.4
 	renderer.max_cached_chunks = 256
+	renderer.max_active_chunks = 256
 	game.camera.restore_view(game.camera.position, Vector2.ONE * 0.4, game.camera.cell_origin)
 	await settle()
-	var overview = renderer._foliage_pass.viewport.get_texture().get_image()
-	check(overview.get_pixel(overview.get_width() / 2, overview.get_height() - 8).a > 0.99, "whole-island overview retains opaque ground at the lower view edge")
+	var foliage = renderer._foliage_pass
+	var clipped = foliage.viewport.get_texture().get_image()
+	# The target contains a margin for zoom and camera snapping. Check
+	# the actual on-screen crop, right out to its last row and column.
+	var view = Rect2(Vector2.ZERO, renderer.get_viewport_rect().size)
+	var crop = Rect2i(foliage.display.get_global_transform_with_canvas().affine_inverse() * view)
+	check(Rect2i(Vector2i.ZERO, clipped.get_size()).encloses(crop), "native paint covers the whole display")
+	var holes = 0
+	for x in range(crop.position.x, crop.end.x):
+		for y in [crop.position.y, crop.end.y - 1]:
+			holes += int(clipped.get_pixel(x, y).a < 0.99)
+	for y in range(crop.position.y, crop.end.y):
+		for x in [crop.position.x, crop.end.x - 1]:
+			holes += int(clipped.get_pixel(x, y).a < 0.99)
+	check(holes == 0, "all four edges of the displayed ocean are opaque")
+	# The overview transition asks the renderer to fill its margin.
+	# Check the foreground up to the last submitted chunk. The texture
+	# may extend beyond the terrain the renderer asked for.
+	foliage.hold_native_view()
+	RenderingServer.force_draw(false)
+	var overview = foliage.viewport.get_texture().get_image()
+	check(overview.get_region(crop).get_data() == clipped.get_region(crop).get_data(), "margin culling preserves the displayed view")
+	var sampled_rows = 0
+	var missing_rows = 0
+	for y in range(crop.end.y - 1, overview.get_height()):
+		var point = foliage._last_rect.get_center()
+		point.y = foliage._last_rect.position.y + (y + 0.5) / overview.get_height() * foliage._last_rect.size.y
+		var cell = foliage.cell_origin + Vector2i((point / WorldTypes.CELL_SIZE).floor())
+		if renderer.active_chunks.has(WorldData.chunk_at(cell)):
+			sampled_rows += 1
+			missing_rows += int(overview.get_pixel(overview.get_width() / 2, y).a < 0.99)
+	check(sampled_rows > 0 and missing_rows == 0, "the near plane never clips submitted lower-edge ground")
 	game.camera.minimum_zoom = 1.0
 	game.camera.restore_view(game.camera.position, saved_zoom, game.camera.cell_origin)
+	renderer.overview_enabled = saved_overview
 	await settle()
 	renderer.max_cached_chunks = 96
-	var arches = ArchipelagoAtlas.query(Rect2i(-700000000, 500000000, 100000, 100000), 12345)
-	check(not arches.is_empty(), "distant ocean has local geography")
+	renderer.max_active_chunks = 96
+	var arches = ArchipelagoAtlas.query(Rect2i(280000, -60000, 65000, 40000), 12345)
+	check(not arches.is_empty(), "distant ocean inside the cylindrical latitude band has local geography")
+	if arches.is_empty():
+		quit(1)
+		return
 	var distant: Vector2i = arches[0].islands[0].center
 	game.camera.teleport_to_cell(distant)
 	await settle()
@@ -117,6 +161,18 @@ func _run() -> void:
 	game.camera.teleport_to_cell(home)
 	await settle()
 	check(game.session.world.get_cell(home.x, home.y, 2) == WorldTypes.Tile.CLEAN_FLOOR, "returning to an unloaded island restores edits")
+	# Teleports must show the new climate immediately, even if the island
+	# loads in a fraction of the normal four-second weather transition.
+	renderer.environment.enabled = true
+	renderer.environment.fixed_days = 24.5
+	renderer.environment.update(renderer)
+	game.camera.teleport_to_cell(WorldGeography.cell_at(0,85))
+	renderer.environment.update(renderer)
+	check(renderer.weather.duration == 0.0 and renderer.weather.values.snow_cover > 0.5, "arriving in polar snow leaves the previous weather behind")
+	renderer.set_weather("rain",0.0)
+	game.camera.teleport_to_cell(home)
+	renderer.environment.update(renderer)
+	check(renderer.weather.mode == "rain" and renderer.weather.values.rain > 0.5, "manual weather survives camera travel")
 	print("OCEAN_RENDER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; changed_rebase_pixels=", different, "; fixture_chunks=", game.session.world.chunks.size())
 	quit(0 if failures == 0 else 1)
 
@@ -127,20 +183,20 @@ func check_original_water(cell: Vector2i) -> void:
 	renderer.water_effects = false
 	renderer.foliage_lighting = false
 	renderer.cloud_shadows = false
-	var atlas: Texture2D = load("res://asset/Tiles.png")
-	var expected = atlas.get_image().get_pixel(64, 24)
-	for spatial in [true, false]:
-		renderer.volumetric_foliage = spatial
-		await settle()
-		var image = root.get_texture().get_image()
-		var mismatched = 0
-		for y in range(100, image.get_height() - 100, 16):
-			for x in range(100, image.get_width() - 100, 16):
-				var actual = image.get_pixel(x, y)
-				mismatched += int(maxf(absf(actual.r - expected.r), maxf(absf(actual.g - expected.g), absf(actual.b - expected.b))) > 0.004)
-		check(mismatched == 0, "original water palette survives distant deep ocean in " + ("3D" if spatial else "2D") + " rendering")
-		print("OCEAN_WATER_ART spatial=", spatial, "; mismatched_pixels=", mismatched)
-	renderer.volumetric_foliage = true
+	var terrain: TileSet = load("res://tilesets/terrain.tres")
+	var water: TileSetAtlasSource = terrain.get_source(1)
+	var tile := water.get_tile_texture_region(Vector2i.ZERO)
+	var expected := water.texture.get_image().get_pixelv(tile.position)
+	check(expected.a == 1.0, "authored open water is opaque")
+	await settle()
+	var image = root.get_texture().get_image()
+	var mismatched = 0
+	for y in range(100, image.get_height() - 100, 16):
+		for x in range(100, image.get_width() - 100, 16):
+			var actual = image.get_pixel(x, y)
+			mismatched += int(maxf(absf(actual.r - expected.r), maxf(absf(actual.g - expected.g), absf(actual.b - expected.b))) > 0.004)
+	check(mismatched == 0, "original water palette survives distant deep ocean")
+	print("OCEAN_WATER_ART: mismatched_pixels=", mismatched)
 	renderer.environmental_animation = true
 	renderer.water_effects = true
 	renderer.foliage_lighting = true
@@ -152,5 +208,5 @@ func materialize_view(world: WorldData, area: Rect2i):
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
 			var coords = Vector2i(x, y)
-			if not world.regions.has(coords):
-				world.install_region(coords, ProceduralTerrain.generate_region(coords, world.world_seed, TerrainGenerationProfile.new(), world.content))
+			if not world.is_area_loaded(ProceduralTerrain.region_rect(coords)):
+				RegionFixture.install(world, OceanTerrain.generate_region(coords, world.world_seed, TerrainGenerationProfile.new(), world.content))

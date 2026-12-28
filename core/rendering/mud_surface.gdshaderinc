@@ -1,4 +1,4 @@
-// Static, seeded surface detail shared by spatial terrain and the 2D fallback.
+// Static, seeded sediment detail for the terrain surface.
 // Work in native world pixels, never screen UVs or repeating eight-pixel tiles.
 uniform bool mud_detail_enabled = true;
 uniform float mud_seed = 0.0;
