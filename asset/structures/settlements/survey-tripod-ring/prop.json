@@ -1,0 +1,20 @@
+{
+  "id": "detail:survey-tripod-ring",
+  "kind": "survey-tripod",
+  "native_size": [
+    40,
+    40
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/survey-tripod-ring/art.png",
+  "geometry": "res://asset/structures/settlements/survey-tripod-ring/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

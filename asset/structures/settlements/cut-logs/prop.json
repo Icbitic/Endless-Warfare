@@ -1,0 +1,20 @@
+{
+  "id": "detail:cut-logs",
+  "kind": "cut-logs",
+  "native_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/cut-logs/art.png",
+  "geometry": "res://asset/structures/settlements/cut-logs/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

@@ -1,0 +1,20 @@
+{
+  "id": "detail:pail",
+  "kind": "pail",
+  "native_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/pail/art.png",
+  "geometry": "res://asset/structures/settlements/pail/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

@@ -1,0 +1,24 @@
+{
+  "id": "detail:wood-fragments-1",
+  "kind": "wood-fragments",
+  "native_size": [
+    24,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "art": "res://asset/vegetation/island-details/wood-fragments-1/art.png",
+  "geometry": "res://asset/vegetation/island-details/wood-fragments-1/geometry.json",
+  "casts_shadow": false,
+  "contact_shadow": false,
+  "motion_mode": 0,
+  "physical_form": "flat",
+  "adaptive_resolution": false,
+  "submerged": false
+}

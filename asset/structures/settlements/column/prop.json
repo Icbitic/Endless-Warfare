@@ -1,0 +1,20 @@
+{
+  "id": "detail:column",
+  "kind": "column",
+  "native_size": [
+    24,
+    24
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/column/art.png",
+  "geometry": "res://asset/structures/settlements/column/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

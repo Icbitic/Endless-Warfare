@@ -1,0 +1,20 @@
+{
+  "id": "detail:millstone",
+  "kind": "millstone",
+  "native_size": [
+    40,
+    40
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/millstone/art.png",
+  "geometry": "res://asset/structures/settlements/millstone/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

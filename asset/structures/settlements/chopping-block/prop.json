@@ -1,0 +1,20 @@
+{
+  "id": "detail:chopping-block",
+  "kind": "chopping-block",
+  "native_size": [
+    40,
+    40
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/chopping-block/art.png",
+  "geometry": "res://asset/structures/settlements/chopping-block/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

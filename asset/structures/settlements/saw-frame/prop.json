@@ -1,0 +1,20 @@
+{
+  "id": "detail:saw-frame",
+  "kind": "saw-frame",
+  "native_size": [
+    48,
+    48
+  ],
+  "root": [
+    24,
+    48
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/saw-frame/art.png",
+  "geometry": "res://asset/structures/settlements/saw-frame/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}
