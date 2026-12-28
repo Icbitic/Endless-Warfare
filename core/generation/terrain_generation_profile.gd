@@ -3,14 +3,16 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 40
+const VERSION = 55
 const DEFAULTS = {
 	"pond_density": 1.0,
-	"mud_density": 1.0, "farm_density": 1.0,
+	"mud_density": 1.0,
 	"beach_density": 1.0, "ocean_density": 1.0, "ocean_island_scale": 0.5,
 	"ocean_coast_complexity": 1.0,
 	"tree_density": 0.28, "bush_density": 0.035, "dead_tree_ratio": 0.07,
-	"forest_scale": 56, "ruin_density": 1.0, "ruin_spacing": 44,
+	"tree_spacing": 2.5,
+	"rainforest_density": 1.0,
+	"forest_scale": 56, "ruin_density": 1.0,
 	"starting_clearance": 12, "max_ruins": 256,
 }
 var pond_density: float = DEFAULTS.pond_density
@@ -19,13 +21,13 @@ var beach_density: float = DEFAULTS.beach_density
 var ocean_density: float = DEFAULTS.ocean_density
 var ocean_island_scale: float = DEFAULTS.ocean_island_scale
 var ocean_coast_complexity: float = DEFAULTS.ocean_coast_complexity
-var farm_density: float = DEFAULTS.farm_density
 var tree_density: float = DEFAULTS.tree_density
+var tree_spacing: float = DEFAULTS.tree_spacing
+var rainforest_density: float = DEFAULTS.rainforest_density
 var bush_density: float = DEFAULTS.bush_density
 var dead_tree_ratio: float = DEFAULTS.dead_tree_ratio
 var forest_scale: int = DEFAULTS.forest_scale
 var ruin_density: float = DEFAULTS.ruin_density
-var ruin_spacing: int = DEFAULTS.ruin_spacing
 var starting_clearance: int = DEFAULTS.starting_clearance
 var max_ruins: int = DEFAULTS.max_ruins
 
@@ -61,6 +63,10 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 		return null
 	if profile.mud_density < 0.0 or profile.mud_density > 3.0:
 		return null
+	if profile.tree_spacing < 1.0 or profile.tree_spacing > 8.0:
+		return null
+	if profile.rainforest_density < 0.0 or profile.rainforest_density > 1.0:
+		return null
 	if profile.beach_density < 0.0 or profile.beach_density > 3.0:
 		return null
 	if profile.ocean_density < 0.0 or profile.ocean_density > 2.0:
@@ -69,11 +75,9 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 		return null
 	if profile.ocean_coast_complexity < 0.0 or profile.ocean_coast_complexity > 1.0:
 		return null
-	if profile.farm_density < 0.0 or profile.farm_density > 3.0:
-		return null
 	if profile.dead_tree_ratio < 0.0 or profile.dead_tree_ratio > 0.7 or profile.ruin_density < 0.0 or profile.ruin_density > 4.0:
 		return null
-	if profile.forest_scale < 24 or profile.forest_scale > 256 or profile.ruin_spacing < 24 or profile.ruin_spacing > 256:
+	if profile.forest_scale < 24 or profile.forest_scale > 256:
 		return null
 	if profile.starting_clearance < 4 or profile.starting_clearance > 32 or profile.max_ruins < 0 or profile.max_ruins > 256:
 		return null

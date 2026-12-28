@@ -48,7 +48,7 @@ func _check_banks() -> void:
 		check(habitat.pool_distance[56 * 192 + 71] == 0 and habitat.coast_distance[56 * 192 + 71] == 255,
 			"enclosed freshwater banks have independent wet-ground influence")
 		check(habitat.pool_distance[32 * 192 + 16] == 255, "open ocean does not seed freshwater banks")
-		SoilPass.new().generate(world, context)
+		SoilPass.new().generate(TerrainGenerationRun.new(world, context))
 		for y in range(1, context.size - 1):
 			for x in range(1, context.size - 1):
 				var cell = y * context.size + x
@@ -88,14 +88,14 @@ func _check_climates() -> void:
 	var marsh = _fixture(42)
 	marsh.context.habitat().marsh_islands.fill(1)
 	var soil = SoilPass.new()
-	var dry_count = soil.generate(normal.world, normal.context).mud_cells
-	var wet_count = soil.generate(marsh.world, marsh.context).mud_cells
+	var dry_count = soil.generate(TerrainGenerationRun.new(normal.world, normal.context)).painted_mud_cells
+	var wet_count = soil.generate(TerrainGenerationRun.new(marsh.world, marsh.context)).painted_mud_cells
 	check(wet_count > dry_count * 1.5, "rare marsh climate retains substantially more mud")
 	var dense = _fixture(42, 2.0)
-	check(soil.generate(dense.world, dense.context).mud_cells > dry_count, "mud density still increases wet-ground coverage")
+	check(soil.generate(TerrainGenerationRun.new(dense.world, dense.context)).painted_mud_cells > dry_count, "mud density still increases wet-ground coverage")
 	var disabled = _fixture(42, 0.0)
 	var original = disabled.world.snapshot()
-	check(soil.generate(disabled.world, disabled.context).mud_cells == 0 and disabled.world.snapshot() == original,
+	check(soil.generate(TerrainGenerationRun.new(disabled.world, disabled.context)).painted_mud_cells == 0 and disabled.world.snapshot() == original,
 		"zero mud density preserves the original ground")
 
 func _check_islands() -> void:
@@ -123,7 +123,7 @@ func _check_islands() -> void:
 			var mud = 0
 			for chunk in result.world.chunks.values():
 				mud += chunk.terrain.count(WorldTypes.Tile.MUD)
-			check(mud == result.report.soil.mud_cells, "soil report agrees with ground after beach replacement")
+			check(mud == (result.report.soil.painted_mud_cells - result.report.beaches.replaced_mud_cells), "soil report agrees with ground after beach replacement")
 			var ratio = float(mud) / result.report.land_cells
 			if result.report.soil.marsh_islands == 0:
 				var prefix = "home" if recipe.habitable else "small"

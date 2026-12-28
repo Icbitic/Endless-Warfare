@@ -1,11 +1,17 @@
 class_name BeachesPass
-extends RefCounted
+extends GenerationStage
 
 const REACH = 6
 
-func generate(world: WorldData, context: TerrainGenerationContext, heights: PackedFloat32Array) -> Dictionary:
+func _init() -> void:
+	super(&"beaches", [&"soil"])
+
+func generate(run: TerrainGenerationRun) -> Dictionary:
+	var world = run.world
+	var context = run.context
+	var heights = run.heights
 	var counts = {"sand_cells": 0, "replaced_mud_cells": 0}
-	if context.profile.beach_density == 0.0 or not world.content.flag(WorldTypes.Tile.SAND, "supports_objects"):
+	if context.profile.beach_density == 0.0 or not world.content.has_flag(WorldTypes.Tile.SAND, ContentCatalog.Flag.SUPPORTS_OBJECTS):
 		return counts
 	assert(heights.size() == context.land.size(), "Beaches require the finished depth field")
 	# One continuous width field defines coast-attached strands. Their radius
@@ -20,17 +26,20 @@ func generate(world: WorldData, context: TerrainGenerationContext, heights: Pack
 	var radii = PackedFloat32Array()
 	var headlands = PackedByteArray()
 	headlands.resize(context.land.size())
-	for cell in context.shores:
+	var kernel = TerrainKernel.new()
+	var surveys = kernel.shore_surveys(context.size, context.land, heights, context.shores)
+	assert(surveys.size() == context.shores.size(), "Shore survey failed")
+	for i in context.shores.size():
+		var cell = context.shores[i]
 		if habitat.coast_distance[cell] != 0:
 			continue
 		var pos = Vector2i(cell % context.size, cell / context.size)
-		var normal = ShoreProfile.outward(context.land, context.size, cell)
-		var survey = ShoreProfile.survey(context.land, heights, PackedByteArray(), context.size, cell, normal, 1.0)
+		var survey = surveys[i]
 		if ShoreProfile.edge(survey) != ShoreProfile.Edge.GENTLE or context.reserved(pos, 4) or _near_pool(pos, context, ocean):
 			headlands[cell] = 1
 			continue
 		var suitability = smoothstep(threshold - 0.16, threshold + 0.12, stretches.get_noise_2dv(pos))
-		var shelter = TerrainHabitat._shelter(pos, context, ocean)
+		var shelter = habitat.shelter[cell]
 		# Geometry already excludes cliffs. Its soft score adjusts breadth instead
 		# of multiplying several admission tests down to invisible slivers.
 		suitability *= lerpf(0.65, 1.0, ShoreProfile.beach_suitability(survey))
@@ -39,7 +48,6 @@ func generate(world: WorldData, context: TerrainGenerationContext, heights: Pack
 		if radius >= 1.5:
 			candidates.append(cell)
 			radii.append(radius)
-	var kernel = TerrainKernel.new()
 	var clearance = kernel.distance_grid(Vector2i.ONE * context.size, headlands, ceili((REACH + 0.5) / 0.75))
 	var seeds = PackedInt32Array()
 	var widths = PackedFloat32Array()
@@ -50,8 +58,13 @@ func generate(world: WorldData, context: TerrainGenerationContext, heights: Pack
 			widths.append(radius)
 	var beach = kernel.shore_band(Vector2i.ONE * context.size, context.land, seeds, widths)
 	assert(beach.size() == context.land.size(), "Native beach band failed")
-	for cell in range(beach.size()):
-		if beach[cell] == 0 or habitat.coast_distance[cell] >= REACH:
+	# The mask is binary. Scan its set cells in the same row order as
+	# materialization, skipping the large inland and open-water spans.
+	var next = beach.find(1)
+	while next != -1:
+		var cell = next
+		next = beach.find(1, cell + 1)
+		if habitat.coast_distance[cell] >= REACH:
 			continue
 		var pos = Vector2i(cell % context.size, cell / context.size)
 		# Freshwater keeps its own soil banks, even where a lake nears the sea.

@@ -18,19 +18,24 @@ class OceanField {
         double reach;
         godot::PackedFloat32Array heights;
         godot::PackedInt32Array features;
+        const float *elevation;
+        const int32_t *labels;
         godot::Ref<godot::FastNoiseLite> detail;
     };
     int64_t seed;
     std::vector<Region> regions;
     std::unordered_map<uint64_t, double> background_cache;
-    // One bounded interpolation patch per sampler. Dense scans reuse its four
-    // horizontal cubics for sixteen cells; no global interpolation cache.
-    godot::Vector2i patch_cell;
-    bool patch_valid = false;
-    bool patch_coastal = false;
-    std::array<std::array<double, 4>, 4> patch;
+    // Warped coast samples regularly cross into a neighbouring lattice
+    // square and back. Keep those stencils local to this sampler.
+    struct Patch {
+        godot::Vector2i cell;
+        bool valid = false, coastal = false;
+        std::array<std::array<double, 4>, 4> rows;
+    };
+    std::array<Patch, 16> patches;
     double at(int64_t x, int64_t y);
-    double interpolate(godot::Vector2i cell, godot::Vector2 offset, godot::Vector2 *gradient = nullptr);
+    double interpolate(godot::Vector2i cell, godot::Vector2 offset, double *slope = nullptr);
+    double warped_height(godot::Vector2i cell, double complexity, godot::Vector2 &offset);
     int identity(godot::Vector2i cell, godot::Vector2 offset) const;
 
   public:
@@ -40,5 +45,6 @@ class OceanField {
     Surface surface(godot::Vector2i cell, double complexity = 1.0);
     int feature(godot::Vector2i cell);
     double sample(godot::Vector2i cell, double complexity = 1.0);
+    double island_height(godot::Vector2i cell, double complexity, int code);
 };
 } // namespace ew::geography

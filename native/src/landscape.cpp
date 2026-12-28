@@ -13,6 +13,46 @@ double smooth(double a, double b, double v) {
     auto t = std::clamp((v - a) / (b - a), 0.0, 1.0);
     return t * t * (3 - 2 * t);
 }
+std::vector<float> coast_distance(Vector2i size, const uint8_t *ground) {
+    const int count = size.x * size.y;
+    std::vector<float> distance(count, 100000.0f);
+    constexpr double diagonal = 1.4142135623730951;
+    auto relax = [&](int cell, int next, double step) {
+        // Each side measures only the distance to the other. Across a
+        // shoreline the neighbour is the target, so its remaining cost is zero.
+        const double cost = bool(ground[cell]) == bool(ground[next]) ? distance[next] : 0.0;
+        distance[cell] = std::min(double(distance[cell]), cost + step);
+    };
+    // Linear-time octile transform of the finished coast, never a circular
+    // approximation to an island or a noise-dependent shore measurement.
+    for (int y = 0; y < size.y; ++y)
+        for (int x = 0; x < size.x; ++x) {
+            int i = y * size.x + x;
+            if (x > 0)
+                relax(i, i - 1, 1);
+            if (y > 0) {
+                relax(i, i - size.x, 1);
+                if (x > 0)
+                    relax(i, i - size.x - 1, diagonal);
+                if (x + 1 < size.x)
+                    relax(i, i - size.x + 1, diagonal);
+            }
+        }
+    for (int y = size.y - 1; y >= 0; --y)
+        for (int x = size.x - 1; x >= 0; --x) {
+            int i = y * size.x + x;
+            if (x + 1 < size.x)
+                relax(i, i + 1, 1);
+            if (y + 1 < size.y) {
+                relax(i, i + size.x, 1);
+                if (x > 0)
+                    relax(i, i + size.x - 1, diagonal);
+                if (x + 1 < size.x)
+                    relax(i, i + size.x + 1, diagonal);
+            }
+        }
+    return distance;
+}
 } // namespace
 
 Dictionary TerrainKernel::land_topology(Vector2i size, const PackedByteArray &land, Vector2i center) {
@@ -124,6 +164,29 @@ PackedByteArray TerrainKernel::ocean_grid(Vector2i size, const PackedByteArray &
     return result;
 }
 
+// A standalone survey can contain shoals belonging to a neighbouring island.
+// Join its outer ocean to the infinite backdrop by distance from THIS coast.
+// Build once per finite preview, never per streamed chunk or frame.
+PackedFloat32Array TerrainKernel::island_shelf(const PackedFloat32Array &heights) {
+    const int side = int(std::sqrt(double(heights.size())));
+    if (side < 1 || side > 1024 || side * side != heights.size()) return {};
+    const Vector2i size(side, side);
+    const auto land = land_mask(heights);
+    const auto ocean = ocean_grid(size, land);
+    const auto distance = coast_distance(size, land.ptr());
+    const auto sea = ocean.ptr();
+    // Carry the original bank and the entire surf zone. Depth increases
+    // smoothly offshore without draining a lagoon or a freshwater lake.
+    const double reach = std::clamp(side * .16, 28.0, 72.0);
+    auto result = heights;
+    auto out = result.ptrw();
+    for (int i = 0; i < side * side; ++i) {
+        if (!sea[i] || distance[i] <= 14 || out[i] <= -128) continue;
+        out[i] -= (128.0 + out[i]) * smooth(14.0, reach, distance[i]);
+    }
+    return result;
+}
+
 PackedFloat32Array TerrainKernel::coast_profile_grid(Vector2i size, const PackedFloat32Array &heights,
                                                    const PackedByteArray &land, const PackedByteArray &ocean,
                                                    int64_t radius) {
@@ -132,55 +195,19 @@ PackedFloat32Array TerrainKernel::coast_profile_grid(Vector2i size, const Packed
     if (size.x < 1 || size.y < 1 || count > 1048576 || heights.size() != count || land.size() != count ||
         ocean.size() != count || radius < 1 || radius > 512)
         return result;
-    std::vector<float> distance(count), inland_distance(count);
-    auto ground = land.ptr();
-    for (int i = 0; i < count; ++i) {
-        if (!std::isfinite(heights[i]))
-            return result;
-        distance[i] = ground[i] ? 0.0f : 100000.0f;
-        inland_distance[i] = ground[i] ? 100000.0f : 0.0f;
-    }
-    constexpr double diagonal = 1.4142135623730951;
-    auto relax = [&](int cell, int next, double step) {
-        distance[cell] = std::min(double(distance[cell]), double(distance[next]) + step);
-        inland_distance[cell] = std::min(double(inland_distance[cell]), double(inland_distance[next]) + step);
-    };
-    // Linear-time octile transform of the finished coast, never a circular
-    // approximation to an island or a noise-dependent shore measurement.
-    for (int y = 0; y < size.y; ++y)
-        for (int x = 0; x < size.x; ++x) {
-            int i = y * size.x + x;
-            if (x > 0)
-                relax(i, i - 1, 1);
-            if (y > 0) {
-                relax(i, i - size.x, 1);
-                if (x > 0)
-                    relax(i, i - size.x - 1, diagonal);
-                if (x + 1 < size.x)
-                    relax(i, i - size.x + 1, diagonal);
-            }
-        }
-    for (int y = size.y - 1; y >= 0; --y)
-        for (int x = size.x - 1; x >= 0; --x) {
-            int i = y * size.x + x;
-            if (x + 1 < size.x)
-                relax(i, i + 1, 1);
-            if (y + 1 < size.y) {
-                relax(i, i + size.x, 1);
-                if (x > 0)
-                    relax(i, i + size.x - 1, diagonal);
-                if (x + 1 < size.x)
-                    relax(i, i + size.x + 1, diagonal);
-            }
-        }
+    const auto *ground = land.ptr();
+    const auto *elevation = heights.ptr();
+    const auto distance = coast_distance(size, ground);
     // Weather the near-water relief on both sides of sea level. Scaling a
     // signed height preserves every land/water cell while giving moderate
     // regional slopes a low bank and keeping abrupt headlands raised. The
     // profile rejoins the unmodified interior/ocean within fourteen cells.
     std::vector<float> relief(count);
     for (int i = 0; i < count; ++i) {
-        double d = (ground[i] ? inland_distance[i] : distance[i]) - .5;
-        relief[i] = heights[i] * (.25 + .75 * smooth(6, 14, d));
+        if (!std::isfinite(elevation[i]))
+            return result;
+        double d = distance[i] - .5;
+        relief[i] = elevation[i] * (.25 + .75 * smooth(6, 14, d));
     }
     result.resize(count);
     auto out = result.ptrw();
@@ -207,7 +234,7 @@ PackedFloat32Array TerrainKernel::coast_profile_grid(Vector2i size, const Packed
             else {
                 int border = std::min({x, y, size.x - 1 - x, size.y - 1 - y});
                 double edge = d <= 1.01 ? 0 : 1 - smooth(0, std::min(12.0, radius * .12), border);
-                out[i] = -(shoal + (-heights[i] - shoal) * edge);
+                out[i] = -(shoal + (-elevation[i] - shoal) * edge);
             }
         }
     return result;
@@ -220,7 +247,7 @@ PackedByteArray TerrainKernel::land_mask(const PackedFloat32Array &heights) {
     result.resize(heights.size());
     auto out = result.ptrw();
     auto source = heights.ptr();
-    for (int64_t i = 0; i < heights.size(); ++i)
+    for (int64_t i = 0, n = heights.size(); i < n; ++i)
         out[i] = source[i] > 0.0f;
     return result;
 }
@@ -253,7 +280,7 @@ Dictionary TerrainKernel::finish_land(const PackedFloat32Array &heights, const P
     auto g = ground.ptrw();
     auto h = elevation.ptrw();
     auto components = ids.ptr();
-    for (int64_t i = 0; i < ground.size(); ++i) {
+    for (int64_t i = 0, n = ground.size(); i < n; ++i) {
         if (g[i] && components[i] != main)
             g[i] = 0;
         h[i] = !g[i] ? std::min(h[i], -0.5f) : std::max(h[i], 0.5f);

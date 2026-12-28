@@ -29,6 +29,7 @@ func _run() -> void:
 	check(arch.is_read_only() and arch.landforms.is_read_only() and arch.landforms[0].is_read_only(), "published region containers are immutable")
 	ArchipelagoAtlas.archipelago(Vector2i.ZERO, 12345, profile)
 	check(WorldRegions.stats().builds == 1 and WorldRegions.stats().hits == 1, "the typed island view reuses the common region cache")
+	_check_exchange(arch)
 	var recipe: Dictionary = arch.islands[0]
 	IslandGeometry.clear_cache()
 	var first = IslandGeometry.generate(recipe, 12345, profile, arch)
@@ -69,6 +70,34 @@ func _run() -> void:
 	check(again.world.get_cell(center.x, center.y, 0) == before and OceanTerrain.stats().builds == 1, "mutable caller worlds do not leak edits into cached decoration")
 	print("WORLD_REGIONS_RESULT: ", "PASS" if failures == 0 else "FAIL", "; failures=", failures)
 	quit(0 if failures == 0 else 1)
+
+func _check_exchange(arch: Dictionary) -> void:
+	var directory = OS.get_user_data_dir().path_join("regions-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	if DirAccess.make_dir_absolute(directory) != OK:
+		check(false, "create private exchange fixture")
+		return
+	var writer = WorldRegions.RegionExchange.new(directory, true)
+	var host = WorldRegions.RegionExchange.new(directory, false)
+	var key = "test-world"
+	check(host.read(key).is_empty(), "cold host can fall back to local generation")
+	writer.publish(key, arch)
+	var from_disk = host.read(key)
+	check(from_disk == arch, "every island, feature and elevation survives interprocess transfer")
+	host.publish(key, {"wrong": true})
+	check(writer.read(key).is_empty() and host.read(key) == arch, "only gateway publishes and only hosts consume")
+	var other = "other-seed"
+	for i in range(256):
+		other = "other-seed-%d" % i
+		if writer._path(other) == writer._path(key): break
+	check(writer._path(other) == writer._path(key), "exercise a direct slot collision")
+	writer.publish(other, {"other": true})
+	check(host.read(key).is_empty() and host.read(other).get("other", false), "a slot collision never returns the wrong region")
+	var damaged = FileAccess.open(writer._path(key), FileAccess.WRITE)
+	damaged.store_64(0)
+	damaged.close()
+	check(host.read(other).is_empty(), "damaged transfer falls back to generation")
+	DirAccess.remove_absolute(writer._path(key))
+	DirAccess.remove_absolute(directory)
 
 func _check_native_composition() -> void:
 	var kernel = TerrainKernel.new()

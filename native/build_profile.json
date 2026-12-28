@@ -1,1 +1,1 @@
-{"enabled_classes":["RefCounted","FastNoiseLite","RandomNumberGenerator","OS"]}
+{"enabled_classes":["RefCounted","FastNoiseLite","AStarGrid2D","RandomNumberGenerator","OS","BitMap","Mesh"]}

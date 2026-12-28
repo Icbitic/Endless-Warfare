@@ -20,9 +20,9 @@ func _run() -> void:
 	var start = Vector2i(home.center[0], home.center[1])
 	var world = WorldData.new(0, 12345)
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(), "start": home.center, "streaming": ProceduralTerrain.descriptor()}
-	world.install_region(ProceduralTerrain.region_at(start), ProceduralTerrain.generate_region(ProceduralTerrain.region_at(start), 12345, profile, world.content))
+	RegionFixture.install(world, OceanTerrain.generate_region(ProceduralTerrain.region_at(start), 12345, profile, world.content))
 	check(world.is_walkable(start), "home has a clear usable interior")
-	check(world.contains(Vector2i(-800000000, 900000000)), "world accepts distant signed coordinates")
+	check(world.contains(Vector2i(-380000, 90000)) and not world.contains(Vector2i(0,98304)), "world accepts signed longitude and bounds its latitude")
 	check(WorldData.chunk_at(Vector2i(-1, -33)) == Vector2i(-1, -2), "chunk addressing floors negative integers")
 	check(ProceduralTerrain.region_at(Vector2i(-513, -1)) == Vector2i(-2, -1), "region addressing floors negative integers")
 	var recipe = ArchipelagoAtlas.recipe_for(home.island, world.world_seed)
@@ -32,23 +32,23 @@ func _run() -> void:
 	_check_coast_variants()
 	var region = ProceduralTerrain.region_at(start)
 	OceanTerrain.clear_cache()
-	var original: Dictionary = ProceduralTerrain.generate_region(region, world.world_seed, profile, world.content)
+	var original: Dictionary = OceanTerrain.generate_region(region, world.world_seed, profile, world.content)
 	check(_digest(original) == _digest({"chunks": world.chunks}), "independent regeneration is identical, including bathymetry")
 	var before = _digest(original)
 	world.set_cell(start.x, start.y, 2, WorldTypes.Tile.CLEAN_FLOOR)
-	var far = Vector2i(-750000000, 314159265)
-	world.set_cell(far.x, far.y, 0, WorldTypes.Tile.LAND)
-	world.unload_region(region)
-	check(world.chunks.is_empty() and world.get_cell(far.x, far.y, 0) == WorldTypes.Tile.LAND, "unloading retains distant sparse edits")
-	world.install_region(region, original)
-	check(world.get_cell(start.x, start.y, 2) == WorldTypes.Tile.CLEAN_FLOOR, "home edits survive regeneration")
+	var far = Vector2i(-375000, 90000)
+	check(world.set_cell(far.x, far.y, 0, WorldTypes.Tile.LAND) == ERR_UNAVAILABLE, "unloaded terrain cannot acquire client-only persistent edits")
+	RegionFixture.unload(world, region)
+	check(world.chunks.is_empty(), "unloading discards presentation chunks")
+	RegionFixture.install(world, original)
+	check(world.get_cell(start.x, start.y, 2) != WorldTypes.Tile.CLEAN_FLOOR, "regeneration has no client-side edit replay")
 	_check_seam(world, recipe, source, profile)
 	_check_camera()
 	_check_navigation()
 	# Ocean regions far from any land have real, varying seabed data.
-	var distant = ProceduralTerrain.generate_region(Vector2i(-1400000, 900000), 12345, profile, world.content)
+	var distant = OceanTerrain.generate_region(Vector2i(-730, 175), 12345, profile, world.content)
 	check(distant.error == OK and distant.chunks.size() == 256, "distant terrain generates without allocating the intervening ocean")
-	check(_digest(ProceduralTerrain.generate_region(region, world.world_seed, profile, world.content)) == before, "gameplay edits never change the generated baseline")
+	check(_digest(OceanTerrain.generate_region(region, world.world_seed, profile, world.content)) == before, "gameplay edits never change the generated baseline")
 	print("INFINITE_OCEAN_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures); elapsed_ms=", Time.get_ticks_msec() - started)
 	quit(0 if failures == 0 else 1)
 
@@ -174,7 +174,7 @@ func _check_seam(world: WorldData, recipe: Dictionary, source: Dictionary, profi
 	var left_coords = ProceduralTerrain.region_at(Vector2i(boundary - 1, start.y))
 	var right_coords = left_coords + Vector2i.RIGHT
 	for coords in [left_coords, right_coords]:
-		var generated = ProceduralTerrain.generate_region(coords, world.world_seed, profile, world.content)
+		var generated = OceanTerrain.generate_region(coords, world.world_seed, profile, world.content)
 		var temporary = WorldData.new(0, world.world_seed)
 		temporary.chunks.assign(generated.chunks)
 		var bounds = ProceduralTerrain.region_rect(coords).intersection(recipe.bounds)
@@ -184,7 +184,7 @@ func _check_seam(world: WorldData, recipe: Dictionary, source: Dictionary, profi
 				if not bounds.has_point(Vector2i(x, y)) or WorldData.chunk_at(Vector2i(x, y)) not in recipe.chunks:
 					continue
 				var local = Vector2i(x, y) - recipe.bounds.position
-				for layer in range(6):
+				for layer in range(WorldTypes.LAYER_COUNT):
 					same = same and temporary.get_cell(x, y, layer) == source.world.get_cell(local.x, local.y, layer)
 				same = same and temporary.elevation_at(Vector2i(x, y)) == source.heights[local.y * source.world.map_size + local.x]
 		check(same, "storage seam matches the whole island, including depth and every decoration layer")
@@ -194,7 +194,7 @@ func _check_camera() -> void:
 	root.add_child(camera)
 	camera.set_process(false)
 	camera.configure(0)
-	var cell = Vector2i(-800000003, 900000007)
+	var cell = Vector2i(-380003, 90007)
 	camera.teleport_to_cell(cell)
 	check(camera.focus_cell() == cell and camera.position.length() < 512.0, "far teleport preserves exact cell precision")
 	var before = camera.focus_cell()
@@ -205,7 +205,7 @@ func _check_camera() -> void:
 
 func _check_navigation() -> void:
 	var world = WorldData.new(0)
-	var start = Vector2i(-750000000, 314159265)
+	var start = Vector2i(-375000, 90000)
 	for step in range(12):
 		world.set_cell(start.x + step, start.y, 0, WorldTypes.Tile.LAND)
 	var navigation = WorldPathfinder.new()

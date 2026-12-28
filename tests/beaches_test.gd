@@ -92,7 +92,7 @@ func _check_generation(seed_value: int) -> int:
 				gentle_beaches = gentle_beaches and ShoreProfile.edge(sample) == ShoreProfile.Edge.GENTLE
 			clear_lower = clear_lower and (habitat.coast_distance[y * context.size + x] > 2 or not world.has_cell(x, y, WorldTypes.Layer.PLANT))
 			plants += int(world.has_cell(x, y, WorldTypes.Layer.PLANT))
-			supports = supports and world.content.flag(tile, "walkable") and world.content.flag(tile, "supports_objects")
+			supports = supports and world.content.has_flag(tile, ContentCatalog.Flag.WALKABLE) and world.content.has_flag(tile, ContentCatalog.Flag.SUPPORTS_OBJECTS)
 			var nearby = false
 			for dy in range(-6, 7):
 				for dx in range(-6, 7):
@@ -160,7 +160,7 @@ func _check_bathymetry() -> void:
 		var world = WorldData.new(64, 42)
 		TerrainDecorationPipeline.new()._materialize(world, context)
 		var before = heights.duplicate()
-		BeachesPass.new().generate(world, context, heights)
+		BeachesPass.new().generate(TerrainGenerationRun.new(world, context, heights))
 		var sand = 0
 		for y in range(10, 54):
 			for x in range(26, 32):
@@ -178,7 +178,7 @@ func _check_bathymetry() -> void:
 		context.profile.beach_density = density
 		var world = WorldData.new(64, 42)
 		TerrainDecorationPipeline.new()._materialize(world, context)
-		var report = BeachesPass.new().generate(world, context, heights)
+		var report = BeachesPass.new().generate(TerrainGenerationRun.new(world, context, heights))
 		var sand = PackedByteArray()
 		sand.resize(context.land.size())
 		var includes_previous = true
@@ -196,12 +196,23 @@ func _check_materials() -> void:
 	var atlas = visuals.texture.get_image()
 	var original: Image = load("res://asset/Tiles.png").get_image()
 	original.convert(Image.FORMAT_RGBA8)
-	check(atlas.get_region(Rect2i(Vector2i.ZERO, original.get_size())).get_data() == original.get_data(), "the original atlas remains byte-identical in runtime copies")
-	var water = original.get_pixel(64, 24)
+	# Object texels are deliberately repacked into albedo + normal/ramp data.
+	# Terrain texels with no surface binding must preserve their exact bytes.
+	var normals = visuals.object_normals.get_image()
+	var surface = visuals.terrain_surface_mask.get_image()
+	var grass = original.get_pixelv(TerrainBlendAtlas.GRASS_KEY)
+	var unchanged = true
+	for y in range(original.get_height()):
+		for x in range(original.get_width()):
+			if normals.get_pixel(x, y).a == 0.0:
+				var expected = grass if surface.get_pixel(x, y).r > 0.5 else original.get_pixel(x, y)
+				unchanged = unchanged and atlas.get_pixel(x, y) == expected
+	check(unchanged, "unbound atlas texels preserve source bytes and declared meadow texels use the pure base pigment")
+	var water = visuals.water_color
 	var patterns: Image = load("res://asset/terrain/beach-sand.png").get_image()
 	var palette = {}
-	for x in range(16):
-		for y in range(8):
+	for x in range(32):
+		for y in range(16):
 			palette[patterns.get_pixel(x, y).to_rgba32()] = true
 	for a in range(4):
 		for b in range(4):
@@ -216,20 +227,20 @@ func _check_materials() -> void:
 					var key = TerrainBlendAtlas.key(a, b, c, d)
 					var region = visuals.material_region(key, Vector2i(17, 31))
 					var image = atlas.get_region(Rect2i(region))
-					check(region.size == Vector2(8, 8) and Rect2(Vector2.ZERO, atlas.get_size()).encloses(region), "material corner has a valid native-pixel region")
+					check(region.size == Vector2(16, 16) and Rect2(Vector2.ZERO, atlas.get_size()).encloses(region), "material corner has a valid native-pixel region")
 					if materials.all(func(material): return material < 3):
 						check(region == visuals.terrain_region(land, Vector2i(17, 31), soil), "all 81 original corner combinations retain their variants")
 					else:
 						var shore = atlas.get_region(Rect2i(visuals.terrain_region(land, Vector2i.ZERO)))
-						for y in range(8):
-							for x in range(8):
+						for y in range(16):
+							for x in range(16):
 								check((image.get_pixel(x, y) == water) == (shore.get_pixel(x, y) == water), "sand preserves every authored water silhouette")
 					if materials.all(func(material): return material >= 3):
 						check(visuals.grass_mask(region).count(255) == 0, "beaches spawn no procedural grass")
-						for y in range(8):
-							for x in range(8):
+						for y in range(16):
+							for x in range(16):
 								check(palette.has(image.get_pixel(x, y).to_rgba32()), "beaches contain only the separate sand palette")
 	var world = WorldData.new(32, 1, registry)
-	check(WorldCommands.place_tile(world, Vector2i(8, 8), WorldTypes.Tile.SAND) == OK and world.is_walkable(Vector2i(8, 8)), "sand participates in navigation")
-	check(WorldCommands.place_tile(world, Vector2i(8, 8), WorldTypes.Tile.CLEAN_FLOOR) == OK, "sand supports floors")
+	check(world.set_cell(8, 8, world.content.layer_for(WorldTypes.Tile.SAND), WorldTypes.Tile.SAND) == OK and world.is_walkable(Vector2i(8, 8)), "sand participates in navigation")
+	check(world.set_cell(8, 8, world.content.layer_for(WorldTypes.Tile.CLEAN_FLOOR), WorldTypes.Tile.CLEAN_FLOOR) == OK, "sand supports floors")
 	print("BEACHES_ATLAS: ", visuals.texture_size, "; combinations=", visuals._terrain_blend_lookup.size())

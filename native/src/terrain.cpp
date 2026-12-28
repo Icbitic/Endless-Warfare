@@ -1,5 +1,7 @@
 #include "extension.hpp"
+#include "terrain_resources.hpp"
 #include "geography.hpp"
+#include "content_rules.hpp"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -19,14 +21,73 @@ bool valid_grid(Vector2i origin, Vector2i size, int64_t stride) {
 int floor_chunk(int value) { return int(std::floor(double(value) / 32)); }
 } // namespace
 
+Dictionary TerrainKernel::materialize_island(int64_t side, const PackedByteArray &land, const PackedByteArray &ocean) {
+    if (side < 1 || side > 1024 || land.size() != side * side || ocean.size() != land.size()) return {};
+    const int width = (side + 31) / 32;
+    std::vector<int> slots(width * width, -1), order;
+    std::vector<PackedInt32Array> tiles;
+    std::vector<PackedByteArray> bodies;
+    std::vector<int32_t *> tile_data;
+    std::vector<uint8_t *> body_data;
+    for (int y = 0; y < side; ++y) for (int x = 0; x < side; ++x) {
+        const int i = y * side + x;
+        if (!land[i] && ocean[i]) continue;
+        const int owner = y / 32 * width + x / 32;
+        if (slots[owner] < 0) {
+            slots[owner] = order.size();
+            order.push_back(owner);
+            PackedInt32Array terrain;
+            terrain.resize(1024);
+            std::fill_n(terrain.ptrw(), 1024, int(ew::Tile::WATER));
+            PackedByteArray water_bodies;
+            water_bodies.resize(1024);
+            tiles.push_back(terrain); bodies.push_back(water_bodies);
+            // No packed buffer is published or shared until all writes finish.
+            tile_data.push_back(tiles.back().ptrw()); body_data.push_back(bodies.back().ptrw());
+        }
+        const int slot = slots[owner], local = (y % 32) * 32 + x % 32;
+        if (land[i]) tile_data[slot][local] = int(ew::Tile::LAND);
+        else body_data[slot][local] = 1;
+    }
+    Dictionary result;
+    for (int slot = 0; slot < int(order.size()); ++slot) {
+        Dictionary chunk;
+        chunk["terrain"] = tiles[slot]; chunk["water_bodies"] = bodies[slot];
+        result[Vector2i(order[slot] % width, order[slot] / width)] = chunk;
+    }
+    return result;
+}
+
+PackedFloat32Array TerrainKernel::island_relief(int64_t side, Vector2i coords, const PackedFloat32Array &heights) {
+    if (side < 1 || side > 1024 || heights.size() != side * side || coords.x < 0 || coords.y < 0) return {};
+    PackedFloat32Array result;
+    result.resize(1024);
+    auto values = result.ptrw();
+    for (int y = 0; y < 32; ++y) for (int x = 0; x < 32; ++x) {
+        const int px = coords.x * 32 + x, py = coords.y * 32 + y;
+        if (px < side && py < side) values[y * 32 + x] = std::max(0.0f, heights[py * side + px]);
+    }
+    return result;
+}
+
 PackedFloat32Array TerrainKernel::elevation_grid(Vector2i origin, Vector2i size, int64_t seed, Array arches,
                                              int64_t stride) {
+    std::lock_guard<std::recursive_mutex> resource_guard(ew::terrain_resource_mutex());
     PackedFloat32Array result;
     if (!valid_grid(origin, size, stride))
         return result;
-    OceanField field(seed, arches);
     result.resize(size.x * size.y);
     auto out = result.ptrw();
+    // Open-sea samples exactly on lattice nodes need no 4x4 interpolation
+    // patch. A whole-world depth chart visits widely separated nodes once.
+    constexpr auto step = ew::geography::grid_step;
+    if (arches.is_empty() && stride % step == 0 && origin.x % step == 0 && origin.y % step == 0) {
+        for (int y = 0; y < size.y; ++y)
+            for (int x = 0; x < size.x; ++x)
+                out[y * size.x + x] = OceanField::background(origin + Vector2i(x * stride, y * stride), seed);
+        return result;
+    }
+    OceanField field(seed, arches);
     for (int y = 0; y < size.y; ++y)
         for (int x = 0; x < size.x; ++x)
             out[y * size.x + x] = field.sample(origin + Vector2i(x * stride, y * stride));
@@ -43,6 +104,7 @@ PackedFloat32Array TerrainKernel::seabed_grid(Vector2i origin, Vector2i size, in
 }
 
 PackedInt32Array TerrainKernel::feature_grid(Vector2i origin, Vector2i size, Array arches, int64_t stride) {
+    std::lock_guard<std::recursive_mutex> resource_guard(ew::terrain_resource_mutex());
     PackedInt32Array result;
     if (!valid_grid(origin, size, stride))
         return result;
@@ -121,31 +183,26 @@ PackedFloat32Array TerrainKernel::distance_grid(Vector2i size, const PackedByteA
     auto out = result.ptrw();
     auto land = sources.ptr();
     const int squared_limit = radius * radius;
-    for (int i = 0; i < sources.size(); ++i)
+    for (int i = 0, n = sources.size(); i < n; ++i)
         out[i] = land[i] ? 0.0f : float(squared_limit + 1);
-    struct Offset { int x, y, squared; };
-    std::vector<Offset> stencil;
-    for (int y = -radius; y <= radius; ++y)
-        for (int x = -radius; x <= radius; ++x)
-            if (x * x + y * y <= squared_limit)
-                stencil.push_back({x, y, x * x + y * y});
-    // Only boundary sources can be nearest to water. A bounded circular
-    // stencil gives exact Euclidean distances without a tile-sized world grid.
+    // Only sources touching a non-source inside this field can be nearest.
+    // Rasterize contiguous rows. The cap above also clips the four corners.
+    const int span = int(radius);
     for (int y = 0; y < size.y; ++y)
         for (int x = 0; x < size.x; ++x) {
             int index = y * size.x + x;
-            if (!land[index] || (x > 0 && y > 0 && x + 1 < size.x && y + 1 < size.y &&
-                land[index - 1] && land[index + 1] && land[index - size.x] && land[index + size.x]))
+            if (!land[index] || ((x == 0 || land[index - 1]) && (x + 1 == size.x || land[index + 1]) &&
+                (y == 0 || land[index - size.x]) && (y + 1 == size.y || land[index + size.x])))
                 continue;
-            for (const auto &offset : stencil) {
-                int nx = x + offset.x, ny = y + offset.y;
-                if (nx >= 0 && ny >= 0 && nx < size.x && ny < size.y) {
-                    auto &value = out[ny * size.x + nx];
-                    value = std::min(value, float(offset.squared));
-                }
+            const int left = std::max(0, x - span), right = std::min(size.x - 1, x + span);
+            for (int py = std::max(0, y - span); py <= std::min(size.y - 1, y + span); ++py) {
+                auto *row = out + py * size.x;
+                const int dy2 = (py - y) * (py - y);
+                for (int px = left; px <= right; ++px)
+                    row[px] = std::min(row[px], float(dy2 + (px - x) * (px - x)));
             }
         }
-    for (int i = 0; i < sources.size(); ++i)
+    for (int i = 0, n = sources.size(); i < n; ++i)
         out[i] = std::sqrt(out[i]);
     return result;
 }
@@ -155,9 +212,13 @@ PackedByteArray TerrainKernel::shore_band(Vector2i size, const PackedByteArray &
     const int64_t count = int64_t(size.x) * size.y;
     if (size.x < 1 || size.y < 1 || count > 1048576 || land.size() != count || seeds.size() != widths.size())
         return {};
-    for (int i = 0; i < seeds.size(); ++i)
-        if (seeds[i] < 0 || seeds[i] >= count || !land[seeds[i]] ||
-            !std::isfinite(widths[i]) || widths[i] < 0 || widths[i] > 16)
+    const auto *cells = seeds.ptr();
+    const auto *radii = widths.ptr();
+    const auto *ground = land.ptr();
+    const int n = seeds.size();
+    for (int i = 0; i < n; ++i)
+        if (cells[i] < 0 || cells[i] >= count || !ground[cells[i]] ||
+            !std::isfinite(radii[i]) || radii[i] < 0 || radii[i] > 16)
             return {};
     PackedByteArray result;
     result.resize(count);
@@ -165,15 +226,15 @@ PackedByteArray TerrainKernel::shore_band(Vector2i size, const PackedByteArray &
     // Union of coast-attached discs. Neighbouring stretches overlap instead
     // of inheriting arbitrary nearest-source widths; ends taper into arcs.
     // A bounded native raster keeps cost proportional to coast length.
-    for (int i = 0; i < seeds.size(); ++i) {
-        if (widths[i] < 0.5f) continue;
-        const int cx = seeds[i] % size.x, cy = seeds[i] / size.x;
-        const int radius = int(std::floor(widths[i]));
-        const float squared = widths[i] * widths[i];
+    for (int i = 0; i < n; ++i) {
+        if (radii[i] < 0.5f) continue;
+        const int cx = cells[i] % size.x, cy = cells[i] / size.x;
+        const int radius = int(std::floor(radii[i]));
+        const float squared = radii[i] * radii[i];
         for (int y = std::max(0, cy - radius); y <= std::min(size.y - 1, cy + radius); ++y)
             for (int x = std::max(0, cx - radius); x <= std::min(size.x - 1, cx + radius); ++x) {
                 const int cell = y * size.x + x;
-                if (land[cell] && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= squared)
+                if (ground[cell] && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= squared)
                     out[cell] = 1;
             }
     }
@@ -234,6 +295,7 @@ PackedInt32Array TerrainKernel::partition_grid(Vector2i size, const PackedInt32A
 }
 PackedFloat32Array TerrainKernel::island_grid(Dictionary recipe, int64_t seed, Array arches,
                                               double complexity) {
+    std::lock_guard<std::recursive_mutex> resource_guard(ew::terrain_resource_mutex());
     Rect2i bounds = recipe["bounds"];
     PackedFloat32Array result;
     if (arches.is_empty() || bounds.size.x < 1 || bounds.size.y < 1 || int64_t(bounds.size.x) * bounds.size.y > 1048576)
@@ -242,11 +304,15 @@ PackedFloat32Array TerrainKernel::island_grid(Dictionary recipe, int64_t seed, A
     int code = recipe["code"];
     result.resize(bounds.size.x * bounds.size.y);
     auto out = result.ptrw();
-    for (int y = 0; y < bounds.size.y; ++y)
-        for (int x = 0; x < bounds.size.x; ++x) {
-            Vector2i p = bounds.position + Vector2i(x, y);
-            auto surface = field.surface(p, complexity);
-            out[y * bounds.size.x + x] = surface.feature != code ? std::min(surface.height, -1.0) : surface.height;
-        }
+    // A column of lattice squares keeps the interpolation patches and
+    // their warped neighbours resident as we advance down the island.
+    for (int left = 0; left < bounds.size.x; left += ew::geography::grid_step) {
+        int right = std::min(bounds.size.x, left + ew::geography::grid_step);
+        for (int y = 0; y < bounds.size.y; ++y)
+            for (int x = left; x < right; ++x) {
+                Vector2i p = bounds.position + Vector2i(x, y);
+                out[y * bounds.size.x + x] = field.island_height(p, complexity, code);
+            }
+    }
     return result;
 }

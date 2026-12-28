@@ -7,6 +7,12 @@ const PROVIDERS = {
 	WorldRegionPlan.Kind.ARCHIPELAGO: preload("res://core/generation/archipelago_generator.gd"),
 }
 static var _cache = GenerationCache.new(16, func(_value): return 1)
+const RegionExchange = preload("res://core/generation/region_exchange.gd")
+static var _exchange: RegionExchange
+
+# Set once at server startup before dispatching any workers.
+static func connect_local_cache(directory: String, writer: bool) -> void:
+	_exchange = RegionExchange.new(directory, writer) if directory.is_absolute_path() else null
 
 static func query(area: Rect2i, seed_value: int, settings: TerrainGenerationProfile = null, kind: int = -1) -> Array:
 	var profile = settings if settings else TerrainGenerationProfile.new()
@@ -16,8 +22,12 @@ static func query(area: Rect2i, seed_value: int, settings: TerrainGenerationProf
 	return result
 
 static func materialize(plan: WorldRegionPlan, seed_value: int, profile: TerrainGenerationProfile) -> Dictionary:
-	return _cache.get_or_build(_key(plan, seed_value, profile), func():
-		var result: Dictionary = PROVIDERS[plan.kind].generate(plan, seed_value, profile)
+	var key = _key(plan, seed_value, profile)
+	return _cache.get_or_build(key, func():
+		var result: Dictionary = _exchange.read(key) if _exchange else {}
+		if result.is_empty():
+			result = PROVIDERS[plan.kind].generate(plan, seed_value, profile)
+			if _exchange: _exchange.publish(key, result)
 		GenerationCache.freeze(result)
 		return result)
 
@@ -32,4 +42,4 @@ static func stats() -> Dictionary:
 	return _cache.stats()
 
 static func _key(plan: WorldRegionPlan, seed_value: int, profile: TerrainGenerationProfile) -> String:
-	return JSON.stringify([TerrainGenerationProfile.VERSION, seed_value, plan.id, plan.kind, plan.seed_value, plan.center, profile.ocean_island_scale])
+	return JSON.stringify([TerrainGenerationProfile.VERSION, seed_value, plan.id, plan.kind, plan.seed_value, plan.center, profile.ocean_island_scale, profile.ocean_coast_complexity])

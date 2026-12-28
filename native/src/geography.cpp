@@ -1,4 +1,6 @@
+#include "coordinate_hash.hpp"
 #include "extension.hpp"
+#include "terrain_resources.hpp"
 #include "geography.hpp"
 #include <algorithm>
 #include <array>
@@ -32,19 +34,29 @@ double derivative(const std::array<double, 4> &c, double t) {
     return c[1] + t * (2 * c[2] + t * 3 * c[3]);
 }
 int64_t floor_div(int64_t a, int64_t b) { return a / b - (a < 0 && a % b != 0); }
-uint32_t hash(int64_t x, int64_t y, int64_t salt) {
-    uint64_t v = uint64_t(x) * 73856093ULL ^ uint64_t(y) * 19349663ULL ^ uint64_t(salt) * 83492791ULL;
-    v &= 0x7fffffff;
-    v = ((v ^ (v >> 16)) * 0x45d9f3bULL) & 0x7fffffff;
-    return uint32_t(v ^ (v >> 16));
-}
-double lattice(Vector2i cell, int span, int64_t seed, int salt) {
+// Adjacent seabed samples usually interpolate the same four lattice nodes.
+// Keep just the last square per layer on each sampling thread. Both sparse
+// lookups and the dense region pass use exactly the same interpolation.
+struct Square {
+    int64_t x = INT64_MIN, y = 0, seed = 0;
+    double a, b, c, d;
+};
+template <int span, int salt>
+double lattice(Vector2i cell, int64_t seed, Square &square) {
     auto x = floor_div(cell.x, span), y = floor_div(cell.y, span);
+    if (x != square.x || y != square.y || seed != square.seed) {
+        // Wrap lattice nodes so value and derivative agree across the date line.
+        constexpr int64_t period = 786432 / span;
+        auto h = [&](int64_t a, int64_t b) {
+            a -= floor_div(a + period / 2, period) * period;
+            return double(ew::coordinate_hash(a, b, seed ^ salt) & 65535) / 65535.0;
+        };
+        square = {x, y, seed, h(x, y), h(x + 1, y), h(x, y + 1), h(x + 1, y + 1)};
+    }
     double tx = double(cell.x - x * span) / span, ty = double(cell.y - y * span) / span;
     tx = tx * tx * (3 - 2 * tx);
     ty = ty * ty * (3 - 2 * ty);
-    auto h = [&](int64_t a, int64_t b) { return double(hash(a, b, seed ^ salt) & 65535) / 65535.0; };
-    return mix(mix(h(x, y), h(x + 1, y), tx), mix(h(x, y + 1), h(x + 1, y + 1), tx), ty);
+    return mix(mix(square.a, square.b, tx), mix(square.c, square.d, tx), ty);
 }
 Ref<FastNoiseLite> noise(int seed, double span, int octaves = 3) {
     Ref<FastNoiseLite> out;
@@ -56,6 +68,11 @@ Ref<FastNoiseLite> noise(int seed, double span, int octaves = 3) {
 }
 struct RidgePoint { Vector2 p; double width, height; };
 struct Ridge { std::vector<RidgePoint> points; };
+struct Segment {
+    RidgePoint a, b;
+    Vector2 axis;
+    double length_squared;
+};
 struct Province { Vector2 center; double radius; };
 
 class Landform {
@@ -64,6 +81,23 @@ class Landform {
     double rotation, scale, reach, fracture_span;
     int seed;
     std::vector<Ridge> ridges;
+    std::vector<Segment> segments;
+    double uplift_margin;
+    static constexpr int bin_size = 512;
+    int bin_radius;
+    static constexpr int warp_scale = 260;
+    static constexpr double ridge_limit = 3.5;
+    struct Bin {
+        std::vector<Segment> segments;
+        bool in_reach = false;
+    };
+    std::vector<Bin> bins;
+    int bin(double x) const { return int(std::floor(x / bin_size)) + bin_radius; }
+    const std::vector<Segment> &nearby(Vector2 p) const {
+        int x = bin(p.x), y = bin(p.y), side = bin_radius * 2;
+        if (x < 0 || y < 0 || x >= side || y >= side) return segments;
+        return bins[y * side + x].segments;
+    }
     std::vector<Province> lagoons;
     std::vector<std::array<Vector2, 2>> gateways;
     double f(double a, double b) { return rng->randf_range(a, b); }
@@ -126,8 +160,48 @@ class Landform {
             }
         }
     }
+    void index_ridges() {
+        // Distances to a line segment can change by at most the distance
+        // travelled. Bound the nearest ridge over each square, including
+        // its taper. Retain candidates for either distance or uplift in
+        // their original order, including submerged ridges in lagoons.
+        bin_radius = int(std::ceil(reach / bin_size)) + 1;
+        const int side = bin_radius * 2;
+        const double radius = std::sqrt(.5) * bin_size + 1;
+        // Include both axes of the noise warp before skipping a deep-water bin.
+        const double warped_radius = radius + 2 * warp_scale;
+        bins.resize(side * side);
+        std::vector<double> min_distance(segments.size());
+        for (int y = 0; y < side; ++y) {
+            for (int x = 0; x < side; ++x) {
+                Vector2 p((x - bin_radius + .5) * bin_size, (y - bin_radius + .5) * bin_size);
+                if (p.length() > reach + warped_radius) continue;
+                auto &tile = bins[y * side + x];
+                double upper = ridge_limit;
+                for (const auto &lagoon : lagoons) {
+                    double d = p.distance_to(lagoon.center) - 1.3 * lagoon.radius;
+                    if (d <= radius) upper = 1e20;
+                    if (d <= warped_radius) tile.in_reach = true;
+                }
+                for (size_t i = 0; i < segments.size(); ++i) {
+                    const auto &[a, b, axis, length_squared] = segments[i];
+                    double t = std::clamp(double((p - a.p).dot(axis)) / length_squared, 0.0, 1.0);
+                    double d = p.distance_to(a.p + axis * t);
+                    upper = std::min(upper, (d + radius) / std::min(a.width, b.width));
+                    double width = std::max(a.width, b.width);
+                    min_distance[i] = (d - radius) / width;
+                    if (d <= warped_radius + ridge_limit * width) tile.in_reach = true;
+                }
+                const double limit = std::sqrt(upper * upper + uplift_margin);
+                for (size_t i = 0; i < segments.size(); ++i)
+                    if (min_distance[i] <= limit) tile.segments.push_back(segments[i]);
+            }
+        }
+    }
+
     // Warped fractures separate flooded highlands into bounded islands. Their
     // irregular cells are only valleys in the field, never coastline polygons.
+    double shore_erosion = 0;
     double fracture(Vector2 p) const {
         p += Vector2(warp->get_noise_2dv(p * 1.8), warp->get_noise_2d(p.x * 1.8 + 371, p.y * 1.8 - 817)) * 145;
         if (family == 2)
@@ -135,22 +209,36 @@ class Landform {
         p /= fracture_span;
         int x = int(std::floor(p.x)), y = int(std::floor(p.y));
         double first = 1e20, second = 1e20;
-        for (int dy = -2; dy <= 2; ++dy)
+        auto visit = [&](int dx, int dy) {
+            uint32_t h = ew::coordinate_hash(x + dx, y + dy, seed ^ 0x4641554c);
+            Vector2 site(x + dx + .5 + ((h & 65535) / 65535.0 - .5) * .88,
+                         y + dy + .5 + ((h >> 16) / 65535.0 - .5) * .88);
+            double d = p.distance_squared_to(site);
+            if (d < first) { second = first; first = d; }
+            else second = std::min(second, d);
+        };
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx)
+                visit(dx, dy);
+        // Jitter stays inside each cell. No point on the outer ring can
+        // displace either neighbour if both are within one lattice unit.
+        if (second > 1) {
             for (int dx = -2; dx <= 2; ++dx) {
-                uint32_t h = hash(x + dx, y + dy, seed ^ 0x4641554c);
-                Vector2 site(x + dx + .5 + ((h & 65535) / 65535.0 - .5) * .88,
-                             y + dy + .5 + ((h >> 16) / 65535.0 - .5) * .88);
-                double d = p.distance_to(site);
-                if (d < first) { second = first; first = d; }
-                else second = std::min(second, d);
+                visit(dx, -2);
+                visit(dx, 2);
             }
-        return (second - first) * fracture_span;
+            for (int dy = -1; dy <= 1; ++dy) {
+                visit(-2, dy);
+                visit(2, dy);
+            }
+        }
+        return (double(std::sqrt(float(second))) - std::sqrt(float(first))) * fracture_span;
     }
 
   public:
     int family, composition;
-    Landform(int land_seed, double island_scale, double support, int selected_family, int selected_composition)
-        : scale(island_scale), reach(support), seed(land_seed) {
+    Landform(int land_seed, double island_scale, double support, int selected_family, int selected_composition, double erosion_strength)
+        : scale(island_scale), reach(support), seed(land_seed), shore_erosion(erosion_strength) {
         rng.instantiate();
         rng->set_seed(seed);
         double pick = rng->randf();
@@ -204,26 +292,45 @@ class Landform {
                     arm(root, a, f(2300, 3900), width * f(.35, .75), elevation * f(.7, 1));
             }
         }
-    }
-    double height(Vector2 local, double background) const {
-        Vector2 p = local.rotated(-rotation);
-        p += Vector2(warp->get_noise_2dv(p), warp->get_noise_2d(p.x + 1731, p.y - 517)) * 260;
-        double nearest = 1e20, uplift = 0;
-        for (auto &ridge : ridges)
+        // The uplift is the maximum of Gaussian profiles. A farther segment
+        // cannot win once even its largest possible height falls below the
+        // nearest segment's smallest. Precompute that bound once per field.
+        double low = std::numeric_limits<double>::infinity(), high = 0;
+        for (const auto &ridge : ridges) {
+            for (const auto &point : ridge.points) {
+                low = std::min(low, point.height);
+                high = std::max(high, point.height);
+            }
             for (size_t i = 1; i < ridge.points.size(); ++i) {
                 auto &a = ridge.points[i - 1];
                 auto &b = ridge.points[i];
                 Vector2 axis = b.p - a.p;
-                double t = std::clamp(double((p - a.p).dot(axis)) / std::max(double(axis.length_squared()), .001), 0.0, 1.0);
-                double d = p.distance_to(a.p + axis * t) / mix(a.width, b.width, t);
-                nearest = std::min(nearest, d);
-                uplift = std::max(uplift, std::exp(-d * d * 1.65) * mix(a.height, b.height, t));
+                segments.push_back({a, b, axis, std::max(double(axis.length_squared()), .001)});
             }
+        }
+        uplift_margin = std::log(high / low) / 1.65;
+        index_ridges();
+    }
+    double height(Vector2 local, double background) const {
+        double radius = local.length();
+        if (radius >= reach - 32) return background;
+        Vector2 p = local.rotated(-rotation);
+        if (!bins[bin(p.y) * (2 * bin_radius) + bin(p.x)].in_reach) return background;
+        p += Vector2(warp->get_noise_2dv(p), warp->get_noise_2d(p.x + 1731, p.y - 517)) * warp_scale;
         double lagoon_influence = 0;
         for (auto &lagoon : lagoons)
             lagoon_influence = std::max(lagoon_influence, 1 - smooth(.8, 1.3, p.distance_to(lagoon.center) / lagoon.radius));
-        double support = std::max(1 - smooth(1.25, 3.5, nearest), lagoon_influence) *
-                         (1 - smooth(reach * .86, reach - 32, local.length()));
+        // Outside lagoons the support vanishes at 3.5 ridge widths.
+        double nearest = lagoon_influence > 0 ? 1e20 : ridge_limit, uplift = 0;
+        for (const auto &[a, b, axis, length_squared] : nearby(p)) {
+            double t = std::clamp(double((p - a.p).dot(axis)) / length_squared, 0.0, 1.0);
+            double d = p.distance_to(a.p + axis * t) / mix(a.width, b.width, t);
+            if (d * d > nearest * nearest + uplift_margin) continue;
+            nearest = std::min(nearest, d);
+            uplift = std::max(uplift, std::exp(-d * d * 1.65) * mix(a.height, b.height, t));
+        }
+        double support = std::max(1 - smooth(1.25, ridge_limit, nearest), lagoon_influence) *
+                         (1 - smooth(reach * .86, reach - 32, radius));
         if (support <= 0)
             return background;
         double platform = -160 - std::abs(broad->get_noise_2dv(p * .32)) * 100;
@@ -241,9 +348,24 @@ class Landform {
         // highlands. It also continues below sea level through their channels.
         double incision = 1 - smooth(.035, .15, std::abs(erosion->get_noise_2dv(p * .7) - .15));
         land -= incision * (family == 3 ? 45 : 85);
-        double valley = fracture(p);
-        double channel_width = 64 + 24 * scale;
-        land = std::min(land, -42 + smooth(channel_width, channel_width + 100, valley) * 270);
+        // A fracture only lowers the surface. Below the deepest possible
+        // channel floor neither the warp nor the cell search can change it.
+        constexpr double channel_floor = -42;
+        if (land > channel_floor) {
+            double width = 64 + 24 * scale;
+            double distance = fracture(p);
+            if (shore_erosion > 0 && distance < width + 225) {
+                // Differential erosion along the valley wall. Resistant ribs
+                // project as points while soft beds retreat into the island.
+                // Carry each bend down the slope into the submerged channel.
+                double bed = erosion->get_noise_2dv(p * .83 + Vector2(3841, -1079));
+                double joints = grain->get_noise_2dv(p * .75 + Vector2(557, 911));
+                double weakness = bed * .78 + joints * .45;
+                double cove = smooth(-.08, .58, weakness);
+                width += shore_erosion * (76 * cove + 29 * joints - 17);
+            }
+            land = std::min(land, channel_floor + smooth(width, width + 100, distance) * 270);
+        }
         for (auto &gate : gateways) {
             Vector2 axis = gate[1] - gate[0];
             double t = std::clamp(double((p - gate[0]).dot(axis)) / double(axis.length_squared()), 0.0, 1.0);
@@ -296,12 +418,17 @@ class Landform {
 
 namespace ew::geography {
 double OceanField::background(Vector2i cell, int64_t seed) {
-    Vector2 warp = Vector2(lattice(cell, 8192, seed, 31) - .5, lattice(cell, 8192, seed, 73) - .5) * 1800;
+    // The seven layers are always sampled together. Resolve thread storage once.
+    static thread_local struct {
+        Square east, north, depth, shelf, ridge, trench, detail;
+    } layer;
+    Vector2 warp = Vector2(lattice<8192, 31>(cell, seed, layer.east) - .5, lattice<8192, 73>(cell, seed, layer.north) - .5) * 1800;
     Vector2i warped = cell + Vector2i(warp.round());
-    double basin = 850 + lattice(cell, 16384, seed, 101) * 800 + lattice(cell, 4096, seed, 211) * 240;
-    double ridge = std::pow(std::max(0.0, 1 - std::abs(lattice(warped, 4096, seed, 307) - .5) * 7), 2) * 420;
-    double trench = std::pow(std::max(0.0, 1 - std::abs(lattice(warped, 8192, seed, 419) - .43) * 18), 3) * 360;
-    return -basin + ridge - trench + (lattice(cell, 256, seed, 521) - .5) * 28;
+    double basin = 850 + lattice<16384, 101>(cell, seed, layer.depth) * 800 + lattice<4096, 211>(cell, seed, layer.shelf) * 240;
+    double ridge = std::pow(std::max(0.0, 1 - std::abs(lattice<4096, 307>(warped, seed, layer.ridge) - .5) * 7), 2) * 420;
+    double depth = 1 - std::abs(lattice<8192, 419>(warped, seed, layer.trench) - .43) * 18;
+    double trench = depth > 0 ? std::pow(depth, 3) * 360 : 0;
+    return -basin + ridge - trench + (lattice<256, 521>(cell, seed, layer.detail) - .5) * 28;
 }
 OceanField::OceanField(int64_t value, const Array &arches) : seed(value) {
     for (int i = 0; i < arches.size(); ++i) {
@@ -313,6 +440,12 @@ OceanField::OceanField(int64_t value, const Array &arches) : seed(value) {
         region.reach = arch["reach"];
         region.heights = arch["elevation"];
         region.features = arch["field_features"];
+        // These read-only packed buffers stay owned by the region.
+        if (region.size.x < 1 || region.size.y < 1 ||
+            region.heights.size() != int64_t(region.size.x) * region.size.y ||
+            region.features.size() != region.heights.size()) continue;
+        region.elevation = region.heights.ptr();
+        region.labels = region.features.ptr();
         region.detail = noise(int64_t(arch["seed"]) ^ 0x434f4153, 39, 2);
         regions.push_back(std::move(region));
     }
@@ -323,7 +456,7 @@ double OceanField::at(int64_t x, int64_t y) {
         Vector2i local = cell - region.origin;
         if (Vector2(cell - region.center).length_squared() < region.reach * region.reach &&
             local.x >= 0 && local.y >= 0 && local.x / grid_step < region.size.x && local.y / grid_step < region.size.y)
-            return region.heights[(local.y / grid_step) * region.size.x + local.x / grid_step];
+            return region.elevation[(local.y / grid_step) * region.size.x + local.x / grid_step];
     }
     uint64_t key = (uint64_t(uint32_t(x)) << 32) | uint32_t(y);
     auto found = background_cache.find(key);
@@ -348,27 +481,31 @@ int OceanField::identity(Vector2i cell, Vector2 offset) const {
         for (int dy = 0; dy < 2; ++dy)
             for (int dx = 0; dx < 2; ++dx) {
                 int index = (y + dy) * region.size.x + x + dx;
-                double weight = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty) * std::max(0.0f, region.heights[index]);
-                if (region.features[index] && weight > strongest) {
+                double weight = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty) * std::max(0.0f, region.elevation[index]);
+                if (region.labels[index] && weight > strongest) {
                     strongest = weight;
-                    feature = region.features[index];
+                    feature = region.labels[index];
                 }
             }
         return feature;
     }
     return 0;
 }
-double OceanField::interpolate(Vector2i cell, Vector2 offset, Vector2 *gradient) {
+double OceanField::interpolate(Vector2i cell, Vector2 offset, double *slope) {
     auto x = floor_div(cell.x, grid_step), y = floor_div(cell.y, grid_step);
     // Keep global addresses integral. Adding a float warp to a billion-tile
     // world coordinate would otherwise erase its sub-chunk precision.
     double u = double(cell.x - x * grid_step) + offset.x;
     double v = double(cell.y - y * grid_step) + offset.y;
-    auto ox = int64_t(std::floor(u / grid_step)), oy = int64_t(std::floor(v / grid_step));
-    x += ox; y += oy;
-    double tx = (u - ox * grid_step) / grid_step, ty = (v - oy * grid_step) / grid_step;
+    double tx = u / grid_step, ty = v / grid_step;
+    if (offset != Vector2()) {
+        auto ox = int64_t(std::floor(tx)), oy = int64_t(std::floor(ty));
+        x += ox; y += oy;
+        tx -= ox; ty -= oy;
+    }
     Vector2i key(x, y);
-    if (!patch_valid || patch_cell != key) {
+    auto &patch = patches[(x & 3) + 4 * (y & 3)];
+    if (!patch.valid || patch.cell != key) {
         double low = std::numeric_limits<double>::infinity(), high = -low;
         for (int row = 0; row < 4; ++row) {
             std::array<double, 4> values;
@@ -376,30 +513,31 @@ double OceanField::interpolate(Vector2i cell, Vector2 offset, Vector2 *gradient)
                 values[column] = at(x + column - 1, y + row - 1);
                 low = std::min(low, values[column]); high = std::max(high, values[column]);
             }
-            patch[row] = curve(values[0], values[1], values[2], values[3]);
+            patch.rows[row] = curve(values[0], values[1], values[2], values[3]);
         }
-        patch_coastal = low <= 0 && high > 0;
-        patch_cell = key;
-        patch_valid = true;
+        patch.coastal = low <= 0 && high > 0;
+        patch.cell = key;
+        patch.valid = true;
     }
-    auto column = curve(evaluate(patch[0], tx), evaluate(patch[1], tx),
-                        evaluate(patch[2], tx), evaluate(patch[3], tx));
-    if (gradient)
-        *gradient = Vector2(mix(derivative(patch[1], tx), derivative(patch[2], tx), ty) / grid_step,
-                            derivative(column, ty) / grid_step);
+    const auto &rows = patch.rows;
+    auto column = curve(evaluate(rows[0], tx), evaluate(rows[1], tx),
+                        evaluate(rows[2], tx), evaluate(rows[3], tx));
+    if (slope && patch.coastal)
+        *slope = Vector2(mix(derivative(rows[1], tx), derivative(rows[2], tx), ty) / grid_step,
+                            derivative(column, ty) / grid_step).length();
     return evaluate(column, ty);
 }
-OceanField::Surface OceanField::surface(Vector2i cell, double complexity) {
-    Vector2 gradient, offset;
-    double value = interpolate(cell, Vector2(), &gradient);
+double OceanField::warped_height(Vector2i cell, double complexity, Vector2 &offset) {
+    double slope = -1; // Only mixed land/water patches have a coastal slope.
+    double value = interpolate(cell, Vector2(), &slope);
     // Resample the landscape at a curved coordinate, rather than offsetting
     // its height with an estimated slope. Elevation AND island identity move
     // together across lattice lines, so there is no rectangular apron clip.
     // Two scales keep a broad bend from cancelling the underlying contour
     // into a long flat run. The displacement is bounded to twelve tiles per
     // axis; reservations cover it before any island is accepted.
-    if (complexity > 0 && patch_coastal) {
-        double distance = std::abs(value) / std::max(.7, double(gradient.length()));
+    if (complexity > 0 && slope >= 0) {
+        double distance = std::abs(value) / std::max(.7, slope);
         if (distance < 22)
             for (auto &region : regions) {
                 Vector2i p = cell - region.origin;
@@ -416,23 +554,102 @@ OceanField::Surface OceanField::surface(Vector2i cell, double complexity) {
                 }
             }
     }
+    return value;
+}
+OceanField::Surface OceanField::surface(Vector2i cell, double complexity) {
+    Vector2 offset;
+    double value = warped_height(cell, complexity, offset);
     return {value, identity(cell, offset)};
 }
 int OceanField::feature(Vector2i cell) { return surface(cell).feature; }
 double OceanField::sample(Vector2i cell, double complexity) {
-    return surface(cell, complexity).height;
+    Vector2 offset;
+    return warped_height(cell, complexity, offset);
+}
+double OceanField::island_height(Vector2i cell, double complexity, int code) {
+    Vector2 offset;
+    double value = warped_height(cell, complexity, offset);
+    return value <= -1.0 || identity(cell, offset) == code ? value : -1.0;
 }
 } // namespace ew::geography
 
+// Reduce the *retained* regional surface. The raw uplift also contains
+// oversized and rejected islands, which must never appear on a chart.
+// The grid is vertex-centred. Integrate its cells with half weight at each
+// boundary so adjacent charts and all powers of two share a world origin.
+PackedByteArray TerrainKernel::overview_region(const Dictionary &region, int64_t stride) {
+    using ew::geography::grid_step;
+    const int64_t reach = region.get("reach", 0);
+    const Vector2i center = region.get("center", Vector2i());
+    const Vector2i origin = region.get("field_origin", Vector2i());
+    const Vector2i size = region.get("field_size", Vector2i());
+    const PackedFloat32Array elevation = region.get("elevation", PackedFloat32Array());
+    if (stride < grid_step || stride > 1024 || (stride & (stride - 1)) ||
+        reach < 1024 || reach > 6400 || size.x < 2 || size.y < 2 ||
+        std::abs(int64_t(center.x)) + reach > 1000000000 || std::abs(int64_t(center.y)) + reach > 1000000000 ||
+        int64_t(size.x) * size.y != elevation.size() ||
+        origin.x != floor_div(center.x - reach, grid_step) * grid_step ||
+        origin.y != floor_div(center.y - reach, grid_step) * grid_step)
+        return {};
+    const int x0 = floor_div(center.x - reach, stride), y0 = floor_div(center.y - reach, stride);
+    const int width = floor_div(center.x + reach - 1, stride) + 1 - x0;
+    const int height = floor_div(center.y + reach - 1, stride) + 1 - y0;
+    const int pitch = stride / grid_step;
+    const auto values = elevation.ptr();
+    PackedByteArray data;
+    data.resize(width * height * 4);
+    data.fill(0);
+    auto pixels = data.ptrw();
+    for (int y = 0; y < height; ++y) {
+        int row = (y0 + y) * pitch - origin.y / grid_step;
+        for (int x = 0; x < width; ++x) {
+            int col = (x0 + x) * pitch - origin.x / grid_step;
+            double dry = 0, high = 0, depth = 0, total = 0;
+            for (int j = std::max(0, row); j <= std::min(size.y - 1, row + pitch); ++j) {
+                int wy = j == row || j == row + pitch ? 1 : 2;
+                for (int i = std::max(0, col); i <= std::min(size.x - 1, col + pitch); ++i) {
+                    int weight = wy * (i == col || i == col + pitch ? 1 : 2);
+                    double h = values[j * size.x + i];
+                    if (h > 0) {
+                        high += h * weight;
+                        dry += weight;
+                    } else {
+                        depth -= h * weight;
+                    }
+                    total += weight;
+                }
+            }
+            if (total == 0) continue;
+            // Blend depth back to the global basin at the edge of the survey.
+            // Keep it independent of dry coverage. Shallow water is still water.
+            double dx = (x0 + x + .5) * stride - center.x, dy = (y0 + y + .5) * stride - center.y;
+            double weight = dry > 0 ? 1 : 1 - smooth(.77, .99, std::sqrt(dx * dx + dy * dy) / reach);
+            auto pixel = pixels + (y * width + x) * 4;
+            pixel[0] = dry > 0 ? uint8_t(std::min(255., high / dry * 1.5)) : 0;
+            pixel[1] = uint8_t(std::round(255 * weight * std::sqrt(std::min(1., depth / (total * 2560.)))));
+            pixel[2] = uint8_t(std::round(255 * weight));
+            // At the coast the height ratio locates the crossing within the
+            // cell. Pure land and pure sea remain exactly one and zero.
+            double area = dry / total;
+            if (dry > 0 && dry < total && stride < 64)
+                area = mix(area, high / (high + depth), 8.0 / stride);
+            pixel[3] = uint8_t(std::round(255 * area));
+        }
+    }
+    return data;
+}
+
 Dictionary TerrainKernel::archipelago_geography(Vector2i center, int64_t reach, int64_t seed,
                                                  int64_t land_seed, double scale, int64_t family,
-                                                 int64_t composition) {
+                                                 int64_t composition, double erosion) {
+    std::lock_guard<std::recursive_mutex> resource_guard(ew::terrain_resource_mutex());
     using namespace ew::geography;
     if (reach < 1024 || reach > 6400 || !std::isfinite(scale) || scale < .25 || scale > 1 ||
         family < -1 || family > 3 || composition < -1 || composition > 3 ||
+        !std::isfinite(erosion) || erosion < 0 || erosion > 1 ||
         std::abs(int64_t(center.x)) + reach > 1000000000 || std::abs(int64_t(center.y)) + reach > 1000000000)
         return {};
-    Landform form(land_seed, scale, reach, family, composition);
+    Landform form(land_seed, scale, reach, family, composition, erosion);
     Vector2i origin(floor_div(center.x - reach, grid_step) * grid_step,
                     floor_div(center.y - reach, grid_step) * grid_step);
     Vector2i size((reach * 2 + grid_step - 1) / grid_step + 2, (reach * 2 + grid_step - 1) / grid_step + 2);

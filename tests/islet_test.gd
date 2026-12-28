@@ -51,7 +51,7 @@ func _run() -> void:
 		local_arch.islands = []
 		var area = WorldTypes.chunk_footprint(islet.bounds)
 		var envelope = DomainEnvelope.geography(area, number, [local_arch], profile)
-		check(envelope.coast.get_true_bit_count() == 0, "islets never create a coastal domain belt")
+		check(envelope.coast.count(1) == 0, "islets never create a coastal domain belt")
 		var generated = OceanTerrain.generate_region(ProceduralTerrain.region_at(islet.center), number, profile, ContentCatalog.built_in())
 		var chunk: WorldChunkData = generated.chunks[WorldData.chunk_at(islet.center)]
 		check(chunk.get_cell(islet.center - WorldData.chunk_at(islet.center) * 32, 0) != WorldTypes.Tile.WATER, "islets survive production region streaming")
@@ -87,7 +87,7 @@ func _check_shared_chunk() -> void:
 		source.set_cell(area.position.x, area.position.y, 5, WorldTypes.Tile.TREE)
 		var ocean = TerrainKernel.new().ocean_grid(Vector2i.ONE * 32, TerrainKernel.new().land_mask(heights))
 		source.chunks[Vector2i.ZERO].water_bodies[10 * 32 + 10] = WorldTypes.WaterBody.POND if code == 1 else WorldTypes.WaterBody.OCEAN
-		sources.append({"world": source, "heights": heights, "ocean": ocean})
+		sources.append({"chunks": source.chunks, "heights": heights, "ocean": ocean})
 	features[10 * 32 + 10] = 0 # Pool not recognized by coarse planning.
 	var results = []
 	for order in [[0, 1], [1, 0]]:

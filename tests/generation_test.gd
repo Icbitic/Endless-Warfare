@@ -1,6 +1,7 @@
 extends SceneTree
 
 var failures = 0
+const Market = preload("res://core/generation/market_streets.gd")
 const STEPS = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
 
 func _initialize():
@@ -12,10 +13,11 @@ func check(condition, message):
 		push_error("GENERATION: " + message)
 
 func _run():
+	_check_regional_sites()
 	_check_ruin_layouts()
-	_check_farm_layouts()
+	_check_road_surface()
 	_check_road_networks()
-	_check_farm_fixtures()
+	_check_basins()
 	var first: WorldData = IslandFixture.create(42).world
 	var second: WorldData = IslandFixture.create(42).world
 	check(first.snapshot() == second.snapshot(), "production islands, ruins and vegetation repeat for the same seed")
@@ -23,37 +25,119 @@ func _run():
 	profile.tree_density = 0.0
 	profile.bush_density = 0.0
 	profile.ruin_density = 0.0
-	profile.farm_density = 0.0
 	var bare: WorldData = IslandFixture.create(42, profile).world
 	check(_terrain(first) == _terrain(bare), "decoration settings preserve coastline and pools")
 	profile.mud_density = 0.0
 	profile.beach_density = 0.0
 	var grass_only = IslandFixture.create(42, profile)
-	check(grass_only.report.soil.mud_cells == 0, "natural mud can be disabled")
+	check(grass_only.report.soil.painted_mud_cells == 0, "natural mud can be disabled")
 	for y in range(first.map_size):
 		for x in range(first.map_size):
 			check((first.get_cell(x, y, 0) == WorldTypes.Tile.WATER) == (grass_only.world.get_cell(x, y, 0) == WorldTypes.Tile.WATER), "soil preserves land/water geography")
 	for chunk in bare.chunks.values():
 		check(chunk.objects.is_empty(), "disabled decorations leave no objects")
 	check(TerrainGenerationProfile.valid_metadata(first.generation_info, first.map_size), "current island metadata validates")
-	for key in ["max_ruins", "mud_density", "farm_density"]:
+	for key in ["max_ruins", "mud_density", "beach_density", "tree_spacing"]:
 		var invalid = first.generation_info.duplicate(true)
 		invalid.profile[key] = -1.0
 		check(not TerrainGenerationProfile.valid_metadata(invalid, first.map_size), "invalid profile setting rejected: " + key)
-	for seed_value in [1, 42, 12345, 99]:
-		var fixture = IslandFixture.create(seed_value, null, true)
+	for spacing in [0.99, 8.01, INF, NAN]:
+		var invalid = profile.snapshot()
+		invalid.tree_spacing = spacing
+		check(TerrainGenerationProfile.from_dictionary(invalid) == null, "invalid trunk spacing is rejected")
+	profile.tree_spacing = 2.5
+	var missing = profile.snapshot()
+	missing.erase("rainforest_density")
+	check(TerrainGenerationProfile.from_dictionary(missing) == null, "incomplete profiles are rejected")
+	var obsolete = profile.snapshot()
+	obsolete["settlement_layout"] = 3
+	check(TerrainGenerationProfile.from_dictionary(obsolete) == null, "obsolete profiles are never replayed on new coasts")
+	check(profile.copy().rainforest_density == 1.0, "new worlds default to dense wet forest")
+	for weight in [-0.01, 1.01]:
+		var invalid = profile.snapshot()
+		invalid.rainforest_density = weight
+		check(TerrainGenerationProfile.from_dictionary(invalid) == null, "rainforest density is normalized")
+	check(profile.copy().tree_spacing == 2.5, "profile copies retain fractional planting spacing")
+	# Pin four distinct production sites with real floors. Most islands now
+	# have only a light camp or no buildings.
+	for slot in [Vector2i(1,2), Vector2i(18,2), Vector2i(36,2), Vector2i(99,0)]:
+		var seed_value = slot.x
+		var fixture = IslandFixture.at_index(seed_value,slot.y,45,false)
 		var world: WorldData = fixture.world
 		var report: Dictionary = fixture.report
 		check(report.islands.size() == 1 and report.land_cells > 6500, "a production domain island is one useful connected landmass")
 		check(_enclosed_pools(world) >= report.ponds, "pools remain enclosed water bodies")
 		_check_road_report(world, report)
-		_check_farms(world, report)
+		check(not report.has("farms") and not report.timings_ms.has("farms_ms"), "generation has no farm stage")
 		_check_start(world)
 		_check_sampling_border(world)
 		_check_world(world, report)
-		print("GENERATION_SAMPLE: seed=", seed_value, "; island=", fixture.recipe.id, "; land=", report.land_cells, "; ruins=", report.ruins.size(), "; farms=", report.farms.sites.size())
+		print("GENERATION_SAMPLE: seed=", seed_value, "; island=", fixture.recipe.id, "; land=", report.land_cells, "; ruins=", report.ruins.size())
 	print("GENERATION_RESULT: ", "PASS" if failures == 0 else "FAIL", " (", failures, " failures)")
 	quit(0 if failures == 0 else 1)
+
+# The lake mask is used for pathfinding as well as the visible banks. Check
+# the cells added by the pond pass separately from naturally enclosed water.
+func _check_basins() -> void:
+	var profile := TerrainGenerationProfile.new()
+	var arch := ArchipelagoAtlas.archipelago(Vector2i.ZERO, 99, profile)
+	var recipe: Dictionary = arch.islands[3]
+	var side: int = recipe.bounds.size.x
+	var start: Vector2i = recipe.center - recipe.bounds.position
+	var wet := IslandGeometry.baseline(recipe, 99, profile, arch)
+	var dry_profile := profile.copy()
+	dry_profile.pond_density = 0.0
+	var dry := IslandGeometry.baseline(recipe, 99, dry_profile, arch)
+	check(dry.pond_count == 0 and wet.pond_count > 0, "regional pond density controls the basin pass")
+	check(dry.ocean == wet.ocean, "freshwater leaves the ocean and coastal inlets untouched")
+	var added := 0
+	var land: PackedByteArray = wet.land
+	for i in land.size():
+		if land[i] or not dry.land[i]: continue
+		added += 1
+		var p := Vector2i(i % side, i / side)
+		check(p.distance_to(start) > wet.clearing_radius + 2 and wet.heights[i] < 0.0,
+			"the bed has depth and stays outside the starting clearing")
+		var square := false
+		for j: int in [i, i - 1, i - side, i - side - 1]:
+			if not (land[j] or land[j + 1] or land[j + side] or land[j + side + 1]):
+				square = true
+				break
+		check(square, "new water has room for a full rounded bank at " + str(p))
+	check(added == dry.land_cells - wet.land_cells and added > 0, "lakes only remove dry land")
+	var repeated = IslandGeometry.baseline(recipe, 99, profile, arch)
+	check(repeated.land == wet.land and repeated.heights == wet.heights,
+		"changing pond density does not overwrite the configured basin cache")
+
+func _check_regional_sites() -> void:
+	var settings = TerrainGenerationProfile.new()
+	var content = ContentCatalog.built_in()
+	# Pin the island index as well as the seed. Never skip a failed
+	# destination by silently looking for the next inhabited island.
+	for sample in [[2, 3, 76, ""], [1, 1, 27, "chart_camp"], [1, 10, 45, "cloister"], [10, 3, 45, "bread_market"]]:
+		var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, sample[0], settings)
+		var recipe: Dictionary = arch.landforms[sample[1]].duplicate(true)
+		recipe.habitat_origin = WorldGeography.cell_at(0, sample[2]) - recipe.bounds.size / 2
+		var feature = OceanTerrain.generate_island(recipe, sample[0], settings, content, arch)
+		var report: Dictionary = feature.report
+		var sites: Array = report.ruins
+		if sample[3] == "":
+			check(sites.is_empty(), "untouched island has no settlements")
+		else:
+			check(not sites.is_empty() and sites.front().blueprint == sample[3], "expected site " + sample[3])
+		if sample[3] in ["", "chart_camp"]:
+			check(sites.size() <= 1 and report.roofs.rooms == 0 and report.paths.cells == 0, "camp or wilderness has no constructed roads or buildings")
+			check(not report.discoveries.any(func(stop): return not stop.journey.is_empty()), "no second expedition on an empty island or camp")
+			for chunk: WorldChunkData in feature.world.chunks.values():
+				for p in chunk.objects:
+					check(p.z not in [WorldTypes.Layer.PATH, WorldTypes.Layer.FLOOR, WorldTypes.Layer.WALL, WorldTypes.Layer.ROOF], "no structural tile outside settlements")
+		elif sample[3] == "cloister":
+			check(sites.size() == 1 and not sites[0].get("village", false), "abandoned complex stands alone")
+		else:
+			check(sites.size() >= 3 and report.roofs.rooms >= 16, "market supports homes and outlying workers")
+			check(report.paths.trails == sites.size() - 1, "each district joins the town")
+			_check_road_report(feature.world, report)
+			_check_world(feature.world, report, true)
 
 func _check_ruin_layouts() -> void:
 	# Damage must never be the only entrance: keep walls and floors intact.
@@ -118,68 +202,6 @@ func _check_ruin_layouts() -> void:
 		for pos in damage.floors:
 			check(blueprint.rows[pos.y][pos.x] != "+", "damage preserves deliberate doors")
 
-func _check_farm_layouts() -> void:
-	# Exercise concave outlines and internal partitions in every gate direction.
-	for size in [Vector2i(12, 9), Vector2i(18, 12), Vector2i(26, 17)]:
-		for style in range(FarmLayouts.NAMES.size()):
-			var layout = FarmLayouts.compose(size, style)
-			check(layout.footprint.size() < size.x * size.y, "farm silhouettes include deliberate setbacks rather than rectangle-only plots")
-			for index in range(layout.outline.size()):
-				var next: Vector2i = layout.outline[(index + 1) % layout.outline.size()]
-				var pos: Vector2i = layout.outline[index]
-				check(absi(next.x - pos.x) + absi(next.y - pos.y) == 1, "every shaped fence follows one connected orthogonal outline")
-			for step in STEPS:
-				var gate = FarmLayouts.gate(layout, size / 2 + step * 40)
-				check(not gate.is_empty(), "all farm shapes have an entrance from each side")
-				if gate.is_empty():
-					continue
-				for distance in range(1, 4):
-					check(not layout.mask.has(gate.position + gate.direction * distance), "farm entrances leave a clear outward approach")
-				var cultivation = FarmLayouts.cultivation(layout, gate)
-				check(not cultivation.beds.is_empty(), "small and large shaped farms retain useful crop beds")
-				var fixture = _road_fixture([])
-				fixture.context.cultivated.resize(fixture.context.land.size())
-				var area = Rect2i(Vector2i(30, 50), size)
-				var rng = RandomNumberGenerator.new()
-				rng.seed = 42
-				FarmsPass.new()._stamp(fixture.world, fixture.context, area, {"position": gate.position + area.position, "direction": gate.direction}, 0, rng, layout, cultivation)
-				var reached = _farm_reachable(fixture.world, layout.footprint.map(func(pos): return pos + area.position), gate.position + area.position)
-				for opening in cultivation.gates:
-					check(reached.has(area.position + opening), "all parcel gates connect through grass aisles inside the field")
-				for bed in cultivation.beds:
-					for x in range(bed.position.x, bed.end.x):
-						check(reached.has(area.position + Vector2i(x, bed.position.y)), "every bed in a concave or divided farm is reachable through its gate")
-	# Empty corners belong to natural ground, not the plot's bounding rectangle.
-	var fixture = _road_fixture([])
-	var layout = FarmLayouts.compose(Vector2i(26, 17), 1)
-	var area = Rect2i(Vector2i(30, 70), layout.size)
-	var water: Vector2i = area.position + Vector2i(25, 0)
-	fixture.world.set_cell(water.x, water.y, 0, WorldTypes.Tile.WATER)
-	fixture.context.land[water.y * fixture.context.size + water.x] = 0
-	fixture.context.find_islands()
-	var pass_instance = FarmsPass.new()
-	check(pass_instance._valid_site(fixture.world, fixture.context, area, layout, fixture.context.island_at(area.position)), "unused corners may retain natural water beyond the shaped plot's dry margin")
-	var occupied: Vector2i = area.position + Vector2i(4, 4)
-	fixture.world.set_cell(occupied.x, occupied.y, 0, WorldTypes.Tile.WATER)
-	check(not pass_instance._valid_site(fixture.world, fixture.context, area, layout, fixture.context.island_at(area.position)), "shaped plots still reject water under their actual footprint")
-
-func _farm_reachable(world: WorldData, footprint: Array, gate: Vector2i) -> Dictionary:
-	var mask = {}
-	for pos in footprint:
-		mask[pos] = true
-	var reached = {gate: true}
-	var queue: Array[Vector2i] = [gate]
-	var head = 0
-	while head < queue.size():
-		var current = queue[head]
-		head += 1
-		for step in STEPS:
-			var next = current + step
-			if mask.has(next) and not reached.has(next) and world.is_walkable(next):
-				reached[next] = true
-				queue.append(next)
-	return reached
-
 func _terrain(world: WorldData) -> PackedByteArray:
 	var result = PackedByteArray()
 	result.resize(world.map_size * world.map_size)
@@ -216,6 +238,32 @@ func _road_fixture(exits: Array, water: Array[Rect2i] = []) -> Dictionary:
 		world.set_cell(doorstep.x, doorstep.y, 1, gate.tile)
 	return {"world": world, "context": context}
 
+func _check_road_surface() -> void:
+	# When a curve crosses both axes at once, earlier maps step sideways first.
+	var diagonal = TrailCurve.cubic(Vector2.ZERO, Vector2.ZERO, Vector2(3, 3), Vector2(3, 3))
+	check(diagonal == [Vector2i.ZERO, Vector2i(1, 0), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(2, 2), Vector2i(3, 2), Vector2i(3, 3)], "cardinal curve keeps the original tie break")
+	var fixture = _road_fixture([], [Rect2i(32, 30, 1, 1)])
+	var world: WorldData = fixture.world
+	var context: TerrainGenerationContext = fixture.context
+	world.set_cell(30, 29, WorldTypes.Layer.TERRAIN, WorldTypes.Tile.MUD)
+	var planner = RoadRoutePlanner.new(world, context)
+	var bank = Vector2i(31, 30)
+	check(not planner._passable(bank) and planner._passable(bank, true), "only an entrance can use the pond rim across a chunk boundary")
+	check(not planner._passable(Vector2i(32, 30), true) and not planner._passable(context.center, true),
+		"an entrance cannot override water or the starting area")
+	var gate = Vector2i(30, 30)
+	check(planner._passable(gate), "open soil admits a road")
+	planner.reserve(Rect2i(gate, Vector2i.ONE))
+	var grid = AStarGrid2D.new()
+	grid.region = Rect2i(27, 25, 11, 10)
+	grid.update()
+	TerrainKernel.prepare_road_grid(grid, context.size, planner._costs)
+	check(grid.is_point_solid(gate) and planner._passable(gate, true), "late reservations keep the gate for its own route")
+	check(grid.is_point_solid(bank) and grid.is_point_solid(Vector2i(32, 30)), "search and curved paths avoid the same bank")
+	check(grid.get_point_weight_scale(Vector2i(30, 29)) > grid.get_point_weight_scale(Vector2i(29, 29)),
+		"the pathfinder still favors dry ground over mud")
+
 func _check_road_networks() -> void:
 	var starts = [Vector2i(150, 40), Vector2i(30, 40), Vector2i(40, 150), Vector2i(40, 30)]
 	var ends = [Vector2i(30, 60), Vector2i(150, 60), Vector2i(60, 30), Vector2i(60, 150)]
@@ -223,100 +271,39 @@ func _check_road_networks() -> void:
 		var direction: Vector2i = STEPS[index]
 		var fixture = _road_fixture([{"position": starts[index], "direction": direction}, {"position": ends[index], "direction": -direction}])
 		var before = _terrain(fixture.world)
-		var counts = RuinPathsPass.new().generate(fixture.world, fixture.context)
+		var counts = RuinPathsPass.new().generate(TerrainGenerationRun.new(fixture.world, fixture.context))
 		check(counts.trails == 1 and counts.cells > 36, "distant entrances connect in every orientation instead of arbitrary short extensions")
 		check(before == _terrain(fixture.world), "roads never repaint the geography")
 		check(fixture.world.has_cell(starts[index].x + direction.x, starts[index].y + direction.y, 1), "a route leaves along its entrance tangent")
 		_check_road_report(fixture.world, {"ruins": fixture.context.ruins, "paths": counts})
 	var single = _road_fixture([{"position": Vector2i(40, 40), "direction": Vector2i.RIGHT}])
 	var untouched = single.world.snapshot()
-	var isolated = RuinPathsPass.new().generate(single.world, single.context)
+	var isolated = RuinPathsPass.new().generate(TerrainGenerationRun.new(single.world, single.context))
 	check(isolated.trails == 0 and isolated.cells == 0 and single.world.snapshot() == untouched, "a lone site never emits roads into empty ground")
 	var three = _road_fixture([{"position": Vector2i(30, 40), "direction": Vector2i.RIGHT}, {"position": Vector2i(150, 40), "direction": Vector2i.LEFT}, {"position": Vector2i(40, 150), "direction": Vector2i.UP}])
-	var network = RuinPathsPass.new().generate(three.world, three.context)
+	var network = RuinPathsPass.new().generate(TerrainGenerationRun.new(three.world, three.context))
 	check(network.trails == 2, "three reachable sites form a sparse connected network")
 	_check_road_report(three.world, {"ruins": three.context.ruins, "paths": network})
 	var pond = _road_fixture([{"position": Vector2i(30, 40), "direction": Vector2i.RIGHT}, {"position": Vector2i(150, 60), "direction": Vector2i.LEFT}], [Rect2i(70, 25, 20, 55)])
-	var detour = RuinPathsPass.new().generate(pond.world, pond.context)
+	var detour = RuinPathsPass.new().generate(TerrainGenerationRun.new(pond.world, pond.context))
 	check(detour.trails == 1 and detour.search_cells > 0, "bounded land routing reaches the same destination around a pond")
 	_check_road_report(pond.world, {"ruins": pond.context.ruins, "paths": detour})
 	var wide = _road_fixture([{"position": Vector2i(40, 40), "direction": Vector2i.RIGHT}, {"position": Vector2i(150, 40), "direction": Vector2i.LEFT}], [Rect2i(84, 0, 24, 192)])
 	untouched = wide.world.snapshot()
-	var rejected = RuinPathsPass.new().generate(wide.world, wide.context)
+	var rejected = RuinPathsPass.new().generate(TerrainGenerationRun.new(wide.world, wide.context))
 	check(rejected.trails == 0 and wide.world.snapshot() == untouched, "a water channel leaves no partial approach roads")
 	for vertical in [false, true]:
 		var exits = [{"position": Vector2i(40, 40), "direction": Vector2i.DOWN if vertical else Vector2i.RIGHT}, {"position": Vector2i(40, 150) if vertical else Vector2i(150, 40), "direction": Vector2i.UP if vertical else Vector2i.LEFT}]
 		var water: Array[Rect2i] = [Rect2i(0, 84, 192, 6) if vertical else Rect2i(84, 0, 6, 192)]
 		var narrow = _road_fixture(exits, water)
 		untouched = narrow.world.snapshot()
-		var disconnected = RuinPathsPass.new().generate(narrow.world, narrow.context)
+		var disconnected = RuinPathsPass.new().generate(TerrainGenerationRun.new(narrow.world, narrow.context))
 		check(disconnected.trails == 0 and disconnected.cells == 0 and disconnected.search_cells == 0, "separate islands are rejected before route search, even across narrow channels")
 		check(narrow.world.snapshot() == untouched, "separate islands gain no generated decks or approach stubs")
 	var chain = _road_fixture([{"position": Vector2i(40, 40), "direction": Vector2i.RIGHT}, {"position": Vector2i(150, 40), "direction": Vector2i.LEFT}], [Rect2i(72, 0, 6, 192), Rect2i(112, 0, 6, 192)])
 	untouched = chain.world.snapshot()
-	var disconnected = RuinPathsPass.new().generate(chain.world, chain.context)
+	var disconnected = RuinPathsPass.new().generate(TerrainGenerationRun.new(chain.world, chain.context))
 	check(disconnected.trails == 0 and chain.world.snapshot() == untouched, "intermediate islands never cause automatic bridge chains")
-
-func _check_farm_fixtures() -> void:
-	var exits = [{"position": Vector2i(35, 45), "direction": Vector2i.RIGHT}]
-	var first = _road_fixture(exits)
-	var second = _road_fixture(exits)
-	var terrain = _terrain(first.world)
-	var farms = FarmsPass.new().generate(first.world, first.context)
-	var repeated = FarmsPass.new().generate(second.world, second.context)
-	check(not farms.sites.is_empty(), "settlement on clear dry ground gains a fenced farm")
-	check(first.world.snapshot() == second.world.snapshot() and farms == repeated, "farms, fence wear and access repeat for the same seed")
-	check(terrain == _terrain(first.world), "farms preserve every original land, mud and water cell")
-	_check_farms(first.world, {"farms": farms, "ruins": first.context.ruins})
-	var disabled = _road_fixture(exits)
-	disabled.context.profile.farm_density = 0.0
-	var untouched = disabled.world.snapshot()
-	check(FarmsPass.new().generate(disabled.world, disabled.context).sites.is_empty() and disabled.world.snapshot() == untouched, "disabled farms leave all cells untouched")
-	var blocked = _road_fixture(exits)
-	for y in range(5, 100):
-		for x in range(5, 100):
-			blocked.world.set_cell(x, y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR)
-	untouched = blocked.world.snapshot()
-	check(FarmsPass.new().generate(blocked.world, blocked.context).sites.is_empty() and blocked.world.snapshot() == untouched, "infeasible farms leave no orphan paths or partial fences")
-	var decorated = IslandFixture.create(42)
-	var profile = TerrainGenerationProfile.new()
-	profile.farm_density = 0.0
-	var undecorated = IslandFixture.create(42, profile)
-	check(undecorated.report.farms.sites.is_empty(), "farm profile disables fields without disabling ruins")
-	check(_terrain(decorated.world) == _terrain(undecorated.world) and decorated.report.ruins == undecorated.report.ruins and decorated.report.paths == undecorated.report.paths, "farm settings preserve exact geography, ruin layouts and the main road network")
-
-func _check_farms(world: WorldData, report: Dictionary) -> void:
-	var totals = {"soil": 0, "crops": 0, "fences": 0}
-	for farm in report.farms.sites:
-		var source: Vector2i = farm.source
-		check(report.ruins[farm.site].bounds.has_point(source), "farm access starts at the associated ruin entrance")
-		check(farm.bounds.has_point(farm.gate) and not world.has_cell(farm.gate.x, farm.gate.y, WorldTypes.Layer.FENCE) and world.is_walkable(farm.gate), "farm gate stays open and walkable")
-		check(farm.access[0] == source and farm.access[-1] == farm.gate and farm.access.size() <= FarmsPass.MAX_ACCESS_LENGTH, "every farm has a complete bounded access path")
-		for index in range(farm.access.size()):
-			var pos: Vector2i = farm.access[index]
-			check(world.has_cell(pos.x, pos.y, WorldTypes.Layer.PATH) and world.is_walkable(pos), "farm access is painted and navigable")
-			if index > 0:
-				check(absi(pos.x - farm.access[index - 1].x) + absi(pos.y - farm.access[index - 1].y) == 1, "farm access remains a connected one-cell path")
-		for row in farm.rows:
-			check(farm.bounds.grow(-2).encloses(row.bounds) and row.bounds.size.y == 1, "crop beds leave grass aisles and an inside fence margin")
-		var reached = _farm_reachable(world, farm.footprint, farm.gate)
-		for opening in farm.gates:
-			check(reached.has(opening), "outer and internal farm gates remain connected inside the plot")
-		for pos in farm.footprint:
-			check(farm.bounds.has_point(pos) and world.get_cell(pos.x, pos.y, 0) in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD], "shaped farm footprints stay on dry natural ground")
-			var floor_tile = world.get_cell(pos.x, pos.y, WorldTypes.Layer.FLOOR)
-			var plant = world.get_cell(pos.x, pos.y, WorldTypes.Layer.PLANT)
-			check(plant not in [WorldTypes.Tile.TREE, WorldTypes.Tile.DEAD_TREE, WorldTypes.Tile.BUSH], "trees and wild bushes do not obscure farm beds or aisles")
-			if floor_tile == WorldTypes.Tile.TILLED_SOIL:
-				check(reached.has(pos), "every generated crop bed is reachable without leaving the field")
-				totals.soil += 1
-			if plant in [WorldTypes.Tile.YOUNG_CROPS, WorldTypes.Tile.RIPE_CROPS]:
-				check(floor_tile == WorldTypes.Tile.TILLED_SOIL and world.is_walkable(pos), "crop plants have separate soil beneath and remain accessible")
-				totals.crops += 1
-			if world.has_cell(pos.x, pos.y, WorldTypes.Layer.FENCE):
-				check(not world.is_walkable(pos), "intact fences block movement while gates allow access")
-				totals.fences += 1
-	check(totals.soil == report.farms.soil_cells and totals.crops == report.farms.crop_cells and totals.fences == report.farms.fence_cells, "farm report describes the actual saved crop, soil and fence cells")
 
 func _enclosed_pools(world: WorldData) -> int:
 	var visited = PackedByteArray()
@@ -362,7 +349,7 @@ func _check_road_report(world: WorldData, report: Dictionary) -> void:
 			if local.z != WorldTypes.Layer.PATH:
 				continue
 			var pos = coords * WorldTypes.CHUNK_SIZE + Vector2i(local.x, local.y)
-			if report.ruins.any(func(site): return site.bounds.has_point(pos)) or report.get("farms", {}).get("sites", []).any(func(farm): return farm.bounds.has_point(pos)):
+			if report.ruins.any(func(site): return site.bounds.has_point(pos)):
 				continue
 			var neighbors = 0
 			for offset in STEPS:
@@ -389,7 +376,7 @@ func _check_sampling_border(world: WorldData) -> void:
 				clear = clear and world.get_cell(x, y, 0) == WorldTypes.Tile.WATER and world.is_clear(x, y)
 	check(clear, "a full ocean ring keeps all land and decorations away from every map edge")
 
-func _check_world(world: WorldData, report: Dictionary) -> void:
+func _check_world(world: WorldData, report: Dictionary, town: bool = false) -> void:
 	var size = world.map_size
 	var center = Vector2i(world.generation_info.start[0], world.generation_info.start[1])
 	var path_clearance = TerrainGenerationProfile.new().clearing_radius(size) + 8
@@ -406,7 +393,7 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 			if terrain != WorldTypes.Tile.WATER:
 				land_count += 1
 				mud_count += int(terrain == WorldTypes.Tile.MUD)
-				var block = Vector2i(x / 16, y / 16)
+				var block = Vector2i(x / 8, y / 8)
 				if not forest_blocks.has(block):
 					forest_blocks[block] = {"land": 0, "trees": 0}
 				forest_blocks[block].land += 1
@@ -419,36 +406,62 @@ func _check_world(world: WorldData, report: Dictionary) -> void:
 	for value in reached:
 		reachable_land += value
 	check(reachable_land >= report.mainland_cells * 0.9, "the starting island remains accessible")
-	check(mud_count == report.soil.mud_cells and mud_count > land_count * 0.01 and mud_count < land_count * 0.3, "wet patches provide variety while grass remains dominant")
-	check(report.ruins.size() >= 1 and report.ruins.size() <= maxi(3, report.land_cells / 10000), "default ruins stay sparse")
+	check(mud_count == (report.soil.painted_mud_cells - report.beaches.replaced_mud_cells) and mud_count > land_count * 0.01 and mud_count < land_count * 0.3, "wet patches provide variety while grass remains dominant")
+	var gap = 3 if town else 22
+	if town:
+		check(report.ruins.size() <= 6 and report.ruins.all(func(s): return s.get("village", false)), "bounded inhabited neighbourhoods")
+	else:
+		check(report.ruins.size() >= 1 and report.ruins.size() <= maxi(3, report.land_cells / 10000), "default ruins stay sparse")
 	for a in range(report.ruins.size()):
 		for b in range(a):
-			check(not report.ruins[a].bounds.grow(22).intersects(report.ruins[b].bounds.grow(22)), "ruins have separation")
+			check(not report.ruins[a].bounds.grow(gap).intersects(report.ruins[b].bounds.grow(gap)), "ruins have separation")
 	var floors = 0
 	var clean_floors = 0
+	var interior_floors = 0
+	var clean_interiors = 0
+	var markets = report.ruins.filter(func(s): return Market.DISTRICTS.has(s.blueprint))
 	for coords in world.chunks:
 		for local in world.chunks[coords].objects:
 			var pos = coords * WorldTypes.CHUNK_SIZE + Vector2i(local.x, local.y)
 			check(world.get_cell(pos.x, pos.y, 0) in [WorldTypes.Tile.LAND, WorldTypes.Tile.MUD, WorldTypes.Tile.SAND], "generated objects stay on land")
-			check(world.chunks[coords].objects[local] != WorldTypes.Tile.BRIDGE, "terrain generation never places bridge tiles")
+			check(world.chunks[coords].objects[local] not in [WorldTypes.Tile.TILLED_SOIL, WorldTypes.Tile.YOUNG_CROPS, WorldTypes.Tile.RIPE_CROPS, WorldTypes.Tile.BRIDGE], "generation places neither cultivated fields nor automatic bridges")
 			if local.z == WorldTypes.Layer.PATH:
 				check(reached[pos.y * size + pos.x] != 0 and pos.distance_squared_to(center) > path_clearance * path_clearance, "ruin paths are accessible and keep the starting area clear")
-				check(not (world.has_cell(pos.x + 1, pos.y, WorldTypes.Layer.PATH) and world.has_cell(pos.x, pos.y + 1, WorldTypes.Layer.PATH) and world.has_cell(pos.x + 1, pos.y + 1, WorldTypes.Layer.PATH)), "ruin paths remain one cell wide through bends")
-			if local.z == WorldTypes.Layer.FLOOR and world.chunks[coords].objects[local] != WorldTypes.Tile.TILLED_SOIL:
+				if world.has_cell(pos.x + 1, pos.y, WorldTypes.Layer.PATH) and world.has_cell(pos.x, pos.y + 1, WorldTypes.Layer.PATH) and world.has_cell(pos.x + 1, pos.y + 1, WorldTypes.Layer.PATH):
+					var square = Rect2i(pos, Vector2i(2, 2))
+					check(markets.any(func(s): return s.bounds.encloses(square)), "only market forecourts widen beyond a one-cell trail")
+			if local.z == WorldTypes.Layer.FLOOR:
 				floors += 1
 				clean_floors += int(world.chunks[coords].objects[local] == WorldTypes.Tile.CLEAN_FLOOR)
+				var interior = true
+				for d in [Vector2i.LEFT*2,Vector2i.RIGHT*2,Vector2i.UP*2,Vector2i.DOWN*2,Vector2i(-1,-1),Vector2i(1,-1),Vector2i(-1,1),Vector2i(1,1)]:
+					interior = interior and world.has_cell(pos.x+d.x,pos.y+d.y,WorldTypes.Layer.FLOOR)
+				if interior:
+					interior_floors += 1
+					clean_interiors += int(world.chunks[coords].objects[local] == WorldTypes.Tile.CLEAN_FLOOR)
 				check(reached[pos.y * size + pos.x] != 0, "every ruin floor is accessible through openings")
-			if local.z == WorldTypes.Layer.PLANT and world.chunks[coords].objects[local] not in [WorldTypes.Tile.YOUNG_CROPS, WorldTypes.Tile.RIPE_CROPS]:
+			if local.z == WorldTypes.Layer.PLANT:
 				for layer in range(1, 5):
 					check(not world.has_cell(pos.x, pos.y, layer), "vegetation does not cover structural tiles")
-	check(floors > 0 and clean_floors > floors * 0.8, "clean floors predominate in generated ruins")
+	# The approved wear is concentrated at collapsed edges; small rooms can
+	# have more than 20% edge wear while their intact interiors stay clean.
+	check(floors > 0 and clean_floors > floors * 0.65, "clean floors predominate in generated ruins")
+	check(interior_floors == 0 or clean_interiors >= interior_floors*0.90,"intact room interiors retain clean readable floors")
 	var forest = false
 	var meadow = false
+	# Measure the same 16-cell area in overlapping windows. A natural stand
+	# crossing an arbitrary bin boundary must not count as two sparse halves.
 	for block in forest_blocks:
-		if forest_blocks[block].land < 180 or Rect2i(block * 16, Vector2i(16, 16)).grow(12).has_point(center):
+		var land = 0
+		var trees = 0
+		for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+			var sample: Dictionary = forest_blocks.get(block + offset, {"land": 0, "trees": 0})
+			land += sample.land
+			trees += sample.trees
+		if land < 180 or Rect2i(block * 8, Vector2i(16, 16)).grow(12).has_point(center):
 			continue
-		forest = forest or forest_blocks[block].trees >= 12
-		meadow = meadow or forest_blocks[block].trees <= 1
+		forest = forest or trees >= 12
+		meadow = meadow or trees <= 1
 	check(forest and meadow, "dense stands and natural clearings exist outside the reserved start")
 	check(report.vegetation.bushes > 0 and report.vegetation.dead_trees > 0, "bushes and dead trees provide variety")
 

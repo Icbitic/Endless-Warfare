@@ -24,6 +24,7 @@ static func query(area: Rect2i, seed_value: int, profile: TerrainGenerationProfi
 	return result
 
 static func at(address: Vector2i, seed_value: int, profile: TerrainGenerationProfile) -> WorldRegionPlan:
+	if absi(address.y) >= WorldGeography.HALF_HEIGHT / CELL_SPAN: return null
 	# Bound addresses before multiplication; untrusted lookups cannot overflow.
 	if maxi(absi(address.x), absi(address.y)) > WorldTypes.OCEAN_COORD_LIMIT / CELL_SPAN:
 		return null
@@ -43,13 +44,17 @@ static func at(address: Vector2i, seed_value: int, profile: TerrainGenerationPro
 			if other.kind < anchor.kind or other.kind == anchor.kind and (other.priority < anchor.priority or other.priority == anchor.priority and neighbour < address):
 				return null
 	var salt: String = SEED_NAMESPACES[anchor.kind]
-	var region_seed = GenerationSeed.random_for(seed_value, address, salt).randi_range(0, 2147483647)
-	return WorldRegionPlan.new(address, anchor.kind, region_seed, anchor.center, REACH)
+	var identity = Vector2i(WorldTypes.floor_div(WorldGeography.wrap_x(address.x*CELL_SPAN),CELL_SPAN),address.y)
+	var region_seed = GenerationSeed.random_for(seed_value, identity, salt).randi_range(0, 2147483647)
+	var plan = WorldRegionPlan.new(address, anchor.kind, region_seed, anchor.center, REACH)
+	plan.id = "%d:%d" % [identity.x,identity.y]
+	return plan
 
 static func _proposal(address: Vector2i, seed_value: int, profile: TerrainGenerationProfile) -> Dictionary:
-	var rng = GenerationSeed.random_for(seed_value, address, "anchors-v2")
-	var land = rng.randf() <= minf(0.85, profile.ocean_density * 0.72) or address == Vector2i.ZERO
+	var identity = Vector2i(WorldTypes.floor_div(WorldGeography.wrap_x(address.x*CELL_SPAN),CELL_SPAN),address.y)
+	var rng = GenerationSeed.random_for(seed_value, identity, "anchors-v2")
+	var land = (rng.randf() <= minf(0.85, profile.ocean_density * 0.72) or identity == Vector2i.ZERO) and absi(address.y) < WorldGeography.HALF_HEIGHT / CELL_SPAN
 	var center = address * CELL_SPAN + Vector2i(rng.randi_range(-ANCHOR_JITTER, ANCHOR_JITTER), rng.randi_range(-ANCHOR_JITTER, ANCHOR_JITTER))
-	var priority = -1 if address == Vector2i.ZERO else rng.randi()
+	var priority = -1 if identity == Vector2i.ZERO else rng.randi()
 	var kind = WorldRegionPlan.Kind.ARCHIPELAGO if land else -1
 	return {"kind": kind, "center": center, "priority": priority}

@@ -44,9 +44,19 @@ def main():
         subprocess.run([pg_binary('pg_ctl'), '-D', str(data), '-l', str(directory/'postgres.log'), '-w', 'start'], check=True, stdout=subprocess.DEVNULL)
         try:
             env = dict(os.environ, EW_TEST_DSN=f'host=127.0.0.1 port={port} user=endless password={password} dbname=postgres connect_timeout=3', TSAN_OPTIONS='halt_on_error=1', UBSAN_OPTIONS='halt_on_error=1:print_stacktrace=1', ASAN_OPTIONS='halt_on_error=1')
-            subprocess.run([str(build/'kernel_test')], env=env, check=True, timeout=180)
+            with (build/'last-kernel.log').open('w') as kernel_log:
+                try:
+                    subprocess.run([str(build/'kernel_test')], env=env, check=True, timeout=180,
+                                   stdout=kernel_log, stderr=subprocess.STDOUT)
+                finally:
+                    kernel_log.flush()
+                    print((build/'last-kernel.log').read_text(), end='', flush=True)
         finally:
-            subprocess.run([pg_binary('pg_ctl'), '-D', str(data), '-m', 'fast', '-w', 'stop'], check=True, stdout=subprocess.DEVNULL)
+            subprocess.run([pg_binary('pg_ctl'), '-D', str(data), '-m', 'fast', '-w', 'stop'],
+                           check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if (directory/'postgres.log').exists():
+                shutil.copyfile(directory/'postgres.log', build/'last-postgres.log')
+                (build/'last-postgres.log').chmod(0o600)
 
 
 if __name__ == '__main__':

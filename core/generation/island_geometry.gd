@@ -44,7 +44,7 @@ static func _build(recipe: Dictionary, seed_value: int, settings: TerrainGenerat
 	assert(heights.size() == context.land.size(), "Native island geometry sampling failed")
 	context.land = kernel.land_mask(heights)
 	context.land_cells = context.land.count(1)
-	LandscapePass.new().complete(context)
+	LandscapePass.new().complete(context, heights)
 	var main = context.island_at(context.center)
 	var finished = kernel.finish_land(heights, context.land, context.island_ids, main)
 	context.land = finished.land

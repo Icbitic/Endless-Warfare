@@ -16,10 +16,10 @@ var island_ids = PackedInt32Array()
 var islands: Array[Dictionary] = []
 var shores = PackedInt32Array()
 var ruins: Array[Dictionary] = []
+var ruin_plans: Dictionary = {}
 var ruin_path_exits: Array[Dictionary] = []
-var farms: Array[Dictionary] = []
-var cultivated = PackedByteArray()
 var pond_count: int = 0
+var climate: Dictionary = {}
 var _habitat: TerrainHabitat
 var _ocean_water = PackedByteArray()
 
@@ -31,8 +31,11 @@ func _init(size_value: int, seed_number: int, settings: TerrainGenerationProfile
 	clearing_radius = settings.clearing_radius(size)
 	land.resize(size * size)
 
+static func stage_seed_for(base: int, salt: int) -> int:
+	return (base + salt * 104729) % 2147483647
+
 func stage_seed(salt: int) -> int:
-	return (seed_value + salt * 104729) % 2147483647
+	return stage_seed_for(seed_value, salt)
 
 func random(salt: int) -> RandomNumberGenerator:
 	var rng = RandomNumberGenerator.new()

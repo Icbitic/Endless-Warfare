@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 from cluster import ROOT, godot, pg_binary
 
 GODOT_CPP = '27d9dd23c83871e0619fca5dc2cddfbfd69e926a'
@@ -28,7 +29,14 @@ def main():
     if head != GODOT_CPP:
         run('git', '-C', source, 'fetch', '--depth=1', 'origin', GODOT_CPP)
         run('git', '-C', source, 'checkout', '--detach', GODOT_CPP)
-    run(godot(), '--headless', '--dump-extension-api', cwd=work)
+    # Godot rewrites its dump unconditionally. Preserve the timestamp when the
+    # installed API is unchanged, otherwise Ninja rebuilds every binding.
+    with tempfile.TemporaryDirectory(prefix='api-', dir=work) as directory:
+        run(godot(), '--headless', '--dump-extension-api', cwd=directory)
+        dumped = Path(directory) / 'extension_api.json'
+        api = work / 'extension_api.json'
+        if not api.exists() or api.read_bytes() != dumped.read_bytes():
+            shutil.copyfile(dumped, api)
     config = pg_binary('pg_config')
     inc = subprocess.check_output([config, '--includedir'], text=True).strip()
     lib = Path(subprocess.check_output([config, '--libdir'], text=True).strip())

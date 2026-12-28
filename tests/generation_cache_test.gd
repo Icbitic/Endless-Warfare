@@ -32,17 +32,20 @@ func _concurrent(cache: GenerationCache, clear_during_build: bool) -> void:
 	var jobs = []
 	var results = [{"value": null}, {"value": null}]
 	for box in results:
-		jobs.append(WorkerThreadPool.add_task(func():
+		var request = func():
 			box.value = cache.get_or_build("shared", func():
 				gate.wait()
-				return PackedInt32Array([42]))))
+				return PackedInt32Array([42]))
+		# This test needs both callers running even on a two-thread pool.
+		jobs.append(WorkerThreadPool.add_task(request, true))
 	var started = Time.get_ticks_msec()
 	while cache.stats().coalesced < 1 and Time.get_ticks_msec() - started < 3000:
 		await process_frame
 	check(cache.stats().builds == 1 and cache.stats().coalesced == 1, "simultaneous misses run one builder")
 	if clear_during_build:
 		cache.clear()
-	gate.post()
+	# A failed coalescing check must not leave a second builder blocked.
+	gate.post(jobs.size())
 	for task in jobs:
 		WorkerThreadPool.wait_for_task_completion(task)
 	for box in results:

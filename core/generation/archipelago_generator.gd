@@ -6,10 +6,12 @@ const COMPOSITIONS = ["inner_sea", "twin_realms", "fading_frontier", "branching"
 
 # A regional provider owns geology and recipes, never placement or caching.
 static func generate(plan: WorldRegionPlan, seed_value: int, profile: TerrainGenerationProfile) -> Dictionary:
-	var rng = GenerationSeed.random_for(seed_value, plan.address, "regional-geography-v3")
+	var identity = Vector2i(WorldTypes.floor_div(WorldGeography.wrap_x(plan.address.x*WorldRegionPlanner.CELL_SPAN),WorldRegionPlanner.CELL_SPAN),plan.address.y)
+	var rng = GenerationSeed.random_for(seed_value, identity, "regional-geography-v3")
 	rng.randi_range(0, 2147483647) # Recipe draws follow the regional field seed.
 	var land_seed = plan.seed_value
-	var geography = TerrainKernel.new().archipelago_geography(plan.center, WorldRegionPlanner.REACH, seed_value, land_seed, profile.ocean_island_scale)
+	var geography = TerrainKernel.new().archipelago_geography(plan.center, WorldRegionPlanner.REACH, seed_value, land_seed,
+		profile.ocean_island_scale, -1, -1, profile.ocean_coast_complexity)
 	assert(not geography.is_empty() and not geography.islands.is_empty(), "Regional geography must contain complete islands")
 	var id = plan.id
 	var arch = {"id": id, "address": plan.address, "center": plan.center, "reach": WorldRegionPlanner.REACH, "seed": land_seed,
