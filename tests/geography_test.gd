@@ -1,5 +1,14 @@
 extends SceneTree
 
+# Home cells for the fixed survey below, by family and composition. Two
+# runs of the same executable cannot catch compiler-dependent draw order.
+const HOME_CELLS = [
+	[Vector2i(-1936, -400), Vector2i(-1520, -1104), Vector2i(-736, 1104), Vector2i(-880, -448)],
+	[Vector2i(1168, 1872), Vector2i(-1120, 1088), Vector2i(256, -848), Vector2i(-384, 1040)],
+	[Vector2i(960, 1344), Vector2i(-2624, -640), Vector2i(-592, 128), Vector2i(-144, -768)],
+	[Vector2i(1344, 240), Vector2i(1296, 544), Vector2i(-1168, -288), Vector2i(-160, 144)],
+]
+
 var failures = 0
 
 func _initialize() -> void:
@@ -53,6 +62,8 @@ func _run() -> void:
 				if water.kind == "deep_crossing":
 					check(height < -300, "the twin provinces have a substantial deep crossing")
 			var recipe: Dictionary = arch.islands[0]
+			check(recipe.center == HOME_CELLS[family][composition],
+				"family %d composition %d has a stable home cell, got %s" % [family, composition, recipe.center])
 			var heights = kernel.island_grid(recipe, 12345, [arch], 1.0)
 			var regional = kernel.elevation_grid(recipe.bounds.position, recipe.bounds.size, 12345, [arch])
 			var features = kernel.feature_grid(recipe.bounds.position, recipe.bounds.size, [arch])

@@ -100,6 +100,8 @@ class Landform {
     }
     std::vector<Province> lagoons;
     std::vector<std::array<Vector2, 2>> gateways;
+    // Sequence random draws before passing arguments. C++ leaves argument order
+    // to the compiler, but every host must build the same islands for a seed.
     double f(double a, double b) { return rng->randf_range(a, b); }
     int ri(int a, int b) { return rng->randi_range(a, b); }
     void line(const std::vector<Vector2> &points, double width, double elevation) {
@@ -139,8 +141,10 @@ class Landform {
             int count = ri(4, 7);
             for (int i = 0; i < count; ++i) {
                 Vector2 offset = Vector2(f(-.25, .25) * size, (i - (count - 1) * .5) * size * .22).rotated(heading);
-                arm(center + offset - Vector2(size * .8, 0).rotated(heading), heading + f(-.12, .12),
-                    size * f(1.1, 1.85), width * f(.2, .4), elevation);
+                const double angle = heading + f(-.12, .12);
+                const double length = size * f(1.1, 1.85);
+                arm(center + offset - Vector2(size * .8, 0).rotated(heading), angle, length,
+                    width * f(.2, .4), elevation);
             }
         } else if (family == 3) {
             crescent(center, size * .74, heading, 2 * pi, width * .45, elevation * .88);
@@ -156,7 +160,9 @@ class Landform {
             for (int i = 0; i < count; ++i) {
                 Vector2 root = center + Vector2(f(-.65, .65) * size, 0).rotated(heading);
                 double side = i % 2 == 0 ? -1 : 1;
-                arm(root, heading + side * f(.7, 1.5), size * f(.55, 1.1), width * f(.45, .75), elevation * .9);
+                const double angle = heading + side * f(.7, 1.5);
+                const double length = size * f(.55, 1.1);
+                arm(root, angle, length, width * f(.45, .75), elevation * .9);
             }
         }
     }
@@ -265,22 +271,29 @@ class Landform {
                              f(1100, 1600), start + .5, width * .85, elevation);
                 }
             } else {
-                crescent(Vector2(f(-400, 400), f(-300, 300)), radius, start, sweep, width, elevation);
+                const double center_x = f(-400, 400);
+                crescent(Vector2(center_x, f(-300, 300)), radius, start, sweep, width, elevation);
                 arm(Vector2::from_angle(start + sweep * .35) * radius, start + sweep * .35 - 1,
                     f(1300, 2300), width * .65, elevation);
                 arm(Vector2::from_angle(start + sweep * .8) * radius, start + sweep * .8 + 1,
                     f(1300, 2100), width * .45, elevation * .8);
             }
         } else if (composition == 1) { // Unequal provinces across a deep crossing.
-            province(Vector2(-2450, -700), f(1700, 2200), f(-.45, .45), width, elevation);
-            province(Vector2(2450, 700), f(1200, 1750), f(-.8, .8), width * .8, elevation * .88);
-            arm(Vector2(-250, -1850), f(-.2, .5), f(600, 1000), width * .28, elevation * .8);
+            const double west_size = f(1700, 2200);
+            province(Vector2(-2450, -700), west_size, f(-.45, .45), width, elevation);
+            const double east_size = f(1200, 1750);
+            province(Vector2(2450, 700), east_size, f(-.8, .8), width * .8, elevation * .88);
+            const double heading = f(-.2, .5);
+            arm(Vector2(-250, -1850), heading, f(600, 1000), width * .28, elevation * .8);
         } else if (composition == 2) { // Dense highlands fade into ocean outliers.
-            province(Vector2(-1900, 0), f(1800, 2350), f(-.4, .4), width, elevation);
-            arm(Vector2(-300, -200), f(-.25, .25), f(3800, 4400), width * .4, elevation * .82);
+            const double size = f(1800, 2350);
+            province(Vector2(-1900, 0), size, f(-.4, .4), width, elevation);
+            const double heading = f(-.25, .25);
+            arm(Vector2(-300, -200), heading, f(3800, 4400), width * .4, elevation * .82);
             arm(Vector2(2400, 600), f(.6, 1.3), 1500, width * .2, elevation * .7);
         } else { // Uneven branching arms and broad bays.
-            province(Vector2(-800, -200), f(1300, 1750), f(-.4, .4), width, elevation);
+            const double size = f(1300, 1750);
+            province(Vector2(-800, -200), size, f(-.4, .4), width, elevation);
             int count = ri(3, 5);
             double heading = f(0, 2 * pi);
             for (int i = 0; i < count; ++i) {
@@ -288,8 +301,11 @@ class Landform {
                 Vector2 root = Vector2::from_angle(a) * f(600, 1100);
                 if (family == 3)
                     province(root + Vector2::from_angle(a) * 1700, f(900, 1500), a, width, elevation);
-                else
-                    arm(root, a, f(2300, 3900), width * f(.35, .75), elevation * f(.7, 1));
+                else {
+                    const double length = f(2300, 3900);
+                    const double span = width * f(.35, .75);
+                    arm(root, a, length, span, elevation * f(.7, 1));
+                }
             }
         }
         // The uplift is the maximum of Gaussian profiles. A farther segment
