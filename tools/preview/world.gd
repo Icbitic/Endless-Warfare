@@ -110,7 +110,18 @@ func _without_roofs(source: WorldData) -> WorldData:
 func _island_views(feature: Dictionary) -> Dictionary:
 	# Keep the landmark tied to the selected site, including on other coasts.
 	var bounds: Rect2i = feature.report.ruins.front().bounds
-	return {"world":feature.world, "cutaway":_without_roofs(feature.world), "landmark":bounds.get_center()}
+	var world: WorldData = feature.world
+	# Frame the pond and its bank on the generated island. An old fixed
+	# coordinate can be dry ground after a coastline or habitat change.
+	var pond = Vector2i.ONE * (world.map_size / 2)
+	var most_water = 0
+	for coords: Vector2i in world.chunks:
+		var chunk: WorldChunkData = world.chunks[coords]
+		var water = chunk.water_bodies.count(WorldTypes.WaterBody.POND)
+		if water > most_water:
+			most_water = water
+			pond = world.chunk_rect(coords).get_center()
+	return {"world":world, "cutaway":_without_roofs(world), "landmark":bounds.get_center(), "pond":pond}
 
 func _island_at(latitude: float, longitude: float) -> Dictionary:
 	# Climate is geographical, not tied to the camera's chosen viewpoint.
@@ -254,7 +265,7 @@ func _apply_request(request: Dictionary) -> void:
 	var width = clampf(float(request.get("width", 10000)),40.0 if scene == "ocean" else 16.0,float(WorldGeography.CIRCUMFERENCE) if scene == "ocean" else 10000.0)
 	var zoom = float(view.size.x) / (width * WorldTypes.CELL_SIZE)
 	var camera = str(request.get("camera", "island"))
-	var cameras = {"island":Vector2i(187,210),"pond":Vector2i(217,227),"woodland":Vector2i(177,201),
+	var cameras = {"island":Vector2i(187,210),"woodland":Vector2i(177,201),
 		"beach":Vector2i(70,201),"meadow":Vector2i(192,197),
 		"driftwood":Vector2i(152,252),"headland":Vector2i(200,158)}
 	var focus = Vector2(ocean_focus if scene == "ocean" else cameras.get(camera,cameras.island))
@@ -265,6 +276,8 @@ func _apply_request(request: Dictionary) -> void:
 	var island = _island_at(latitude,longitude) if location != "legacy" else default_island
 	if scene == "island" and camera == "ruins":
 		focus = Vector2(island.landmark)
+	if scene == "island" and camera == "pond":
+		focus = Vector2(island.pond)
 	if scene == "ocean" and request.has("longitude"):
 		focus = Vector2(WorldGeography.cell_at(longitude,latitude))
 	var pan_x = clampf(float(request.get("pan_x",0.0)),-1600000.0,1600000.0)
