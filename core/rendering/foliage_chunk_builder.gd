@@ -11,145 +11,133 @@ const STRIDE = WorldTypes.CHUNK_SIZE + 2
 const SIZE = WorldTypes.CHUNK_SIZE
 const PIXELS = SIZE * WorldTypes.CELL_SIZE
 const INSTANCE_FLOATS = 16 # Transform3D (12) plus custom data (4).
+const PATCH_CELLS = 4
+const PATCH_SIZE = SIZE / PATCH_CELLS + 1
+const COVER_MARGIN = 2
+const COVER_SIZE = SIZE + COVER_MARGIN * 2
+# In the signed shore texture one cell of grass can overhang the bank
+# by half a cell at the root and nearly another cell at a windblown tip.
+const SHORT_GRASS_BANK = int((0.5 - 1.5 / (WaterSurfaceBuilder.REACH * 2.0)) * 255.0)
+const GRASS_ROOTS_PER_CELL = 8
+const MAX_GRASS_INSTANCES = SIZE * SIZE * GRASS_ROOTS_PER_CELL
 
-static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int, profiles: PackedByteArray) -> Dictionary:
-	var grass = PackedFloat32Array()
-	grass.resize(SIZE * SIZE * 2 * INSTANCE_FLOATS)
-	var count = 0
+static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int, profiles: PackedByteArray, canopy_neighbours: Dictionary = {}, details: Array[Dictionary] = [], shore_field: PackedByteArray = PackedByteArray(), climate: bool = false, climate_offset: Vector2i = Vector2i.ZERO, source: WorldData = null, layout: MeshObjectBuilder.Layout = null, masks: Array = []) -> Dictionary:
+	var density_limit = 0.0
+	var climate_density = 1.0
+	# Short meadow blades should graze the outer edge of a wall shadow.
+	var climate_height = 0.72
+	if climate:
+		var normal = WorldClimate.normals(Vector2(coords*SIZE+climate_offset)+Vector2.ONE*16.0,source.climate_seed if source != null else seed_value)
+		if normal.region == WorldClimate.Region.POLAR:
+			climate_density = 0.12
+			climate_height *= 0.45
+		elif normal.region == WorldClimate.Region.COLD:
+			climate_density = 0.55
+			climate_height *= 0.65
+		elif normal.region == WorldClimate.Region.SUBTROPICAL:
+			climate_density = lerpf(0.4,0.9,smoothstep(0.38,0.68,normal.moisture))
+	for tile in visuals.grass_tiles:
+		density_limit = maxf(density_limit, visuals.grass_density(tile))
 	var objects = ObjectShadowBuilder.build(cells, coords, visuals, seed_value)
-	var noise = FastNoiseLite.new()
-	noise.seed = seed_value
-	noise.frequency = 0.0055
-	var origin = animation_origin(coords)
-	var masks: Array[PackedByteArray] = []
-	masks.resize((SIZE + 1) * (SIZE + 1))
-	for y in range(-1, SIZE):
-		for x in range(-1, SIZE):
-			var index = (y + 1) * STRIDE + x + 1
-			var profile = int(profiles[index]) | (int(profiles[index + 1]) << 1)
-			profile |= (int(profiles[index + STRIDE]) << 2) | (int(profiles[index + STRIDE + 1]) << 3)
-			var key = visuals.terrain_key(cells[0][index], cells[0][index + 1], cells[0][index + STRIDE], cells[0][index + STRIDE + 1], profile)
-			masks[(y + 1) * (SIZE + 1) + x + 1] = visuals.grass_mask(visuals.material_region(key, coords * SIZE + Vector2i(x, y)))
+	var meshes = MeshObjectBuilder.build(cells, coords, visuals, seed_value, canopy_neighbours.get("spans", {}), details, source, layout)
+	var reflection_field = shore_field if visuals.mesh_objects.prop_batch.enabled else PackedByteArray()
+	var result = {"grass": PackedFloat32Array(), "count": 0,
+		"casters": objects.casters, "sprite_casters": objects.sprites,
+		"bushes": objects.bushes, "box_bounds": objects.box_bounds,
+		"bush_solids": objects.bush_solids, "bush_bounds": objects.bush_bounds,
+		"meshes": meshes, "mesh_reflections": WoodlandPropBatch.reflection_buffers(meshes, visuals.mesh_objects.batches, reflection_field),
+		"prop_batches": visuals.mesh_objects.prop_batch.build(meshes, visuals.mesh_objects.batches, shore_field),
+		"canopy_neighbours": canopy_neighbours,
+		"woodland_details": details.filter(func(detail): return WorldData.chunk_at(detail.cell) == coords)}
+	if masks.is_empty() and not Array(visuals.grass_tiles).any(func(tile): return cells[0].has(tile)):
+		return result
+	# Integer lattice corners keep density continuous across negative/distant
+	# chunks, independently of the bounded cosmetic animation coordinates.
+	var patches = PackedFloat64Array()
+	patches.resize(PATCH_SIZE * PATCH_SIZE)
+	for y in range(PATCH_SIZE):
+		for x in range(PATCH_SIZE):
+			var lattice = coords * (SIZE / PATCH_CELLS) + Vector2i(x, y)
+			patches[y * PATCH_SIZE + x] = _hash(lattice.x, lattice.y, seed_value + 9143) / 2147483647.0
+	var origin = coords * SIZE
+	var cover_origin = origin - Vector2i.ONE * COVER_MARGIN
+	var painted_cover = visuals.meadow_pattern.cover_cells(cover_origin, COVER_SIZE, seed_value)
+	if masks.is_empty():
+		# Direct foliage studies also run without a ground mesh.
+		masks = []
+		masks.resize((SIZE + 1) * (SIZE + 1))
+		for y in range(-1, SIZE):
+			for x in range(-1, SIZE):
+				var index = (y + 1) * STRIDE + x + 1
+				var profile = int(profiles[index]) | (int(profiles[index + 1]) << 1)
+				profile |= (int(profiles[index + STRIDE]) << 2) | (int(profiles[index + STRIDE + 1]) << 3)
+				var key = visuals.terrain_key(cells[0][index], cells[0][index + 1], cells[0][index + STRIDE], cells[0][index + STRIDE + 1], profile)
+				masks[(y + 1) * (SIZE + 1) + x + 1] = visuals.grass_mask(visuals.material_region(key, coords * SIZE + Vector2i(x, y)))
+	# One native pass tests all blade roots against the exact terrain texels.
+	var fields = PackedFloat64Array()
+	fields.resize(SIZE * SIZE * 3)
+	var roads = cells[WorldTypes.Layer.PATH]
+	var floors = cells[WorldTypes.Layer.FLOOR]
+	var fences = cells[WorldTypes.Layer.FENCE]
+	var walls = cells[WorldTypes.Layer.WALL]
+	var chunk: WorldChunkData = source.chunks.get(coords) if source else null
+	var yard = chunk.settlement if chunk else PackedByteArray()
 	for y in range(SIZE):
 		for x in range(SIZE):
 			var index = (y + 1) * STRIDE + x + 1
-			var density = visuals.grass_density(cells[0][index])
-			for layer in range(1, 5):
-				if cells[layer][index] >= 0:
-					density = 0.0
+			# Blades project up-screen. Keep the paving and the foundation
+			# course clear, including where the next row is across a seam.
+			var behind = index - STRIDE
+			if walls[index] >= 0 or floors[index] >= 0 or roads[index] >= 0 or fences[index] >= 0:
+				continue
+			if walls[behind] >= 0 or floors[behind] >= 0 or roads[behind] >= 0:
+				continue
+			if not yard.is_empty() and yard[WorldChunkData.Settlement.CELLS + y * SIZE + x]:
+				continue
+			var density = visuals.grass_density(cells[0][index])*climate_density
+			# Dense shrub crowns cover their own ground. Tall tufts growing through
+			# that footprint fragment the short crown and its pixel-art contour.
+			if visuals.spatial_bush(cells[WorldTypes.Layer.PLANT][index]):
+				density = 0.0
 			if density <= 0.0:
 				continue
-			var patch = noise.get_noise_2d(origin.x + x * 8, origin.y + y * 8) * 0.5 + 0.5
-			for point in range(2):
-				var key = _hash(origin.x + x * 8, origin.y + y * 8, point + seed_value)
-				var chance = float(key & 65535) / 65535.0
-				# Broad contiguous meadows with short, open patches between them.
-				if chance > density * (0.88 + patch * 0.12):
-					continue
-				var diagonal = _hash(origin.x + x * 8, origin.y + y * 8, seed_value) & 1
-				var px = x * 8.0 + (point + 0.5) * 4.0 + (float((key >> 16) & 31) / 31.0 - 0.5) * 2.4
-				var py = y * 8.0 + ((point ^ diagonal) + 0.5) * 4.0 + (float((key >> 21) & 31) / 31.0 - 0.5) * 2.4
-				var dx = floori((px - 4.0) / 8.0)
-				var dy = floori((py - 4.0) / 8.0)
-				var mask = masks[(dy + 1) * (SIZE + 1) + dx + 1]
-				if mask[(floori(py) - dy * 8 - 4) * 8 + floori(px) - dx * 8 - 4] == 0:
-					continue
-				var height = (4.5 + patch * 1.8 + chance * 0.65) * HEIGHT_SCALE
-				var width = 3.6 + chance * 0.6
-				var offset = count * INSTANCE_FLOATS
-				_write_instance(grass, offset, Vector3(px, 0.08, py * GROUND_SCALE), Vector3(width, height, GROUND_SCALE), Vector4(chance, patch, float((key >> 8) & 255) / 255.0, 0.0))
-				count += 1
-	grass.resize(count * INSTANCE_FLOATS)
-	return {"grass": grass, "count": count, "casters": objects.casters, "sprite_casters": objects.sprites, "bushes": objects.bushes}
+			var base = (y / PATCH_CELLS) * PATCH_SIZE + x / PATCH_CELLS
+			var fraction = Vector2(x % PATCH_CELLS, y % PATCH_CELLS) / PATCH_CELLS
+			fraction = fraction * fraction * (Vector2.ONE * 3.0 - fraction * 2.0)
+			var patch = lerpf(lerpf(patches[base], patches[base + 1], fraction.x),
+				lerpf(patches[base + PATCH_SIZE], patches[base + PATCH_SIZE + 1], fraction.x), fraction.y)
+			# Grow most of the visible clumps within the painted grass patches.
+			# The independent lattice also varies planting inside each patch.
+			var painted = painted_cover[(y + COVER_MARGIN) * COVER_SIZE + x + COVER_MARGIN]
+			patch = lerpf(patch, painted, 0.7)
+			var cover = smoothstep(0.24, 0.74, patch)
+			var at = (y * SIZE + x) * 3
+			if shore_field.is_empty() or shore_field[index * 4 + 1] < SHORT_GRASS_BANK:
+				fields[at] = density
+			fields[at + 1] = patch
+			fields[at + 2] = cover
+	var grass = ChunkMeshBuffer.grass_instances(origin, seed_value, climate_height, fields, masks)
+	result.grass = grass
+	result.count = grass.size() / INSTANCE_FLOATS
+	return result
 
-static func ground_arrays(source: Array) -> Array:
-	if source.is_empty():
-		return []
-	var arrays = source.duplicate()
-	var input: PackedVector2Array = source[Mesh.ARRAY_VERTEX]
-	var vertices = PackedVector3Array()
-	var normals = PackedVector3Array()
-	vertices.resize(input.size())
-	normals.resize(input.size())
-	for i in range(input.size()):
-		# Keep authored layer order without coplanar depth fighting.
-		var kind: float = source[Mesh.ARRAY_CUSTOM1][i * 4 + 3]
-		var height = 0.0
-		if kind == 9 or kind == 12: height = 0.06
-		elif kind == 10: height = 0.12
-		elif kind == 6: height = 0.18
-		elif kind == 7: height = 0.24
-		elif kind == 11: height = 0.03
-		vertices[i] = Vector3(input[i].x, height, input[i].y * GROUND_SCALE)
-		normals[i] = Vector3.UP
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	return arrays
+static func ground_arrays(source: Array, kernel: TerrainKernel) -> Array:
+	return kernel.project_mesh(source, 0)
 
 static func _hash(x: int, y: int, salt: int) -> int:
 	var value = (x * 73856093 ^ y * 19349663 ^ salt * 83492791) & 0x7fffffff
 	value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff
 	return value ^ (value >> 16)
 
-static func reflection_arrays(source: Array) -> Array:
-	# Atlas walls/fences are ground quads in the main view. Their reflected
-	# silhouettes stand at the sprite foot, matching the tall plant cards.
-	# Bridge decks are low horizontal surfaces. Roads and floors never reflect.
-	var vertices = PackedVector3Array()
-	var normals = PackedVector3Array()
-	var uvs = PackedVector2Array()
-	var bounds = PackedFloat32Array()
-	var motion = PackedFloat32Array()
-	var indices = PackedInt32Array()
-	var input: PackedVector2Array = source[Mesh.ARRAY_VERTEX]
-	for first in range(0, input.size(), 4):
-		var kind: float = source[Mesh.ARRAY_CUSTOM1][first * 4 + 3]
-		if kind != 6.0 and kind != 7.0 and kind != 12.0:
-			continue
-		var offset = vertices.size()
-		var root = input[first + 2].y
-		for index in range(first, first + 4):
-			vertices.append(Vector3(input[index].x, 0.10 if kind == 12.0 else (root - input[index].y) * HEIGHT_SCALE, input[index].y * GROUND_SCALE if kind == 12.0 else root * GROUND_SCALE))
-			normals.append(Vector3.UP)
-			uvs.append(source[Mesh.ARRAY_TEX_UV][index])
-			bounds.append_array(source[Mesh.ARRAY_CUSTOM0].slice(index * 4, index * 4 + 4))
-			motion.append_array(source[Mesh.ARRAY_CUSTOM1].slice(index * 4, index * 4 + 4))
-		indices.append_array(PackedInt32Array([offset, offset + 1, offset + 2, offset, offset + 2, offset + 3]))
-	if vertices.is_empty():
-		return []
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_CUSTOM0] = bounds
-	arrays[Mesh.ARRAY_CUSTOM1] = motion
-	arrays[Mesh.ARRAY_INDEX] = indices
-	return arrays
+static func reflection_arrays(source: Array, kernel: TerrainKernel) -> Array:
+	return kernel.project_mesh(source, 2)
 
 static func animation_origin(coords: Vector2i) -> Vector2i:
 	# Cosmetic phases repeat, while geography uses full integer coordinates.
 	return Vector2i(posmod(coords.x, 256), posmod(coords.y, 256)) * PIXELS
 
-static func plant_arrays(source: Array, coords: Vector2i, texture_size: Vector2) -> Array:
-	if source.is_empty():
-		return []
-	var arrays = source.duplicate()
-	var input: PackedVector2Array = source[Mesh.ARRAY_VERTEX]
-	var vertices = PackedVector3Array()
-	var normals = PackedVector3Array()
-	vertices.resize(input.size())
-	normals.resize(input.size())
-	for i in range(input.size()):
-		var region_height = (source[Mesh.ARRAY_CUSTOM0][i * 4 + 3] - source[Mesh.ARRAY_CUSTOM0][i * 4 + 1]) * texture_size.y
-		var root = fposmod(source[Mesh.ARRAY_CUSTOM1][i * 4 + 1] + region_height - animation_origin(coords).y + 32768.0, 65536.0) - 32768.0
-		# Vertical receiver cards project to exactly the original sprite quads.
-		# Every clipped share uses the same root and real receiving height.
-		vertices[i] = Vector3(input[i].x, (root - input[i].y) * HEIGHT_SCALE, root * GROUND_SCALE)
-		normals[i] = Vector3.UP
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	return arrays
+static func plant_arrays(source: Array, kernel: TerrainKernel) -> Array:
+	return kernel.project_mesh(source, 1)
 
 static func _append_instance(buffer: PackedFloat32Array, position: Vector3, scale_value: Vector3, custom: Vector4) -> void:
 	var offset = buffer.size()

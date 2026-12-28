@@ -1,11 +1,7 @@
 shader_type spatial;
+#include "res://core/rendering/shadow_grid.gdshaderinc"
 render_mode cull_disabled;
-#include "res://core/rendering/foliage_wind.gdshaderinc"
 
 void vertex() {
-	if (INSTANCE_CUSTOM.z > 1.5) {
-		vec2 wind = foliage_wind(INSTANCE_CUSTOM.xy, 0.0);
-		VERTEX.x += wind.x * (VERTEX.y + 0.5) * 0.28;
-		VERTEX.z += wind.y * (VERTEX.y + 0.5) * 0.35;
-	}
+	POSITION = shadow_position(MODEL_MATRIX * vec4(VERTEX, 1.0), VIEW_MATRIX, PROJECTION_MATRIX);
 }

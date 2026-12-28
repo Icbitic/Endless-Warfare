@@ -1,295 +1,498 @@
-# Pixel meadow rendering
+# Foliage rendering
 
-The default grass renderer is a dedicated 3D presentation pass, viewed through
-an orthographic camera at native pixel resolution. It replaces the flat grass
-animation with broad three-leaf clusters, depth, travelling wind, coherent meadow
-colour patches and real directional shadow receiving. Rounded, procedural shrubs
-replace the original small bush sprites in this pass. Invisible cloud volumes
-cast moving pixel shadows through the same sun and shadow map as other objects.
-Original tree and crop artwork sits on vertical receiving cards, so clouds can
-shade those objects as well as the terrain, grass and shrubs. The world
-and its authoritative simulation remain 2D. Baked cast-shadow texels are removed
-from the active atlas and tree/bush strips; every other pixel is unchanged.
-Byte-identical originals are backed up; see [the asset cleanup](ASSET_SHADOWS.md).
+## Supported artwork and scale
 
-The visual references are Dylearn's [3D pixel grass walkthrough](https://www.youtube.com/watch?v=OxsuWDtjuGw)
-and [demo source](https://github.com/DylearnDev/Dylearn-3D-Pixel-Art-Grass-Demo),
-alongside t3ssel8r's [grass V2](https://www.youtube.com/watch?v=thUXblUXKeU)
-and [wind study](https://www.youtube.com/watch?v=JMhDEPIJths).
-The leaf silhouettes and shared ground/grass colours follow Dylearn's approach.
-World-space gusts and staggered stepped animation follow both references.
-This implementation uses its own procedural geometry
-and shaders; it does not import the demos' artwork.
+Each cell spans 16×16 art pixels and 8×8 world units. A tree can span several
+cells. Its native painting retains its own rectangular grid and root position.
+The temperate family in `asset/vegetation/lightloom/forest/family.json`
+mixes 21 green conifer silhouettes. The table gives each drawing’s opaque
+bounds and its relative selection weight.
 
-## Boundaries
+| Crown | Painted pixels | Weight |
+| --- | --- | --- |
+| Upright fir | 26×44 | 0.126 |
+| Full crown | 31×36 | 0.061 |
+| Windswept fir | 29×43 | 0.068 |
+| Bell-shaped fir | 34×48 | 0.093 |
+| Domed crown | 39×49 | 0.082 |
+| Split spire | 38×49 | 0.039 |
+| Leaning fir | 30×30 | 0.043 |
+| Twin leader | 43×50 | 0.042 |
+| Low shelf | 37×32 | 0.052 |
+| Tassel | 25×31 | 0.051 |
+| Crooked leader | 24×28 | 0.051 |
+| Flag | 22×28 | 0.053 |
+| Pommel | 15×18 | 0.056 |
+| Short spire | 15×20 | 0.065 |
+| Seedling | 13×23 | 0.040 |
+| Narrow spruce | 19×39 | 0.066 |
+| Candle | 20×29 | 0.060 |
+| Balsam | 24×31 | 0.092 |
+| Raised arm | 25×33 | 0.049 |
+| Button | 28×26 | 0.057 |
+| Column | 28×48 | 0.064 |
 
-| Component | Responsibility |
-|---|---|
-| `TileVisuals` | Compile frozen tile definitions, rendering profiles, root masks and a runtime grass surface mask |
-| `ChunkMeshJob` | Build terrain/foreground arrays and foliage buffers from an immutable world snapshot |
-| `FoliageChunkBuilder` | Seeded tuft distribution, clear roots, 3D ground coordinates and caster instance buffers |
-| `ObjectShadowBuilder` | Independent wall/fence/plant profiles, grounded tree trunks, silhouette cards, footprint boxes and shrub buffers |
-| `ShrubMeshBuilder` | Shared leaf-cluster geometry with broad facets and an anchored woody centre |
-| `CloudMeshBuilder` | Indexed, closed cumulus/bank/scud volumes with per-puff motion data |
-| `CloudLayer` | Seeded shadow-only sky fields, GPU drift and offscreen caster coverage |
-| `FoliageViewport` | Own the private 3D world, camera, light, shared geometry/materials and cached GPU instances |
-| `WorldRenderer` | Schedule jobs, reject stale results, enforce the cache and compose the native pixel pass |
-| Spatial shaders | Bend leaves/canopies, share meadow colours and receive real shadow maps |
+The windswept fir grows left from its trunk and carries a short bough to the
+right. Each trunk has its own ground pivot. Short trees use the same leaf
+and bark swatches as the mature firs. The small pommel and spire have their
+own 18- and 20-pixel silhouettes.
+A tree’s cell address and world seed select its crown. Removing a neighbour
+leaves the standing silhouettes and their lighting geometry stable.
 
-Workers create arrays, never scene nodes or rendering resources. Every chunk
-has one grass `MultiMeshInstance3D`, one terrain mesh and up to five caster
-groups. All grass shares one 36-vertex, 30-triangle leaf cluster and one material.
-Shrubs have one visible `MultiMesh` per occupied chunk, sharing the same mesh and
-wind deformation with their shadow pass. There is no node, callback or simulation
-entity per blade, branch, fence post, crop or cloud. Original tree/dead-tree/crop
-sprites project to their original pixel positions from vertical 3D cards; their
-UVs, wind poses and clipped chunk shares retain the original artwork. The 2D
-fallback retains the original bush art and foreground sprites.
+All plants keep their painted pose, including grass, reeds, crops and aquatic
+foliage. The sun projects tree shadows from fitted volumes. The mirror uses
+the same stationary painting while the surrounding water moves.
 
-The 55-degree camera's ground foreshortening is cancelled in presentation
-coordinates. A cell still covers 8×8 native pixels and mouse commands still
-refer to the same cell. The `SubViewport` resolution follows the visible world
-pixel rectangle, with nearest filtering, no antialiasing, and no temporal
-filtering. Its render grid snaps in world coordinates, and the display sprite
-uses that rectangle's integer top-left origin. Centered-sprite snapping would
-otherwise shift odd-sized render textures by half a texel during zoom. Grass has three closely
-related meadow colours and restrained, whole-cluster lighting. It has no
-per-blade colour randomness, vertical highlight bands or gold tips. A shared
-shader samples broad, seeded patches at the same map coordinates on the ground
-and leaves. Colour borders use a four-pixel grid; patches continue across chunks.
+The regional family adds 102 paintings. Tropical forest uses seven tall
+broadleaves and 32 smaller crowns. Three of the small crowns carry warm
+golden fruit. The shores have twelve palms and six mangroves. Dry woodland
+mixes nine mature acacias, six younger forms and eight junipers. Cold forests
+draw from twelve mature spruces and ten saplings. A few young spruces
+lean into a short left branch. The squat juniper has a similar sloping
+crest above a low, spreading crown. Polar islands stay treeless.
 
-The terrain shader replaces the authored grass speckles with that meadow colour
-through the red channel of a packed terrain mask compiled from the existing
-atlas. Only grass pixels in canonical terrain regions are marked, including
-their animation copies. The mask includes the atlas's bright `84ad42` blade
-colour, so baked upright tufts cannot survive underneath the procedural meadow.
-Rocks, overlays and raised shoreline faces keep their artwork, including the
-original cliff shading and rounded block corners. Low grass/mud banks use
-matching transition tiles with a narrow exposed soil rim. Waves lap that rim;
-ordinary grass above it remains dry and can grow procedural foliage.
-Hiding procedural tufts
-retains the quiet ground colours; art regression checks explicitly disable the
-`meadow_enabled` shader parameter. Mask compilation changes no PNG and imports
-no reference artwork.
+On cold and polar islands, cottongrass grows in narrow groups along open
+freshwater banks. Mature plants carry two ivory seed heads above the leaves.
+The low shoots break up the line where the bank turns.
+On polar islands, creeping willow grows slightly farther from fresh water.
+Trailing stems, low shoots and upright catkins cast small, separate shadows
+among cushion plants and heath. On rocky ground, saxifrage has eight forms.
+Thirteen of the sixteen appearance slots are low rosettes or trailing mats.
+The taller white clump, pink pair and nodding stem have one slot apiece.
+The drawing choice leaves each plant's position and species unchanged.
+Temperate currants have a full upright form and a lower cane with a single
+hanging fruit cluster. Separate shadow volumes follow the leaves, cane and
+fruit, leaving an opening beneath the branch. In dry woodland, sage occupies
+these shrub sites. In humid woodland, ginger grows at openings and tropical
+ferns grow beneath overlapping crowns and beside water. At the edge of a
+rainforest clearing, each plant samples the shade at its own stem.
+In boreal clearings, short grass and heath grow around rocks. On stony
+ground, low slabs, moss and pebbles take the place of tall seed heads.
+Shaded sites carry ferns and dappled sites carry bilberries.
+Ferns and moss gather in wet hollows and along the shaded spruce floor.
+Each of the five bilberry drawings has shadow volumes fitted to its stems and
+leaf clusters. The runner sits lower than the upright shoot.
+Young acacias include a compact upright sapling and a wider forked tree.
+Mature acacias also have a right-reaching form. Its high bough sits over the
+right side of the trunk and a short leaf shelf grows on the left.
+Some mature acacias drop a curved brown pod or a small split husk beside the
+trunk. Beneath junipers, fallen grey-green sprigs lie among the grass and sage.
+In open, well-drained grassland, small patches of two-headed strawflowers
+and low buds grow among straw grass and seed heads. Dense shade, wet ground
+and worn paths interrupt the flowering patches.
+Dry sage grows as a low cushion or an upright sprig, with ochre foliage and
+woody stems that use the acacia bark palette. In dry inland hollows more
+than five cells from fresh water, short grasses, sage and tussocks form
+small curved groups. Reeds still need a suitable bank at their own root,
+even when the whole area is marked as wetland.
+Dry junipers have sage-grey needles. The low forked juniper shows a gap
+between the trunk and its left bough. The upright juniper has a narrow leader.
+Five short grass forms grow around taller tussocks and outcrops. A sage
+clump has a single central shrub with smaller plants beside it. Dry upper
+beaches mix low scrub with pebbles and dune grass. At the same latitude a
+wet coast can support the rainforest plants instead. In the shade, leaf
+litter and small broadleaves gather around acacias and junipers.
+At dappled spruce edges, bilberry bushes, upright shoots and low runners
+grow among heath and moss. Around fallen logs the same ground gives way
+to mushrooms and fallen needles.
+On sheltered tropical mud, broad umbrella mangroves alternate with narrow
+forked crowns. The fork opens above the stilt roots. Small sea-purslane
+runners grow on spare mud beside seedlings, with a dusty pink bud among the
+paired leaves. At the contact with soil the root ends pick up the bark colour.
+The live sprites, contact fields, reflections and map crowns resolve the same
+species from latitude, moisture and permanent water-body data. Save a family
+such as `art/trees/palm.aseprite` and run `python3 tools/export_art.py trees/palm`.
+See the [artist guide](../art/README.md) for slice and pivot conventions.
 
-The mask's green channel marks only the flat interior colour of natural mud;
-blue marks sand. Alpha encodes exposed substrate: 1/3 for an earth rim,
-2/3 for a mud rim and 1 for sand. Zero protects meadow grass, upper mud, raised
-banks and overlays. Bare rims receive neither grass blades nor mud clods. This RGBA
-mask is compiled with the atlas; it adds no per-chunk GPU texture. See
-[water rendering](WATER_RENDERING.md) for edge classification and wash.
-`mud_surface.gdshaderinc` adds broken sediment strokes, asymmetric clods and
-occasional stones in a restrained earth palette. Broad noise controls the
-spacing of marks, never large dark blobs. Pixel relief normals respond to the
-actual sun through the terrain light function; tree, fence and cloud geometry
-still cast their real shadow maps onto the same surface. The small clods use
-normal shading, not extra shadow-casting geometry. The 2D fallback shares the
-surface field and uses the configured sun direction for its relief shading.
-Authored bank faces stay free of clod detail.
-Canonical region masks protect road and farm artwork even when it shares
-the mud colour. Only the natural mud material receives this treatment.
-Sampling uses quantized absolute native pixels, seeded at world binding, with
-wrapped lattice corners at the bounded presentation phase. Detail survives
-chunk eviction, fractional zoom and floating-origin rebasing without per-frame
-CPU work, extra nodes or authoritative/network state. `mud_detail_enabled = false`
-restores authored mud for exact atlas comparisons. The shader is independent of terrain generation.
+Use connected leaf clusters and coloured edges. Follow a lit crown from its upper left down into
+the branch fork. Along broad sunlit arcs the pen picks up the local leaf
+colour. Use the deepest ink underneath and where two branches overlap.
+At a diagonal turn, adjacent steps can meet corner to corner. The inside
+of the turn takes the leaf-shadow colour so the stroke keeps its weight.
+Judge small tips against both meadow and shaded foliage at play zoom.
+See [Lospec on line weight and jaggies](https://lospec.com/articles/pixel-art-outlines)
+and [its coloured-outline examples](https://lospec.com/articles/pixel-art-outlines-part-2-using-color/).
+All 21 temperate conifers retain their own root positions. Keep distinct
+material colours for flowers, berries, stones and fallen needles.
+The close view and the map use the same finished painting.
 
-Terrain layers use small depth offsets;
-fully transparent overlay pixels discard, and partial alpha retains the
-authored compositing. The terrain shader compensates Compatibility's sRGB
-round-trip approximation so dark bridge details retain their original colours.
+Paint the contour in the family itself. Keep the stroke connected between
+boughs and protect single-pixel tips. The export copies the finished ink exactly.
+For close browser views, Godot captures 44 or 66 cells at 16 pixels per cell.
+That leaves a 5% margin on each side of the 40 and 60 cell views. Godot aligns
+each capture to the artwork grid and reports the sampled center. The browser
+applies the remaining pan in physical display pixels after enlargement, keeping
+the original colors intact even between two native pixels.
+The viewport raster stays anchored to the world as the camera pans.
+Magnified trees and undergrowth read the original source pixels.
+Zoomed-out views integrate pigment over the display footprint. Map views
+resolve crown labels to colours before blending. Where individual crowns
+are too small, stand coverage lets the habitat show through. Only the
+seasonal average tint applies over a continuous stand.
 
-## Wind, roots and shadows
+Each uninterrupted seedling row uses one quad. Fitted lighting is still
+evaluated at each painted pixel.
 
-Tuft positions and patches depend only on world seed and absolute map position.
-Two candidate clusters per cell use jittered, alternating diagonals. Wider leaves
-and fewer clusters replace the previous nine candidates of thin crossed ribbons.
-Jittered roots sample the actual half-cell shore artwork: water, banks and
-pebbles do not grow blades. Paths, floors, fences and walls clear their cells.
-Blades can lean a short distance over an edge, while their roots stay fixed.
-Neighbouring chunks share the same masks and phase, so eviction, edits and
-reloads do not move or restart the meadow.
+Warm and cool groups follow the planted roots. The tint leaves bark and
+ink alone. A tree keeps its original growing site when its painting changes.
 
-Two travelling gust fields and local flutter bend the three-dimensional leaves
-in X/Z and reduce their apparent height. Updates are staggered at 12 Hz, then
-rasterized at native resolution. Tree caster geometry moves in the same wind
-field as its sprite crown; shrub geometry drives both its visible and shadow
-passes. Foliage loops every 16 seconds; water follows its own continuous
-240-second cycle. Clouds use the unwrapped
-presentation clock so their drift continues across that boundary. The clock can
-be frozen for reproducible captures.
+For art reviews, compare several overlapping trees and a clearing at ordinary
+play zoom. A lit patch should read as a connected group of leaves. A short
+dark line at a bough overlap and a glimpse of warm trunk keep neighboring trees
+distinct. The woodland boulders, loose stones and mossy rocks share five stone
+pigments. Their broad top facets catch the light and their lower edges pick up
+the contour. The visual references are the woodland and shoreline in
+[Chrnno's 涂鸦岛 gameplay](https://www.xiaohongshu.com/explore/6ada921b000000002c03ae52)
+and the seasonal island compositions in
+[birdie's 四季 gallery](https://www.xiaohongshu.com/explore/6ac2c34b000000000d020cdd).
 
-Directional shadow maps intersect each leaf at its actual moving position.
-Grass tips can be lit above shaded ground; moving crowns change the silhouette
-cast on grass and clean floors. Wall boxes and rounded canopies are presentation
-proxies for the pixel sprites. Shrubs use five overlapping leaf masses, seeded
-width/orientation/colour variation, a fixed woody centre, a small toon palette
-and gentle crown movement. A separate continuous faceted hull sits inside those visible leaf masses, sharing
-instance scale, orientation, wind and clock. Nearly coincident leaf/caster facets
-previously produced self-shadow flashing as the shadow map changed during zoom;
-the interior hull removes that overlap while preserving real shadows cast onto
-other surfaces. Visible leaves still receive shadows from other objects.
+Upright and spreading broadleaves, forked spruce and split-crown acacias
+share their species' root rules. Heather can be a flowering cushion, an open
+sprig or a trailing stem. The planting pattern turns between stands. In open
+woodland, groups of sixteen slots share an orientation along each axis.
+The sample shifts one rank every four lanes, so neighbouring groups keep
+different silhouettes. For temperate conifers, spruce and acacia, a trunk’s
+position within its slot also affects the drawing.
 
-Each tree canopy has a two-pixel-wide grounded trunk caster that reaches into
-the crown. It shares the existing box batch and remains fixed during wind;
-only the canopy sways. Its foot overlaps the ground slightly, so the directional
-shadow map produces contact on bare soil and raised floors and joins the trunk
-shadow to the canopy shadow. Grass receives this geometry at its actual leaf
-height. This adds no painted shadow or per-tree scene node. Content profiles
-using `canopy` get the same trunk, scaled with their configured shadow height.
+Palms share an orientation over sixteen cells. Their twelve drawings
+interleave low fans, upright trees and leaning crowns with equal weights.
+Each drawing occupies two of 24 ranks. A full four-by-four planting at
+two-cell intervals includes every drawing. In a dense hollow the steps
+along both axes keep identical palms more than three cells apart within
+the stand. At stand boundaries and in restricted ridge or garden selections,
+neighbouring palms can still match.
 
-Fences extrude the solid rail/post texels into merged footprint boxes, excluding
-the atlas's flat grass backing. Dead trees and young/ripe crops use alpha-clipped
-shadow silhouettes, with crop pose selection sharing the visible sprite's wind
-phase. These shadow cards face the sun's horizontal direction, so they keep
-casting when the light crosses the camera plane. Wall, fence and plant layers
-are evaluated independently. Built-in bush tiles receive the spatial shrub; other plant tiles retain their
-artwork and their fixed silhouette/canopy profiles.
+Dense trees use one cell per slot. A 32×32 stand turns and reflects a
+small table of ranks. Each 4×4 square spans the sixteen slots and each
+8×8 block visits all 64 quarters. The next block starts at a different
+point in the distribution. This separates repeated crowns across block
+edges without inspecting neighbours. Ground plants with at least five drawings share
+an orientation across sixteen cells. Three or four drawings use stratified
+quarters. Paired drawings use an irregular split to avoid alternating rows.
 
-Static silhouette cards stand at their lowest opaque row. `TileVisuals` caches
-that row alongside the immutable footprint data, using the same alpha cutoff
-as the shadow shader. Workers subtract transparent bottom margins from both
-the vertical placement and map-space foot, with a slight overlap into the
-receiving surface. Dead trees therefore retain real shadow contact on mud, grass and raised floors without changing the art,
-adding a painted contact patch or creating another caster/node.
+The base slot spans two cells for palms, three for temperate conifers,
+four for boreal spruce, six for juniper, eight for acacia and nine for mature
+rainforest broadleaves. Upright, broad and forked spruce carry most of the
+stand. The two strongly leaning forms appear as accents.
 
-Grass receives these shadows but does not cast
-individual blade shadows, keeping the pass affordable and avoiding noisy
-micro-shadows. A caster edit updates the shared shadow map; receiving chunks do
-not require a CPU lighting rebuild.
+Tropical understorey broadleaves and palms share a height pattern. A
+stable rank at each geographic cell competes with the four adjoining
+cells. The lowest rank earns a middle crown. The lowest in the surrounding
+5×5 cells can grow taller. The other cells carry low crowns. Ranks cross
+the longitude seam and ignore which chunks are loaded, so cutting one tree
+leaves the surrounding shapes intact.
 
-## Cloud shadows
+The catalog groups existing drawings by native height. Broadleaf groups
+start at 32 and 43 pixels for middle and tall crowns, palm groups at 25
+and 38. Within each group the slot advances every cell to separate
+repeated silhouettes. The chart and close camera choose the same drawing
+with its original pixels, scale, material and shadow caster.
 
-Cloud bodies are never drawn. Three composed families provide puffy cumulus,
-broken stratocumulus banks and wind-stretched fragments. Ten or eleven unequal
-masses form crowns, open bays and loose edge puffs. Each closed puff uses 32
-longitude segments and eight latitude divisions, with broad contour variation
-to avoid regular polygon outlines. Indexed vertices keep the largest family at
-2,486 vertices and 4,928 triangles. Per-puff center/phase attributes let one
-shared family mesh produce different proportions and slowly evolving contours
-for every cloud instance. `SHADOWS_ONLY`
-geometry passes through the existing directional shadow
-map; there is no fullscreen darkening overlay or receiver noise mask. Grass and
-shrubs receive the shadow at their actual height, while terrain and sprite cards
-use the same light and pixel palette. Shadow edges follow the native render grid.
+A harvesting ladder on unpaved ground selects a fruiting crown on the
+tropical tree one cell above it. The three small fruit trees share their
+existing art, roots, materials, chart models and shadow casters. The
+original species, saved fixtures and occupation of the cells stay the same.
+Buildings and work yards retain priority over fruiting crowns.
 
-Field spacing and periodic extent scale with the cloud bodies. At the default
-1536-pixel body size (192 cells), each field spans 32,768 native pixels and has
-64 potential instances, spread along loosely curved bands. A periodic, correlated
-weather field selects loose groups and generous sunny openings. Seeded body
-scales range from 0.55 to 1.35 of the base proportions, rather than repeating
-similarly sized stamps. Three family batches share
-their meshes, instance buffers and one material across nearby fields. Coverage
-selects which instances cast; GPU vertex motion wraps them between adjoining
-fields. Continuous GPU time drives a common wind, small speed differences,
-slow crosswind meandering and shear. Puffs grow and reshape separately over
-roughly a hundred seconds at the defaults, avoiding whole-cloud pulsing. Trails
-extend behind the wind. These coherent volume changes introduce no per-vertex
-noise, alpha dithering or soft screen blur. Streaming includes offscreen cloud bodies
-whose shadows can enter the view, using the current sun slope, altitude and size.
-The default native-pixel altitude is 2048 (256 cells), and drift is 16 native
-pixels per second (2 cells/second). Nominal cloud size is comparable to a home
-island, with broad sunny gaps between shadows. The light near-depth range extends
-to elevated cloud geometry; the ground camera retains its native-pixel alignment.
-Required sky bounds translate toward the sun by altitude rather than padding
-symmetrically, keeping the number of field nodes bounded. Integer origin modulo
-the scaled period keeps shadows identical across floating-origin rebases, even
-for non-power-of-two cloud sizes.
+Trees beside buildings use a narrow selection up to 32 pixels wide and
+24 pixels high, or 32 high for temperate conifers. Exposed ridges and
+downs use short trees with room to spread sideways, up to 34 pixels high
+or 38 for temperate conifers. Both selections share their source drawings,
+roots, materials and shadow geometry.
 
-Sky fields stream independently of terrain chunks; camera movement only adds or
-removes a few field nodes when their required bounds change. Playback does not
-update CPU transforms, allocate nodes or rebuild terrain.
+Regional openings alternate loose groups with small tufts. In boreal
+clearings and dry grassland a tuft pairs seed heads with grass and leaves
+a gap to one side. Rocky tundra shelters small groups of heath, lichen and
+cushion plants. Sparse stony slopes have small lichen outcrops. Deeper
+turf carries trailing bearberry, and the wet fringe gives way to heath
+and saxifrage inland. If a trail or trunk interrupts a group the remaining
+plants keep their places.
 
-The retained 2D fallback has no cloud shadows. Disabling `foliage_lighting` also
-hides cloud casters. This cosmetic layer introduces no weather simulation,
-authoritative state or network synchronization.
+On wet tropical islands, shorter broadleaves, young palms and intermediate
+canopy trees grow close enough for their crowns to overlap. The largest
+trees retain ten cells between trunks. Moisture and canopy gaps vary
+the planting across an island. A patch of undergrowth can taper to one side
+or curve into a clearing. Where it crosses the rainforest canopy edge,
+seedlings favour the opening and ferns and moss occupy the shaded end.
+Away from wet banks, flowering shrubs grow at the fringe and give way
+to short grass and smaller wildflowers in direct sun.
+The compact umbrella broadleaf has an exposed trunk fork beneath a raised
+right bough. Gaps between the leaves of the five tropical seedling drawings
+also let sunlight through their shadows.
+Mid-sized rainforest trees include a tall left crown with a separate low
+right bough. Check disconnected patches against the fitted shadow volumes.
+Palm stands mix shorter arched and fan-shaped crowns with taller feather
+palms. Every drawing has its own trunk pivot.
+New generation profiles record this density. Existing saves reproduce their
+original trunk locations when streamed again.
 
-## Controls and integration
+Map coordinates retain eight world units per cell. The orthographic camera
+renders two native pixels per world unit at the authored scale. Root registration,
+the visible receiver mesh, fitted shadow volumes and ambient contact use the
+same presentation transform. New trees accept rectangular canvases with even
+widths and an explicit root. The camera elevation is 55 degrees.
 
-`WorldRenderer` exposes:
+Cosmetic ground objects can sit on different native texels within their owning
+cell. Paint, contact, shadow and reflection passes all use that seeded root.
+Dry woodland and tundra colonies gather in broad patches with exposed ground
+between them. In the tundra two shoots flank the first plant, opening a
+quarter or three eighths of a turn apart. On stony ground, low companions
+stay within one cell of the cluster. On open heath, shoots can trail away.
+Each worker samples climate once per source chunk in its
+three-by-three neighbourhood. The terrain kernel applies those samples as
+it builds material and leaf cover. Exposed rock and scrub follow the same
+fertility field as the smaller plants. Overlapping workers use the same
+geographic coordinates, including at a latitude boundary.
 
-- `volumetric_foliage`: default `true`; `false` selects the retained 2D atlas
-  renderer for art regression and fallback use.
-- `procedural_grass`: show or hide tuft instances without disabling terrain
-  lighting or rebuilding geometry.
-- `environmental_animation`, `wind_strength`, `sun_slope`: cosmetic wind and
-  light controls. Zero wind retains the resting 3D meadow.
-- `cloud_shadows`: enable the moving cloud casters; default `true`.
-- `cloud_coverage`: fraction of potential cloud instances, from 0 to 1;
-  default 0.42. This is not an overcast percentage of the screen.
-- `cloud_scale`, `cloud_height`: size and native-pixel altitude controls;
-  defaults 1536 and 2048. Width varies by family and seeded instance scale. The
-  layer converts altitude to presentation coordinates.
-- `cloud_speed`, `cloud_direction`: native pixels per second and a normalized
-  map-space direction; defaults 16 and `(1, 0.35)`. Zero speed freezes cloud
-  position and shape; the animation toggle freezes clouds as well as foliage.
-- `set_animation_time(seconds)`: freeze the clock; omit the argument to return
-  to GPU time.
-- `set_foliage_interactors(Array[Vector4])`: at most 16 local presentation
-  influences, each containing map-local pixel X/Y, radius and strength. A pawn
-  presenter can bend nearby leaves without changing cells or creating grass
-  entities. This is an integration hook; no colonists are implemented here.
+Fern patches mix low shoots, upright fiddleheads and spreading adult fronds.
+The widest drawing spans more than two cells and gets one eighth of the
+samples. Each drawing keeps its native pixel grid. Three fitted volumes
+follow the leaf clusters in temperate and tropical ferns, leaving light
+between the fronds when the sun casts their shadows.
 
-Rendering profiles are fixed built-in data. Geometry and materials are client-local
-views and change no authoritative world state, generation version or simulation
-tick. Cosmetic wind does not produce network traffic.
+## Ownership
 
-The cache remains bounded at 96 chunks by default. Up to four worker jobs build
-ahead of the camera. The prefetch margin of up to four chunks shrinks to fit both mesh and
-network working-set budgets. Network requests include the required neighbour halo. Invisible chunk instances are retained for reuse and
-frustum culled by the 3D camera; evictions release both 2D and 3D views.
+`MeshObjectLibrary` loads only current materials and registers Lightloom trees
+and the small woodland/island props. It publishes immutable spawn metadata.
+`NativePixelGeometry` builds pixel receivers and closed volume meshes on the
+main thread. `MeshObjectBuilder` emits seeded packed transforms on workers.
+An object's root chunk owns its complete geometry; the visual halo preserves
+objects that overhang a chunk boundary.
 
-## Validation and preview
+`FoliageViewport.RootBatch` retains the planted transforms for each mesh.
+The native mesh buffer filters packed roots against the projected artwork
+bounds for the painted and mirrored views. It skips the upload when a
+camera move leaves the visible subset unchanged. The caster region also extends toward the sun by the height
+of the tallest caster in that batch times the sun slope. Rounding this bound
+outward reduces rebuilds as the sun moves. The actual light direction and
+shadow grid retain their precision. At the horizon all casters remain eligible.
+The analytic shadow pass also rejects individual fitted lobes beyond the
+receiver bounds. Each lobe's own height and the difference between the
+camera and solar slopes bound the possible reach on the ground. The check
+is disabled at grazing angles. It leaves the atlas resolution and the
+projected sun grid unchanged.
 
-`foliage_lighting_test.gd` uses the production renderer to check wind, canopy
-shadows on floors, lit tips over shaded ground, seeded rebuilds, fractional
-zooms, clear roots, caster edits across chunk seams and local interaction. It
-also checks unchanged world snapshots and stable mesh/node counts during wind,
-and compares water, floor, road, bridge and tree pixels directly with the 2D atlas.
-The cleaned tree artwork now has binary alpha, so all tested tree texels must
-match the 2D atlas exactly, including bases and chunk seams.
-The atlas pixel tests explicitly select the 2D fallback. Run the current suite
-with `python3 tools/validate.py --visual`. It also covers controls, streamed
-terrain and real client/gateway/host processes with PostgreSQL and TLS.
+There is no normal-relit predecessor tree constructor or alternate tree mode.
+Required C++ kernels are built by `python3 tools/build_native.py`; missing native
+functionality is an installation error, rather than a different renderer.
 
-`object_shadow_test` checks fence, dead-tree, crop, wall, tree and shrub shadows
-at several sun directions, including tree-foot contact and edits across chunk
-boundaries. `dead_tree_shadow_test` covers the transparent-margin root gap on
-floors, grass and mud. `shrub_zoom_test` sweeps fractional zoom levels to detect
-flashing inside crowns separately from moving shadow edges.
+## Lightloom
 
-`cloud_geometry_test` checks closed, consistently wound volumes, vertex budgets,
-seeded instance reproducibility, size variation and periodic weather grouping.
-`cloud_scale_test` checks production-size clouds, caster depth, streaming bounds,
-shared buffers and exact rebasing. `cloud_render_test` verifies actual shadow-map
-casting on terrain and vegetation, sunny intervals, altitude and lighting toggles,
-continuous drift and puff evolution isolated from translation.
-`mud_render_test` covers confinement to natural mud, untouched banks and overlays,
-seeded detail, directional relief, object/cloud shadows, chunk seams and 2D/3D
-agreement. `camera_render_test` measures fast-pan coverage and bounded caches.
-Validation logs and generated captures are under `builds/validation`.
+Trees use one source painting each. Their light-facing shapes are drawn into
+the leaf clusters. Sky fill, sun colour and intensity, weather, and shadows from
+other objects remain live. The direct and ambient responses use the same source
+in native, cached and overview views. `LightloomReceiverCache` batches fitted
+receiver calculations while the engine sun, shadow map, tint and weather stay
+live. `CanopyNeighbours` handles additional occlusion from other roots and
+excludes self occlusion. Closed volumes cast attached ground shadows.
+Forward+ evaluates the fitted trunk and branch lobes directly at every zoom.
+Crowns keep their sculpted shadow volumes through every native zoom. Sun
+direction selects the light-facing triangles. Cached trees share a single
+upright quad. The atlas stores the root, painted bounds and source rectangle
+for each drawing.
+The silhouette comes from the original texel slots. Empty slots are
+transparent and never read lighting. One draw per chunk handles all
+eligible species, with a separate subset for shore reflections on dry
+ground. Each root keeps the same light receivers in the scene and mirror.
+When the cache is unavailable the renderer uses the original pixel quads.
+The tree shader averages the painted RGB values before converting them
+to linear light. A footprint that crosses a silhouette keeps the centre
+texel's ink in the uncovered fraction. This keeps the thin, dark edge
+visible as more leaves fit into one screen pixel. Alpha still comes from
+the original silhouette. Sun, ambient light and the receiver field all
+operate in the same space as before. The canopy handoff test follows one
+fixed patch of dense tropical forest through ten zoom and pan poses.
 
-Capture the production meadow, woodland and farms with:
+The camera uses three crops near native density. The middle crop keeps
+its spare rows so that small reversals around one screen pixel per art
+pixel reuse the same targets. The widest crop sets the sampling pitch
+for reflections across all three, even when only a smaller crop is drawn.
+At two display pixels per painted pixel and above, the final composite
+reads one exact texel. Between 1× and 2× the sampling footprint narrows
+quadratically. This keeps outlines legible at the first wheel step while
+reducing uneven line weights. Minified views keep area sampling.
+Only the final display changes. Foliage, shadow and reflection passes all
+retain their world coordinates.
+
+Shared receiver and centroid fields retain the full rectangular paintings.
+Each centroid's fourth channel numbers the painted pixels in row order from
+one. Zero means transparent. Each root stores the start of its own contiguous
+run in the chunk's lighting textures. Both the main camera and its mirror
+use that same address. Only the last texture row can contain unused slots.
+All lighting calculations still use the original coordinates, footprint
+neighbours and full precision. The live receiving shader remains the reference
+for diagnostic comparisons.
+The retired static crown-contact mask is absent from runtime initialization,
+chunk payloads and shaders. Ground ambient contact remains `ContactOcclusion`.
+
+Independent overview algorithms live in `tests/reference/` and
+are used for parity checks. Production code never imports these references.
+
+## Placement and ground
+
+`WoodlandDistribution` combines gently warped stands, canopy gaps and ground
+suitability. Seeded root priorities preserve cross-chunk spacing, overlapping
+crowns inside stands, irregular openings and thin woodland edges. Living and
+dead tree generation keeps a four-cell water setback, including ponds and
+diagonal inlets. Existing saved objects are not repositioned by rendering.
+Local foliage and overview roots use the same deterministic variant selection.
+The temperate meadow and canopy share the palette in `daylight_palette.gdshaderinc`.
+Seasonal colour follows the local latitude, moisture and hemisphere. Meadow
+and litter warm in autumn, with a gentler shift across open ground. At
+close range, groups of ferns and low foliage pick up stronger copper
+tones in the same places as broadleaf crowns. The field is sampled at
+each root. Evergreens and
+bark keep their pigment. The map and the native view apply the
+seasonal ground palette before snow. The effect fades at the equator.
+Short grass uses a height multiplier of 0.72 before regional scaling. This reduces
+bright tips along deep wall shadows while keeping a fringe of lit blades
+near shadow boundaries. The native generator orders broad tufts first, then
+finer blades in seeded groups. Roots and projected tips must fit the authored
+grass mask. This keeps green bars off the
+sand. As the camera pulls back, a shorter prefix draws without replacing
+the buffer.
+`IslandGround`, `WoodlandDetails` and `IslandDetails` place
+habitat-specific ground accents and sparse small props. Woodland, shore and regional details use registered native canvases from 8 to
+40 pixels. Rainforest clearings carry occasional ginger among fern and seedlings.
+Dry stands collect tussocks and sage, boreal stands carry heath and conifer
+litter, and tundra cushions gather around rock with pockets of saxifrage.
+
+Small isolated deposits anchor loose stones. A two-cell outcrop can pair
+chips with a larger rock. Damp soil under the canopy can support a fern
+or moss. On isolated deposits, the visible soil follows the planted foot
+at native resolution, including across chunk seams.
+
+Simple props use translation-only chunk batches. Contiguous row spans
+share geometry when the motion across the row is linear. The fragment
+shader reads each covered texel's original pigment and fitted normal.
+Hanging cloth keeps per-pixel corners so the posts remain fixed. For thin
+upright fixtures the offline baker joins identical runs of ink into narrow
+boxes in the shared shadow batch. This lets sun reach through a gate, the
+fork of a weather vane and the space below a clothesline. The painted relief
+still supplies normals. A single light probe envelope encloses the cutout
+so its own crossbars cannot shade it as the camera moves. On snowy
+days the source silhouette limits accumulation on sheltered front faces.
+The shader checks the sunlight path through the plant and its neighbours at
+the visible sample. At wide zoom this skips lighting work for tiny covered
+leaves while preserving the native outline, ground contact and reflection.
+
+Authored mud cells keep their terrain identity, elevation and bank geometry.
+Their upper surface uses wet meadow or connected canopy litter, with bare damp
+soil restricted to pond margins and occasional one- or two-cell scuffs. The
+same categorical palette and painted corner masks serve native and wide views.
+Habitat paint covers the mud border's accent pixels as well as its base fill,
+and uses its own broad relief. Wet meadow and bare damp soil use the original
+mud pixel pattern at full strength: the same seeded strokes, compact clods,
+pigment offsets and sun-responsive facets. The pattern is applied after the
+habitat base paint, while the old painted border flecks remain covered.
+Shore debris forms short, interrupted groups along the local waterline tangent.
+Sandy beaches retain shells, seaweed and driftwood; rocky details stay on rocky
+land margins, and moss also gathers around broken masonry.
+
+## Wide views
+
+`LandscapeTransition` blends the two representations over a broad 250–500-cell
+span, with earlier simplification when a cell drops below three screen pixels.
+A continuous residency/dependency margin finishes the blend before native
+chunk budgets run out. Affordable closer views retain their exact native
+rendering, including grass and cloud shadow reception. The mix depends on scale, not the
+direction of zoom. The global handoff takes 0.24 seconds of frame time. Missing
+chunks never push the whole view back to the landscape: completed coverage
+stays underneath transparent gaps, and ready chunks reveal locally over 0.16
+seconds. Brief endpoint crossings retain the native working set for 0.25
+seconds to avoid repeated cancellation during wheel reversals.
+
+In the overlap, `OverviewSurface` carries the existing authored terrain tiles
+into the landscape pass. Its readonly chunk images have
+a bounded 16 MiB cache keyed by atlas identity and all nine dependency revisions.
+This keeps coasts and soil aligned while small props fade with native detail.
+`OverviewArchitecture` separately integrates the authored paths, floors, fences
+and walls at one or two samples per cell. Nearest sampling preserves their
+footprints without adding masonry colour to the filtered terrain stencil.
+Its roof mask integrates the union of actual roof parts, including broken
+corners and rafters; roofs remain invisible. This mask controls snow shelter
+and directional roof shadows, with sixteen cells of padding for low sun.
+Procedural baselines supply unloaded structures; loaded chunks and map-summary
+edits override them, including deletions. Both images share a 32 MiB retained
+cache budget. Coarser maps keep their existing aggregate structure fields.
+Tree glyphs use the original artwork. At island scale, woodland becomes filled,
+stepped regions sampled on logical world cells. Three restrained foliage tones
+follow actual planting density, using the original tree paint's colour mean and tonal
+spread. There is no gradient-derived mound normal or rounded highlight band.
+Fixed sample locations and continuous colour moments avoid light-direction
+bucket changes. Projected stand shadows still follow the sun, and both surface
+passes use linear-light sun/sky radiance.
+
+Regional crown summaries follow the actual seeded roots and depth order.
+`tools/art/crown_lod.gd` records majority-voted source addresses for eight- and
+sixteen-native-pixel blocks. Only opaque fitted crown ink votes. Map workers
+compose these immutable labels at one or two samples per logical cell. The material samples the static
+tree paint at these addresses, and their
+contrast gathers toward the current regional canopy pigment. There is no
+animated noise texture or additional scene/viewport for this representation.
+As individual tree glyphs fade, regional source crowns take over directly at
+full coverage. There is no separate near-distance fade through broad stand
+paint: that produced half-visible crown patterns around 260–340 cells wide,
+especially in smaller viewports. Broad stands take over only at the distant
+end of the summary range, when screen coverage or world width makes the crowns
+too small to read.
+The regional mix tapers through the warm and cold fringes, leaving the central
+temperate band unchanged. Summary shadows use each source's mean fitted crown height. The offline bake
+groups these into at most six stable heights, with each source
+within 15% of its representative height. Groups are fixed across camera movement
+and follow live sunlight, with the source camera projection removed. Close views
+retain full native volume shadows; the broad stand representation beyond the
+crown-summary range still uses a three-metre approximation.
+
+Crown labels include a height-derived offscreen margin covering the shader's
+minimum solar elevation in every direction. Root discovery includes canopy reach
+beyond that margin, including neighbouring procedural islands and received edits.
+Only the compact crown texture grows: terrain fields and native surfaces retain
+their existing bounds. A world-aligned UV transform preserves sample density and
+shadow positions across cached views. Close views request no additional crown
+labels unless the next overview is being prewarmed.
+
+Both full glyph and compact crown labels count toward the same 64 MiB retained
+lookup budget. Provisional maps keep their broad stand coverage until exact
+root summaries arrive. Geographic edits invalidate them normally; sunlight,
+snow and rain only update presentation inputs.
+The overlap also shares native water's authored pattern masks, world phase,
+seed and animation clock. Those details fade by screen scale into the quiet
+distant sea. Temporary native holes feather across six logical cells, with
+rounded diagonal junctions. Coarse tree lookups retain the original atlas addresses for visible
+samples, even while native uploads are pending; fully
+resident close views bypass the reveal mask entirely.
+Outside a finite map's data rectangle, one reused native water mesh carries
+the same live shadows and water material as ordinary chunks. That exterior is
+complete for reveal purposes and never waits for nonexistent chunk uploads.
+Infinite streamed worlds retain their normal native residency path.
+
+Bounded semantic maps use world-aligned sampling and mip levels. Sea colour moves from green-turquoise shelf water to blue offshore with
+measured depth. Short foam crests trace the wet sand. Shallow caustics and
+open-water glints use the same pixel phase across native chunks and the map.
+Ponds retain their greener substrate. Sun uniforms update the
+map without regenerating geography.
+
+The renderer retains completed maps during handoff, warms a 400-cell map and
+caches up to six completed maps within the 64 MiB tree-lookup and 32 MiB
+architecture retention budgets.
+A new view can publish provisional geographic coverage before painted detail.
+Close coverage shares the composed island and pond geometry; distant coverage
+uses regional fields. Small finite islands keep whole-island coverage. Shallow
+positive heights remain land after byte packing, and unknown procedural
+neighbours cannot create fake shoreline stencils. Provisional maps are tagged
+and never supply simulation cells.
+Hidden detail/reflection viewports stop rendering and release chunk demand.
+
+## Validation
+
+Use the registered tests, with Forward+ for visual checks:
 
 ```sh
-/path/to/Godot --path . --resolution 1040x584 \
-  --script tools/environment_preview.gd -- /tmp/foliage-preview
-ffmpeg -framerate 24 -i /tmp/foliage-preview/frame-%04d.png \
-  -c:v libx264 -crf 16 -pix_fmt yuv420p foliage-preview.mp4
+python3 tools/validate.py --tests tree_asset_test overview_raster_test
+python3 tools/validate.py --visual-only --visual-tests tree_paint_render_test lightloom_game_test landscape_overview_test regional_canopy_render_test landscape_transition_test weather_render_test zoom_shadow_stability_test
+python3 tools/preview.py
 ```
 
-Optional preview arguments after the output directory select the starting clock
-and a common zoom, for example `-- /tmp/cloud-preview 96 2`. This captures a
-16-second excerpt of the production cloud phase rather than an animation loop.
-
-`tools/cloud_preview.gd` captures a landscape overview and pixel detail with
-the default cloud size, height, coverage and speed. It finds a real clock phase
-with both sunlight and shade, then records sixteen seconds at 24 fps. Run it
-at `--resolution 1280x768`, passing an output directory; `--still` saves a single
-gallery and `--time=128` selects a phase directly.
-
-This is still a terrain prototype. Its timings do not establish a colony-AI,
-4096×4096 world, or many-player performance guarantee. Tree/wall caster shapes
-are approximate and tree/crop artwork remains planar; the grass, shrubs, clouds
-and shadow receiving use three-dimensional geometry. Rocks painted into
-terrain tiles remain part of that artwork, rather than independent object casters.
+The maintained preview uses the actual `WorldRenderer`. Diagnostics and renders
+are generated under `builds/validation/` and `builds/preview/`.
