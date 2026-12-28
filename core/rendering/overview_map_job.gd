@@ -129,9 +129,9 @@ func _blit_chart(plan: WorldRegionPlan, pixels: PackedByteArray) -> void:
 	var patch = Image.create_from_data(span.size.x,span.size.y,false,Image.FORMAT_RGBA8,pixels)
 	image.blit_rect(patch,Rect2i(Vector2i.ZERO,span.size),span.position - bounds.position / stride)
 
-# Run the first band in two lanes. Leave a worker available to animate
-# loading even with a two-thread Godot pool. Each lane owns alternate
-# slots. The chart is assembled in plan order only after both finish.
+# A first view can start at any full-world scale, including the widest
+# chart in the preview. Keep one pool worker free for the loading screen.
+# Each lane fills alternate slots, then we paint in plan order.
 func _survey_lane(plans: Array[WorldRegionPlan], patches: Array[PackedByteArray], start: int) -> void:
 	for i in range(start, plans.size(), 2):
 		if cancelled(): return
@@ -151,7 +151,7 @@ func _build_chart(size: Vector2i) -> void:
 	var plans = WorldRegionPlanner.query(bounds,seed_value,profile)
 	var detail = []
 	var patches: Array[PackedByteArray] = []
-	if wrapped and stride == WORLD_STEP and not plans.is_empty():
+	if wrapped and not plans.is_empty():
 		_mutex.lock()
 		_regions_done = 0
 		_regions_total = plans.size()
