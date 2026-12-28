@@ -5,5 +5,5 @@ render_mode cull_disabled;
 // Project the fitted crown onto the same native grid as the trunk.
 
 void vertex() {
-	POSITION = shadow_position(MODEL_MATRIX * vec4(VERTEX, 1.0), VIEW_MATRIX, PROJECTION_MATRIX);
+	POSITION = shadow_position(MODEL_MATRIX[3], mat3(MODEL_MATRIX) * VERTEX, VIEW_MATRIX, PROJECTION_MATRIX);
 }
