@@ -20,6 +20,7 @@ func _initialize() -> void:
 		var expected: Dictionary = compiled.lightloom_entries[index].overview_crowns
 		assert(actual == expected,"Baking preserves every coarse crown label and source address")
 	var surfaces = 0
+	var differences = {}
 	for index in range(loaded.batches.size()):
 		var actual: Mesh = loaded.batches[index].mesh
 		var expected: Mesh = compiled.batches[index].mesh
@@ -27,8 +28,26 @@ func _initialize() -> void:
 		if loaded.batches[index].has("caster_arrays"):
 			assert(loaded.batches[index].caster_arrays == actual.surface_get_arrays(0), "Fitted shadow data matches the loaded surface")
 		for surface in range(actual.get_surface_count()):
-			assert(actual.surface_get_arrays(surface) == expected.surface_get_arrays(surface),"Baking preserves every mesh vertex and attribute")
+			var baked = actual.surface_get_arrays(surface)
+			var fresh = expected.surface_get_arrays(surface)
+			if baked != fresh:
+				for slot in Mesh.ARRAY_MAX:
+					if baked[slot] == fresh[slot]: continue
+					var key = "%s[%d]" % [loaded.batches[index].role, slot]
+					if not differences.has(key): differences[key] = {"batch": index, "max_error": 0.0}
+					var a = baked[slot]
+					var b = fresh[slot]
+					if typeof(a) != typeof(b) or a.size() != b.size():
+						differences[key].shape_changed = true
+					elif a is PackedVector3Array or a is PackedFloat32Array:
+						for i in a.size():
+							var error = a[i].distance_to(b[i]) if a is PackedVector3Array else absf(a[i] - b[i])
+							differences[key].max_error = maxf(error, differences[key].max_error)
 			surfaces += 1
+	if not differences.is_empty():
+		push_error("Baked mesh attributes differ from source: " + JSON.stringify(differences))
+		quit(1)
+		return
 	var live: ShaderMaterial = loaded.lightloom_entries[0].bundle.material
 	var independent: ShaderMaterial = other.lightloom_entries[0].bundle.material
 	var paint = live.get_shader_parameter("tree_art")
