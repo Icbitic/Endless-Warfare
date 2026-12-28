@@ -1,0 +1,24 @@
+{
+  "id": "detail:tropical-fern-new",
+  "kind": "tropical-fern",
+  "native_size": [
+    24,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "art": "res://asset/vegetation/biome-details/tropical-fern-new/art.png",
+  "geometry": "res://asset/vegetation/biome-details/tropical-fern-new/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "plant",
+  "adaptive_resolution": false,
+  "region": "equatorial"
+}

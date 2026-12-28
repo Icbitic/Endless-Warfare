@@ -1,0 +1,19 @@
+{
+  "id": "detail:stump-1",
+  "kind": "stump",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/woodland-details/stump-1/art.png",
+  "geometry": "res://asset/vegetation/woodland-details/stump-1/geometry.json",
+  "adaptive_resolution": false
+}

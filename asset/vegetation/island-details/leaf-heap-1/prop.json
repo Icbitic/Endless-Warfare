@@ -1,0 +1,26 @@
+{
+  "id": "detail:leaf-heap-1",
+  "kind": "leaf-heap",
+  "native_size": [
+    40,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "art": "res://asset/vegetation/island-details/leaf-heap-1/art.png",
+  "geometry": "res://asset/vegetation/island-details/leaf-heap-1/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "heap",
+  "adaptive_resolution": false,
+  "submerged": false,
+  "litter_volume": "deep",
+  "maximum_receiver_height": 2.72
+}

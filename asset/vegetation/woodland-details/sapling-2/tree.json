@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "detail:sapling-2",
+  "native_size": [
+    24,
+    24
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    12,
+    24
+  ],
+  "art": "res://asset/vegetation/woodland-details/sapling-2/art.png",
+  "geometry": "res://asset/vegetation/woodland-details/sapling-2/geometry.json",
+  "shader": "res://core/rendering/lightloom_tree.gdshader",
+  "shadow_probe_padding_native": 0.5,
+  "neighbour_probe_margin_native": 1.0,
+  "reference_sun": [
+    -0.4477818181449521,
+    0.6396883116356459,
+    -0.6247321884580126
+  ],
+  "ground_ambient": {
+    "texture": "res://asset/vegetation/woodland-details/sapling-2/ground-ambient.png",
+    "origin": [
+      -32,
+      -32
+    ]
+  },
+  "source_sha256": "0541bf88b9b2568b5d9705b2e7f6b11c1cbe551879f35d9436aa4c089ae2c892",
+  "native_rgba_sha256": "0ebd87a19372b4265cac3e80ccaf1ed5f7f06fdeaf5738d4543faed5f06b9a62",
+  "daylight_pigment": true,
+  "name": "sapling"
+}

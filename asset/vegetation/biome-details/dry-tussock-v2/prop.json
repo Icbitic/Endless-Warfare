@@ -1,0 +1,24 @@
+{
+  "id": "detail:dry-tussock-v2",
+  "kind": "dry-tussock",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/biome-details/dry-tussock-v2/art.png",
+  "geometry": "res://asset/vegetation/biome-details/dry-tussock-v2/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "plant",
+  "adaptive_resolution": false,
+  "region": "subtropical"
+}

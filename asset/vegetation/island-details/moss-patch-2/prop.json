@@ -1,0 +1,24 @@
+{
+  "id": "detail:moss-patch-2",
+  "kind": "moss-patch",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/island-details/moss-patch-2/art.png",
+  "geometry": "res://asset/vegetation/island-details/moss-patch-2/geometry.json",
+  "casts_shadow": false,
+  "contact_shadow": false,
+  "motion_mode": 0,
+  "physical_form": "flat",
+  "adaptive_resolution": false,
+  "submerged": false
+}

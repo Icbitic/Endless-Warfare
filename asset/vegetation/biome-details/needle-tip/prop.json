@@ -1,0 +1,24 @@
+{
+  "id": "detail:needle-tip",
+  "kind": "conifer-litter",
+  "native_size": [
+    16,
+    16
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    8,
+    16
+  ],
+  "art": "res://asset/vegetation/biome-details/needle-tip/art.png",
+  "geometry": "res://asset/vegetation/biome-details/needle-tip/geometry.json",
+  "casts_shadow": false,
+  "contact_shadow": false,
+  "motion_mode": 0,
+  "physical_form": "flat",
+  "adaptive_resolution": false,
+  "region": "cold"
+}

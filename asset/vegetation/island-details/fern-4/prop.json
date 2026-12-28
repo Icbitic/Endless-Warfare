@@ -1,0 +1,24 @@
+{
+  "id": "detail:fern-4",
+  "kind": "fern",
+  "native_size": [
+    40,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "art": "res://asset/vegetation/island-details/fern-4/art.png",
+  "geometry": "res://asset/vegetation/island-details/fern-4/geometry.json",
+  "casts_shadow": true,
+  "contact_shadow": true,
+  "motion_mode": 0,
+  "physical_form": "plant",
+  "adaptive_resolution": false,
+  "submerged": false
+}
