@@ -69,14 +69,22 @@ func _run() -> void:
 	while renderer.world == world and Time.get_ticks_msec() < deadline: await process_frame
 	check(renderer.world != world and game.session.world == world, "a local visit keeps the session world")
 	check(menu.visible and menu._clock.text == "22:00" and not env.automatic_weather and renderer.weather.mode == "clear", "visit starts with the lamps on")
-	check(renderer.view_center_cell() == Vector2i(205,211), "camera frames the inn")
+	# The settlement can move and turn as the coastline changes. The inn
+	# has a clear five-cell span across its narrowest interior dimension.
+	var inn := renderer.view_center_cell()
+	check(menu._visit.current == menu._visit.MILL_COURT, "the first stop is Mill Court")
+	var on_floor := true
+	for y in range(inn.y - 2, inn.y + 3):
+		for x in range(inn.x - 2, inn.x + 3):
+			on_floor = on_floor and renderer.world.has_cell(x, y, WorldTypes.Layer.FLOOR)
+	check(on_floor, "camera frames the inn floor")
 	check(game.map.set_cell(5,5,WorldTypes.Tile.LAND) == ERR_UNCONFIGURED, "visits cannot send construction")
 	check(menu._places.visible and menu._stops.size() == menu._visit.PLACES.size() and menu._stops.size() == 10, "the local camera can compare all latitudes")
 	menu._seek(8 * 60 + 17)
 	menu._choose_weather("rain")
 	game.camera.teleport_to_cell(Vector2i(111,126))
 	_key(KEY_HOME)
-	check(game.camera.focus_cell() == Vector2i(205,211), "Home returns to the inn during the visit")
+	check(game.camera.focus_cell() == inn, "Home returns to the inn during the visit")
 	var previous_island = renderer.world
 	# A cancelled choice must not interrupt a later one or replace the real
 	# camera saved on arrival at the inn.

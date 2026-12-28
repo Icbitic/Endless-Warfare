@@ -6,15 +6,15 @@ extends CanvasLayer
 signal entered(success: bool)
 
 const MILL_COURT := 2
-# A production island and an offset from a generated building, from the
-# equator north to the ice. No map objects are added by the camera.
+# Each focus is in the unrotated plan. Sites without one show the whole
+# settlement. No map objects are added by the camera.
 const PLACES := [
 	{"name":"Indigo Yard", "region":"Equatorial", "seed":18, "island":7, "latitude":8,
 		"site":"indigo_yard", "focus":Vector2i(16,16), "width":64},
 	{"name":"Fruit Press", "region":"Subtropical", "seed":18, "island":5, "latitude":25,
 		"site":"fruit_press", "focus":Vector2i(16,15), "width":60},
 	{"name":"Mill Court", "region":"Temperate", "seed":18, "island":2, "latitude":45,
-		"site":"mill_court", "focus":Vector2i(9,7), "width":24},
+		"site":"mill_court", "focus":Vector2i(7,24), "width":32},
 	{"name":"Timber Post", "region":"Subpolar", "seed":18, "island":7, "latitude":61,
 		"site":"timber_post", "focus":Vector2i(17,13), "width":56},
 	{"name":"Storm Watch", "region":"Polar", "seed":41, "island":9, "latitude":76,
@@ -46,8 +46,16 @@ class Visit extends RefCounted:
 		var result := IslandTerrainGenerator.generate(recipe, place.seed, profile, ContentCatalog.built_in(), arch)
 		for site in result.report.ruins:
 			if site.blueprint != place.site: continue
-			focus = site.bounds.position + place.get("focus", site.bounds.size / 2)
-			if not place.has("focus"): span = site.bounds.size.y
+			var area: Rect2i = site.bounds
+			if place.has("focus"):
+				var size = area.size
+				if site.rotation % 2: size = Vector2i(size.y, size.x)
+				# The camera points to a grid intersection. A row of N cells
+				# has N + 1 intersections, including both of its edges.
+				focus = area.position + RuinBlueprints.rotate_cell(place.focus, size + Vector2i.ONE, site.rotation)
+			else:
+				focus = area.get_center()
+				span = area.size.y
 			island = result.world
 			island.island_survey = result.heights
 			island.climate_enabled = true
