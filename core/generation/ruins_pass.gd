@@ -1,78 +1,70 @@
 class_name RuinsPass
-extends RefCounted
+extends GenerationStage
 
-func generate(world: WorldData, context: TerrainGenerationContext) -> void:
+const Plan = preload("res://core/generation/settlement_plan.gd")
+const Network = preload("res://core/generation/settlement_network.gd")
+
+func _init() -> void:
+	super(&"ruins", [&"beaches"])
+
+func generate(run: TerrainGenerationRun) -> Array[Dictionary]:
+	var world = run.world
+	var context = run.context
 	if context.size < 96 or context.profile.ruin_density == 0.0 or context.profile.max_ruins == 0:
-		return
-	if not world.content.flag(WorldTypes.Tile.LAND, "supports_objects") or not world.content.flag(WorldTypes.Tile.LAND, "walkable"):
-		return
+		return []
+	if not world.content.has_flag(WorldTypes.Tile.LAND, ContentCatalog.Flag.SUPPORTS_OBJECTS) or not world.content.has_flag(WorldTypes.Tile.LAND, ContentCatalog.Flag.WALKABLE):
+		return []
 	var rng = context.random(31)
 	var target = roundi(context.land_cells / 16000.0 * context.profile.ruin_density * rng.randf_range(0.8, 1.2))
 	target = clampi(target, 1, context.profile.max_ruins)
-	var large = RuinBlueprints.large(context.seed_value) if context.size >= 192 else []
-	var small = RuinBlueprints.small(context.seed_value)
 	var islands = context.islands.filter(func(island): return island.cells >= 512)
 	var start_island = context.island_at(context.center)
 	islands.sort_custom(func(a, b):
 		if a.id == start_island or b.id == start_island:
 			return a.id == start_island
 		return a.cells > b.cells)
-	for _site in range(target):
-		# Prefer a landmark on the first site, with occasional larger later sites.
-		# Small layouts remain a fallback when the dry footprint cannot fit.
-		var regions = islands.filter(func(island): return not context.ruins.any(func(site): return site.island == island.id))
-		if _site == 0 and not islands.is_empty():
-			regions = [islands[0]]
-		elif regions.is_empty():
-			regions = islands
-		var room_for_landmark = regions.is_empty() or regions[0].cells >= 4500
-		var prefer_large = not large.is_empty() and (_site == 0 or rng.randf() < 0.4 and room_for_landmark)
-		var used = context.ruins.map(func(site): return site.blueprint)
-		var large_choices = large.filter(func(plan): return plan.id not in used)
-		var small_choices = small.filter(func(plan): return plan.id not in used)
-		if large_choices.is_empty():
-			large_choices = large
-		if small_choices.is_empty():
-			small_choices = small
-		for _attempt in range(96):
-			var pool: Array = large_choices if prefer_large and _attempt < 72 else small_choices
-			var blueprint: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
-			var rotation = rng.randi_range(0, 3)
-			var dimensions = Vector2i(blueprint.rows[0].length(), blueprint.rows.size())
-			if rotation % 2 == 1:
-				dimensions = Vector2i(dimensions.y, dimensions.x)
-			# Spread sites over substantial islands before adding more to one island.
-			var region = Rect2i(6, 6, context.size - 12, context.size - 12)
-			if not regions.is_empty():
-				# Spend half the bounded budget on the preferred island, then try
-				# other unused islands rather than omitting the site altogether.
-				var choice = 0 if _attempt < 48 else (1 + (_attempt - 48) / 16) % regions.size()
-				region = regions[choice].bounds
-			if region.size.x < dimensions.x + 6 or region.size.y < dimensions.y + 6:
-				continue
-			var origin = Vector2i(rng.randi_range(region.position.x + 3, region.end.x - dimensions.x - 3), rng.randi_range(region.position.y + 3, region.end.y - dimensions.y - 3))
-			var area = Rect2i(origin, dimensions)
-			if not _valid_site(context, area):
-				continue
-			var exits = _stamp(world, blueprint, area, rotation, rng)
-			for exit in exits:
-				exit.site = context.ruins.size()
-			context.ruin_path_exits.append_array(exits)
-			context.ruins.append({"blueprint": blueprint.id, "bounds": area, "rotation": rotation, "island": context.island_at(origin)})
-			break
+	if not islands.is_empty():
+		var itinerary = Network.itinerary(context, target)
+		for choices in itinerary:
+			var fit = Network.best_fit(run, islands.front(), choices, _valid_site, itinerary.size() > 1)
+			if fit.is_empty(): break
+			_place(run, fit.plan, fit.area, fit.rotation, fit, rng)
+	return context.ruins.duplicate(true)
+
+func _place(run: TerrainGenerationRun, blueprint: Dictionary, area: Rect2i, rotation: int, landing: Dictionary, rng: RandomNumberGenerator) -> void:
+	var context = run.context
+	var road = -1
+	if not context.ruin_path_exits.is_empty():
+		road = context.ruin_path_exits.front().tile
+	var exits = _stamp(run.world, blueprint, area, rotation, rng, road)
+	for exit in exits:
+		exit.site = context.ruins.size()
+	context.ruin_path_exits.append_array(exits)
+	var site = {"blueprint": blueprint.id, "bounds": area, "rotation": rotation, "island": context.island_at(area.position)}
+	if landing.has("landing"): site.landing = landing.landing
+	if blueprint.get("village", false): site.village = true
+	if blueprint.get("outpost", false): site.outpost = true
+	if blueprint.get("camp", false): site.camp = true
+	context.ruin_plans[blueprint.id] = blueprint
+	context.ruins.append(site)
 
 func _valid_site(context: TerrainGenerationContext, area: Rect2i) -> bool:
+	# Blocks in a town share a street.
+	var clearance = 3
 	for site in context.ruins:
-		if area.grow(context.profile.ruin_spacing / 2).intersects(site.bounds.grow(context.profile.ruin_spacing / 2)):
+		if site.has("landing") and area.grow(clearance).has_point(site.landing): return false
+		if area.grow(clearance).intersects(site.bounds.grow(clearance)):
 			return false
-	for y in range(area.position.y - 3, area.end.y + 3):
-		for x in range(area.position.x - 3, area.end.x + 3):
-			var pos = Vector2i(x, y)
-			if context.reserved(pos, 8) or not context.is_land(x, y):
-				return false
+	var buffer = area.grow(3)
+	if not Rect2i(0, 0, context.size, context.size).encloses(buffer): return false
+	var nearest = context.center.clamp(buffer.position, buffer.end - Vector2i.ONE)
+	if context.reserved(nearest, 8): return false
+	for y in range(buffer.position.y, buffer.end.y):
+		var start = y * context.size + buffer.position.x
+		if context.land.slice(start, start + buffer.size.x).has(0): return false
 	return true
 
-func _stamp(world: WorldData, blueprint: Dictionary, area: Rect2i, rotation: int, rng: RandomNumberGenerator) -> Array[Dictionary]:
+func _stamp(world: WorldData, blueprint: Dictionary, area: Rect2i, rotation: int, rng: RandomNumberGenerator, path_tile: int = -1) -> Array[Dictionary]:
 	var exits: Array[Dictionary] = []
 	var rows: Array = blueprint.rows
 	var width: int = rows[0].length()
@@ -81,10 +73,22 @@ func _stamp(world: WorldData, blueprint: Dictionary, area: Rect2i, rotation: int
 	var decay = rng.randf_range(range_values[0], range_values[1])
 	var floor_loss: float = blueprint.get("floor_loss", decay * 0.8)
 	var damage = _damage(rows, decay, floor_loss, rng)
-	var path_tile = WorldTypes.Tile.DIRT_ROAD if rng.randf() < 0.7 else WorldTypes.Tile.STONE_ROAD
+	var style: int = blueprint.get("finish", 0)
+	var decoration = Plan.dress(blueprint, damage, world.world_seed, rotation) if style else {}
+	var exposed: Dictionary[Vector2i, bool] = {}
+	for gap in [damage.walls, damage.floors]:
+		for at: Vector2i in gap:
+			if style:
+				for step in TerrainGenerationContext.NEIGHBORS: exposed[at + step] = true
+			else:
+				for dy in range(-2, 3):
+					for dx in range(-2, 3):
+						if dx * dx + dy * dy <= 5: exposed[at + Vector2i(dx, dy)] = true
+	if path_tile == -1:
+		path_tile = WorldTypes.Tile.DIRT_ROAD if rng.randf() < 0.7 else WorldTypes.Tile.STONE_ROAD
 	for y in range(height):
 		for x in range(width):
-			var offset = _rotate(Vector2i(x, y), Vector2i(width, height), rotation)
+			var offset = RuinBlueprints.rotate_cell(Vector2i(x, y), Vector2i(width, height), rotation)
 			var pos = area.position + offset
 			var mark: String = rows[y][x]
 			var local = Vector2i(x, y)
@@ -97,8 +101,11 @@ func _stamp(world: WorldData, blueprint: Dictionary, area: Rect2i, rotation: int
 						# Mostly intact floors keep rooms readable; damage is occasional wear.
 						var wear = rng.randf()
 						var tile = WorldTypes.Tile.CLEAN_FLOOR
-						if wear >= 0.9:
-							tile = WorldTypes.Tile.CRACKED_FLOOR if wear < 0.98 else WorldTypes.Tile.CRACKED_FLOOR2
+						var worn = exposed.has(local)
+						var patch = WorldTypes.coordinate_hash(WorldTypes.floor_div(pos.x,4),WorldTypes.floor_div(pos.y,4),world.world_seed+31279)
+						var rate = (.26 if patch%3 != 0 else .06) if worn else .004
+						if wear >= 1.0-rate:
+							tile = WorldTypes.Tile.CRACKED_FLOOR2 if wear > .985 and worn else WorldTypes.Tile.CRACKED_FLOOR
 						world.set_cell(pos.x, pos.y, WorldTypes.Layer.FLOOR, tile)
 				"=":
 					if not damage.fences.has(local):
@@ -108,11 +115,20 @@ func _stamp(world: WorldData, blueprint: Dictionary, area: Rect2i, rotation: int
 					world.set_cell(pos.x, pos.y, WorldTypes.Layer.PATH, path_tile)
 					var direction = _outward(Vector2i(x, y), Vector2i(width, height))
 					if direction != Vector2i.ZERO:
-						var next = _rotate(Vector2i(x, y) + direction, Vector2i(width, height), rotation)
+						var next = RuinBlueprints.rotate_cell(Vector2i(x, y) + direction, Vector2i(width, height), rotation)
 						exits.append({"position": pos, "direction": next - offset, "tile": path_tile})
+			if style:
+				var fixture: int = decoration.items.get(local, 0)
+				if mark in ["#", ".", "+", ":", "="] or fixture:
+					var coords = WorldData.chunk_at(pos)
+					var index = pos - coords * WorldTypes.CHUNK_SIZE
+					var finish: int = decoration.materials.get(local, style)
+					world.chunks[coords].decorate(index.y * WorldTypes.CHUNK_SIZE + index.x, finish, fixture)
 	return exits
 
 func _damage(rows: Array, decay: float, floor_loss: float, rng: RandomNumberGenerator) -> Dictionary:
+	if decay == 0.0 and floor_loss == 0.0:
+		return {"walls": {}, "floors": {}, "fences": {}}
 	var walls: Array[Vector2i] = []
 	var floors: Array[Vector2i] = []
 	var fences: Array[Vector2i] = []
@@ -175,10 +191,3 @@ func _outward(pos: Vector2i, dimensions: Vector2i) -> Vector2i:
 	if pos.y == dimensions.y - 1:
 		return Vector2i.DOWN
 	return Vector2i.ZERO
-
-func _rotate(pos: Vector2i, dimensions: Vector2i, turns: int) -> Vector2i:
-	match turns:
-		1: return Vector2i(dimensions.y - 1 - pos.y, pos.x)
-		2: return Vector2i(dimensions.x - 1 - pos.x, dimensions.y - 1 - pos.y)
-		3: return Vector2i(pos.y, dimensions.x - 1 - pos.x)
-	return pos

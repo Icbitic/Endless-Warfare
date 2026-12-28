@@ -21,6 +21,14 @@ const SMALL = [
 	]},
 ]
 
+# A gate and the cell just outside it must rotate about the same footprint.
+static func rotate_cell(pos: Vector2i, dimensions: Vector2i, turns: int) -> Vector2i:
+	match turns:
+		1: return Vector2i(dimensions.y - 1 - pos.y, pos.x)
+		2: return Vector2i(dimensions.x - 1 - pos.x, dimensions.y - 1 - pos.y)
+		3: return Vector2i(pos.y, dimensions.x - 1 - pos.x)
+	return pos
+
 static func small(variant: int = 0) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	result.assign(SMALL)

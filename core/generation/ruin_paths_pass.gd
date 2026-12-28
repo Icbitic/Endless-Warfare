@@ -1,5 +1,5 @@
 class_name RuinPathsPass
-extends RefCounted
+extends GenerationStage
 
 # Roads describe former traffic between real sites. A sparse spanning forest
 # avoids inventing destinations or adding cycles just to fill empty ground.
@@ -7,7 +7,12 @@ const NEARBY_SITES = 4
 const MAX_SITE_DISTANCE = 384.0
 const GATE_ATTEMPTS = 4
 
-func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary:
+func _init() -> void:
+	super(&"paths", [&"ruins"])
+
+func generate(run: TerrainGenerationRun) -> Dictionary:
+	var world = run.world
+	var context = run.context
 	var counts = {"trails": 0, "cells": 0, "connections": [], "search_cells": 0}
 	if context.ruins.size() < 2:
 		return counts
@@ -28,7 +33,9 @@ func generate(world: WorldData, context: TerrainGenerationContext) -> Dictionary
 			var route = planner.plan_connection(choice.first, choice.second)
 			if route.is_empty():
 				continue
-			var added = planner.paint(route)
+			var street = context.ruins[pair.a].get("village", false)
+			var finish = context.ruin_plans[context.ruins[pair.a].blueprint].finish if street else 0
+			var added = planner.paint(route, choice.first.tile if street else WorldTypes.Tile.DIRT_ROAD, finish)
 			var bounds = Rect2i(route[0], Vector2i.ONE)
 			for pos in route:
 				bounds = bounds.expand(pos)
