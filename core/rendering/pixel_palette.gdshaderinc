@@ -1,13 +1,11 @@
-vec3 preserve_atlas_palette(vec3 color) {
-	if (!OUTPUT_IS_SRGB) { return color; }
-	// Invert Compatibility's approximate sRGB conversion so the 3D pass keeps
-	// the native palette, including the dark pixels in authored bridge art.
-	vec3 target = pow((color + vec3(0.055)) / 1.055, vec3(2.4));
-	vec3 value = max(color, vec3(0.03));
-	for (int i = 0; i < 4; i++) {
-		vec3 actual = value * (value * (value * 0.305306011 + 0.682171111) + 0.012522878);
-		vec3 derivative = value * (value * 0.915918033 + 1.364342222) + 0.012522878;
-		value -= (actual - target) / derivative;
-	}
-	return max(value, vec3(0.0));
+#include "res://core/rendering/daylight_palette.gdshaderinc"
+// Authored pigment samples are sRGB. Packed mask textures cannot use the
+// source_color hint; decode their pigment regions explicitly for Forward+.
+vec3 palette_srgb_to_linear(vec3 color) {
+	return mix(color / 12.92, pow((color + vec3(0.055)) / 1.055, vec3(2.4)), step(vec3(0.04045), color));
 }
+
+vec3 palette_source(vec3 color) { return palette_srgb_to_linear(color); }
+// source_color textures and uniforms already contain linear RGB.
+vec3 palette_linear(vec3 color) { return color; }
+vec3 preserve_atlas_palette(vec3 color) { return color; }

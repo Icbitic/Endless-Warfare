@@ -24,7 +24,7 @@ func settle() -> void:
 
 func capture(seconds: float, debug: int = 0) -> Image:
 	renderer.set_animation_time(seconds)
-	renderer._set_environment_parameter("environment_debug", debug)
+	renderer.set_presentation_parameter("environment_debug", debug)
 	await process_frame
 	RenderingServer.force_draw(false)
 	var image = viewport.get_texture().get_image()
@@ -40,6 +40,46 @@ func changes(first: Image, second: Image, rect: Rect2i, shift: Vector2i = Vector
 
 func cell_rect(x: int, y: int, width: int, height: int) -> Rect2i:
 	return Rect2i(Vector2i(x, y) * 8 + Vector2i(16, 16), Vector2i(width, height) * 8)
+
+func check_weather_transition(cached: bool, seconds: float) -> void:
+	# At a fixed instant, a denser sky may gain cloud footprints but must not
+	# drag existing ones backwards along the wind path, even after a wrap.
+	renderer.set_presentation_parameter("cloud_cached_deformation", cached)
+	renderer.set_presentation_parameter("cloud_cover_reserve", 1.0)
+	renderer.set_presentation_parameter("cloud_cover_softness", 0.28)
+	var previous = PackedByteArray()
+	var gained = 0
+	var lost = 0
+	for step in range(1, 10):
+		renderer.set_presentation_parameter("cloud_coverage", step * 0.1)
+		var current = (await capture(seconds, 5)).get_data()
+		if not previous.is_empty():
+			for i in range(0, current.size(), 4):
+				gained += int(current[i] > previous[i])
+				lost += int(current[i] < previous[i])
+		previous = current
+	print("CLOUD_COVER cached=", cached, " gained=", gained, " lost=", lost)
+	check(gained > 500 and lost == 0, "increasing cover keeps cloud positions (cached %s, gained %d, lost %d)" % [cached, gained, lost])
+	renderer.set_presentation_parameter("cloud_cover_softness", 0.0)
+	renderer.set_presentation_parameter("cloud_cover_reserve", 0.0)
+	renderer.set_presentation_parameter("cloud_cached_deformation", false)
+	renderer.set_presentation_parameter("cloud_coverage", renderer.cloud_coverage)
+
+# Move the sun through the old low-angle clamp. A small step in altitude
+# should move the projected cloud a small fraction of its height.
+func check_sunrise() -> void:
+	var sky = renderer._foliage_pass
+	var previous = Vector2.ZERO
+	var biggest = 0.0
+	for i in range(35, 151):
+		var angle = deg_to_rad(i * 0.1)
+		var direction = Vector3(cos(angle), sin(angle), 0.0)
+		renderer.set_solar_direction(direction)
+		check(sky.sun_direction().is_equal_approx(direction), "cloud projection preserves the real sun")
+		var slope: Vector2 = sky.clouds.material.get_shader_parameter("cloud_sun_slope")
+		if i > 35: biggest = maxf(biggest, slope.distance_to(previous))
+		previous = slope
+	check(biggest < 0.03 and biggest > 0.001, "cloud shadows cross sunrise continuously")
 
 func _run() -> void:
 	var args = OS.get_cmdline_user_args()
@@ -92,17 +132,23 @@ func _run() -> void:
 	var pixels = cell_rect(5, 5, 54, 54)
 	var layer = renderer._foliage_pass.clouds
 	check(not layer.fields.is_empty(), "sky fields cover the visible world")
+	var submitted = 0
+	var total = 0
 	for field in layer.fields.values():
-		for batch in field.get_children():
-			check(batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "cloud bodies remain hidden and use actual 3D casting")
-			check(batch.multimesh in layer.instances, "sky fields share the family's mesh and instance buffer")
-	# Disabling the sun's shadow map removes all cloud effects. This catches
-	# fullscreen darkening, receiver noise masks and visible cloud artwork.
-	renderer._foliage_pass.sun.shadow_enabled = false
-	renderer.cloud_shadows = false
-	var no_map = await capture(0.0)
+		for family in range(field.get_child_count()):
+			var batch: MultiMeshInstance3D = field.get_child(family)
+			check(batch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "clouds only draw into their ground-shade viewport")
+			check(batch.multimesh.mesh == layer.instances[family].mesh, "sky fields share the family's mesh")
+			submitted += batch.multimesh.visible_instance_count
+			total += layer.instances[family].instance_count
+	check(submitted < total, "sky batches submit only clouds that could shade the camera")
+	print("CLOUD_SUBMISSION roots=", submitted, "/", total)
+	# The cloud mask belongs to its own viewport and survives disabling the
+	# tree and object shadow map.
 	renderer.cloud_shadows = true
-	check(no_map.get_data() == (await capture(0.0)).get_data(), "clouds have no effect without the real directional shadow map")
+	var with_sun_map = await capture(0.0, 5)
+	renderer._foliage_pass.sun.shadow_enabled = false
+	check(with_sun_map.get_data() == (await capture(0.0, 5)).get_data(), "cloud shade is independent of the directional shadow map")
 	renderer._foliage_pass.sun.shadow_enabled = true
 	renderer.cloud_shadows = false
 	var clear = await capture(0.0)
@@ -110,6 +156,31 @@ func _run() -> void:
 	renderer.cloud_shadows = true
 	var first = await capture(0.0)
 	first.save_png(directory.path_join("clouds-0.png"))
+	var compact_batches = {}
+	for field in layer.fields.values():
+		for family in range(field.get_child_count()):
+			var batch: MultiMeshInstance3D = field.get_child(family)
+			compact_batches[batch] = batch.multimesh
+			batch.multimesh = layer.instances[family]
+	RenderingServer.force_draw(false)
+	var all_roots = viewport.get_texture().get_image()
+	all_roots.convert(Image.FORMAT_RGBA8)
+	check(first.get_data() == all_roots.get_data(), "culling cloud roots preserves the visible shade exactly")
+	for batch in compact_batches: batch.multimesh = compact_batches[batch]
+	var density_mask = layer.get_texture().get_image()
+	var densities = {}
+	for y in range(density_mask.get_height()):
+		for x in range(density_mask.get_width()):
+			var pixel = density_mask.get_pixel(x, y)
+			var thickness = pixel.r - pixel.g
+			if thickness > 0.0: densities[roundi(thickness * 1024.0)] = true
+	check(densities.size() > 20, "clouds contain a continuous range of optical depths")
+	renderer.sun_energy = 0.0
+	var diffuse_only = await capture(0.0)
+	renderer.cloud_shadows = false
+	check(diffuse_only.get_data() == (await capture(0.0)).get_data(), "clouds leave diffuse-only lighting unchanged")
+	renderer.sun_energy = 1.0
+	renderer.cloud_shadows = true
 	var surfaces = [
 		["floor", cell_rect(8, 10, 12, 12)], ["water", cell_rect(25, 17, 12, 5)],
 		["mud", cell_rect(42, 10, 12, 12)], ["road", cell_rect(6, 27, 48, 1)],
@@ -146,64 +217,41 @@ func _run() -> void:
 	check(first.get_data() == (await capture(0.0)).get_data(), "terrain rebuilds retain cloud geometry and phase")
 	# Silhouette evolution must be real puff motion rather than only rigid drift.
 	# A zero direction removes translation without stopping the wind clock.
-	renderer._set_environment_parameter("cloud_direction", Vector2.ZERO)
-	var shape = await capture(0.0, 1)
-	var evolved = await capture(64.0, 1)
+	renderer.set_presentation_parameter("cloud_direction", Vector2.ZERO)
+	var shape = await capture(0.0, 5)
+	var evolved = await capture(64.0, 5)
 	shape.save_png(directory.path_join("cloud-shape-0.png"))
 	evolved.save_png(directory.path_join("cloud-shape-64.png"))
 	var shape_changes = changes(shape, evolved, pixels)
 	check(shape_changes > 100, "cloud puffs evolve coherently even when translation is isolated")
-	renderer._set_environment_parameter("cloud_direction", renderer.cloud_direction.normalized())
+	renderer.set_presentation_parameter("cloud_direction", renderer.cloud_direction.normalized())
 	renderer.cloud_speed = 16.0
-	var drift = await capture(0.0, 1)
-	var adjacent = changes(drift, await capture(0.05, 1), pixels)
+	var drift = await capture(0.0, 5)
+	var adjacent = changes(drift, await capture(0.05, 5), pixels)
 	check(adjacent > 0 and adjacent < 5000, "cloud motion uses continuous time while retaining native pixel edges")
 	print("CLOUD_EVOLUTION changed_shape_pixels=", shape_changes, "; adjacent_frame_pixels=", adjacent)
 	renderer.cloud_speed = 2.5
-	# Native shadow-map coverage is two pixel tones, shared with other objects.
+	# Cloud colour can darken lit sand and object shadows alike. Its motion
+	# leaves the actual directional shadow coverage unchanged.
 	renderer.procedural_grass = false
 	renderer.cloud_shadows = false
-	var ground_clear = await capture(0.0, 1)
+	var object_mask = await capture(0.0, 1)
 	renderer.cloud_shadows = true
-	var ground_shadow = await capture(0.0, 1)
-	ground_shadow.save_png(directory.path_join("cloud-shadow-map.png"))
-	var shadow_pixels = 0
-	var tones = {}
-	for y in range(96, 176):
-		for x in range(80, 168):
-			var value = ground_shadow.get_pixel(x, y).r
-			tones[roundi(value * 255)] = true
+	check(object_mask.get_data() == (await capture(0.0, 1)).get_data(), "clouds do not enter the object shadow buffer")
+	var cloud_mask = await capture(0.0, 5)
+	cloud_mask.save_png(directory.path_join("cloud-shadow-map.png"))
+	var shaded = 0
 	for y in range(56, 488):
 		for x in range(56, 488):
-			shadow_pixels += int(ground_shadow.get_pixel(x, y).r > 0.99 and ground_clear.get_pixel(x, y).r < 0.01)
-	print("CLOUD_FIELD cloud_shadow_pixels=", shadow_pixels, " floor_tones=", tones.keys())
-	check(shadow_pixels > 500 and shadow_pixels < 150000, "cloud silhouettes leave both sunny and shaded areas")
-	check(tones.size() <= 2, "cloud shadows retain the same crisp pixel palette as object shadows")
-	var lifted = 0
-	for time in range(0, 129, 16):
-		renderer.procedural_grass = false
-		var ground_frame = await capture(time, 1)
-		renderer.procedural_grass = true
-		var blade_shadow = await capture(time, 1)
-		var heights = await capture(time, 2)
-		var lit_leaves = 0
-		for y in range(248, 424):
-			for x in range(56, 480):
-				var color = heights.get_pixel(x, y)
-				if color.b < 0.99 or color.g > 0.01:
-					continue
-				var height = roundi(color.r * 16.0)
-				if height >= 3 and ground_frame.get_pixel(x, y + height).r > 0.99 and ground_clear.get_pixel(x, y + height).r < 0.01 and blade_shadow.get_pixel(x, y).r < 0.01:
-					lit_leaves += 1
-		lifted = maxi(lifted, lit_leaves)
-		if lifted > 5:
-			break
-	print("CLOUD_HEIGHT lit_leaves_over_cloud_shadow=", lifted)
-	check(lifted > 5, "the same cloud shadow map shades leaves at their actual height")
-	var mask = await capture(0.0, 1)
+			shaded += int(cloud_mask.get_pixel(x, y).r > 0.99)
+	check(shaded > 500 and shaded < 150000, "the cloud mask leaves both sunny and shaded areas")
+	renderer.set_animation_time(0.0)
+	renderer.set_presentation_parameter("environment_debug", 5)
+	await preload("res://tests/support/native_capture.gd").settle(self, renderer)
+	var mask = await capture(0.0, 5)
 	renderer.position += Vector2(13, 7)
-	await settle()
-	var pan_differences = changes(mask, await capture(0.0, 1), cell_rect(6, 6, 48, 48), Vector2i(13, 7))
+	await preload("res://tests/support/native_capture.gd").settle(self, renderer)
+	var pan_differences = changes(mask, await capture(0.0, 5), cell_rect(6, 6, 48, 48), Vector2i(13, 7))
 	print("CLOUD_PAN differing_edge_pixels=", pan_differences)
 	check(pan_differences < 800, "cloud shadows stay in world space while the camera moves")
 	renderer.position = Vector2(16, 16)
@@ -212,34 +260,43 @@ func _run() -> void:
 		renderer.scale = Vector2.ONE * zoom
 		renderer.position = Vector2(272, 272) - Vector2(256, 256) * zoom + Vector2(0.3, 0.7)
 		await settle()
-		var zoomed = await capture(4.0, 1)
+		var zoomed = await capture(4.0, 5)
 		renderer.refresh()
 		await settle()
-		check(zoomed.get_data() == (await capture(4.0, 1)).get_data(), "fractional zoom and rebuilds retain cloud shadow coverage")
+		check(zoomed.get_data() == (await capture(4.0, 5)).get_data(), "fractional zoom and rebuilds retain cloud shadow coverage")
 	renderer.scale = Vector2.ONE
 	renderer.position = Vector2(16, 16)
 	await settle()
-	var sun_before = await capture(0.0, 1)
+	var sun_before = await capture(0.0, 5)
 	renderer.sun_slope = Vector2(0.7, -0.8)
-	check(changes(sun_before, await capture(0.0, 1), pixels) > 500, "cloud silhouettes follow a changed sun direction")
+	check(changes(sun_before, await capture(0.0, 5), pixels) > 500, "cloud silhouettes follow a changed sun direction")
 	renderer.sun_slope = Vector2(-0.7, -0.8)
 	renderer.cloud_height = 96
-	check(changes(sun_before, await capture(0.0, 1), pixels) > 500, "cloud altitude changes the actual projected shadow")
+	check(changes(sun_before, await capture(0.0, 5), pixels) > 500, "cloud altitude changes the actual projected shadow")
 	renderer.cloud_height = 64
 	renderer.cloud_speed = 0.0
 	check((await capture(0.0)).get_data() == (await capture(16.0)).get_data(), "zero speed freezes cloud motion and shape")
 	renderer.cloud_speed = 2.5
 	renderer.environmental_animation = false
-	check((await capture(0.0, 1)).get_data() == (await capture(16.0, 1)).get_data(), "animation toggle freezes cloud geometry")
+	check((await capture(0.0, 5)).get_data() == (await capture(16.0, 5)).get_data(), "animation toggle freezes cloud geometry")
 	renderer.environmental_animation = true
+	# Compare actual cloud disable and zero coverage at the same camera and
+	# solar settings, after the preceding zoom and lighting checks.
+	renderer.cloud_shadows = false
+	var unclouded = await capture(0.0)
+	renderer.cloud_shadows = true
 	renderer.cloud_coverage = 0.0
-	check(clear.get_data() == (await capture(0.0)).get_data(), "zero coverage restores the original unclouded view exactly")
+	await preload("res://tests/support/native_capture.gd").settle(self, renderer)
+	check(unclouded.get_data() == (await capture(0.0)).get_data(), "zero coverage matches the unclouded view exactly")
 	renderer.cloud_coverage = 1.0
-	var original = await capture(0.0, 1)
+	await check_weather_transition(false, 105.183)
+	await check_weather_transition(true, 785.0)
+	var original = await capture(0.0, 5)
 	layer.bind_seed(30)
-	check(changes(original, await capture(0.0, 1), pixels) > 500, "different world seeds produce different cloud geometry")
+	check(changes(original, await capture(0.0, 5), pixels) > 500, "different world seeds produce different cloud geometry")
 	layer.bind_seed(29)
-	check(original.get_data() == (await capture(0.0, 1)).get_data(), "the same seed restores cloud geometry exactly")
+	check(original.get_data() == (await capture(0.0, 5)).get_data(), "the same seed restores cloud geometry exactly")
 	check(layer.fields.size() <= 4, "only nearby sky fields are retained")
+	check_sunrise()
 	print("CLOUD_RESULT: ", "PASS" if failures == 0 else "FAIL", "; ", directory)
 	quit(0 if failures == 0 else 1)
