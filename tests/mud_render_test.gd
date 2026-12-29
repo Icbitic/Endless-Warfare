@@ -265,7 +265,7 @@ func _check_chunk_seams() -> void:
 			var phase = rect.position.posmod(65536.0)
 			builder.quad(rect,region,Vector4(phase.x,phase.y,0,3),region)
 	var quad = MeshInstance3D.new()
-	quad.mesh = surface._make_surface(FoliageChunkBuilder.ground_arrays(builder.finish(), TerrainKernel.new()))
+	quad.mesh = surface._make_surface(FoliageChunkBuilder.ground_arrays(builder.finish(), RenderKernel.new()))
 	quad.material_override = surface.terrain_material
 	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	surface.scene.add_child(quad)

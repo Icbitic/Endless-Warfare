@@ -31,7 +31,7 @@ func _run() -> void:
 	var world = WorldData.new(0,99)
 	world.generation_info = {"version": TerrainGenerationProfile.VERSION,
 		"profile": TerrainGenerationProfile.new().snapshot(), "start": [0,0],
-		"streaming": ProceduralTerrain.descriptor()}
+		"streaming": true}
 	world.climate_enabled = true
 	renderer.scale = Vector2.ONE * float(view.size.x) / (WorldGeography.CIRCUMFERENCE * WorldTypes.CELL_SIZE)
 	renderer.environment.fixed_days = 0.5

@@ -32,14 +32,8 @@ func _initialize() -> void:
 	var polar = WorldClimate.sample(Vector2(WorldGeography.cell_at(0,81)),99,72.5)
 	check(polar.sea_ice > .95 and polar.forest == 0.0,"cold polar ocean freezes; trees stop at the climatic treeline")
 	check(absf(polar.sea_ice-WorldClimate.sample(Vector2(WorldGeography.cell_at(0,81)),99,72.51).sea_ice)<.01,"thermal storage suppresses hourly ice flicker")
-	var profile = TerrainGenerationProfile.new()
-	var a = WorldRegionPlanner.at(Vector2i.ZERO,99,profile)
-	var b = WorldRegionPlanner.at(Vector2i(32,0),99,profile)
-	check(a.id == b.id and a.center+Vector2i(width,0) == b.center,"regional identity and placement join across wrap")
-	var kernel = TerrainKernel.new()
-	for point in [Vector2i(half-16,0),Vector2i(-half+16,25000)]:
-		var a_height = kernel.call("elevation_grid",point,Vector2i.ONE,99,[],1)
-		var b_height = kernel.call("elevation_grid",point+Vector2i(width,0),Vector2i.ONE,99,[],1)
-		check(a_height == b_height,"native ocean basin joins across wrap")
+	for step in [1,4,8,16,256,1024]:
+		var copies = width / MapPages.span(step)
+		check(MapPages.key(Vector2i(copies-1,0),step) == MapPages.key(Vector2i(-1,0),step),"pages join at longitude wrap")
 	print("WORLD_GEOGRAPHY_RESULT: ","PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)

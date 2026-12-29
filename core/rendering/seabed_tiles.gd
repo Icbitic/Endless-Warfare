@@ -22,7 +22,7 @@ static func key(a: int, b: int, c: int, d: int) -> int:
 	return a + b * 3 + c * 9 + d * 27
 
 static func build(surface: PackedByteArray, elevations: PackedFloat32Array, ponds: PackedByteArray) -> PackedByteArray:
-	return TerrainKernel.new().seabed_tiles(surface, elevations, ponds)
+	return RenderKernel.new().seabed_tiles(surface, elevations, ponds)
 
 static func compile() -> Image:
 	# Flat, rounded sixteen-pixel tiles follow the land's dual-grid grammar. The

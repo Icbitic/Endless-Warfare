@@ -107,7 +107,7 @@ static func build(snapshot: WorldData, coords: Vector2i, visuals: TileVisuals, d
 		contacts.append(variant.contact)
 		shade.append(variant.ambient)
 	if poses.is_empty(): return PackedByteArray()
-	var kernel = TerrainKernel.new()
+	var kernel = RenderKernel.new()
 	var field = kernel.contact_masks(contacts, poses, PIXELS, MARGIN, 1, FoliageChunkBuilder.GROUND_SCALE)
 	var canopy = kernel.contact_masks(shade, poses, PIXELS, MARGIN, CANOPY_STRIDE, FoliageChunkBuilder.GROUND_SCALE)
 	if field.is_empty() and canopy.is_empty():

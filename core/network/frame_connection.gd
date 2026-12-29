@@ -9,7 +9,6 @@ var transport: StreamPeer
 var tls: StreamPeerTLS
 var _tls_options: TLSOptions
 var _tls_name = ""
-var _tls_server = false
 var _tls_started = false
 var _no_delay_set = false
 var closed = false
@@ -20,13 +19,12 @@ var _offset = 0
 var _queued = 0
 var last_activity = Time.get_ticks_msec()
 
-func _init(socket: StreamPeerTCP = null):
-	peer = socket if socket else StreamPeerTCP.new()
+func _init():
+	peer = StreamPeerTCP.new()
 	transport = peer
 
-func use_tls(options: TLSOptions, server: bool = false, common_name: String = ""):
+func use_tls(options: TLSOptions, common_name: String):
 	_tls_options = options
-	_tls_server = server
 	_tls_name = common_name
 	tls = StreamPeerTLS.new()
 
@@ -65,7 +63,7 @@ func poll() -> Array[Dictionary]:
 	if tls:
 		if not _tls_started:
 			_tls_started = true
-			var result = tls.accept_stream(peer, _tls_options) if _tls_server else tls.connect_to_stream(peer, _tls_name, _tls_options)
+			var result = tls.connect_to_stream(peer, _tls_name, _tls_options)
 			if result != OK:
 				close("TLS initialization failed")
 				return messages
@@ -95,12 +93,18 @@ func poll() -> Array[Dictionary]:
 		if _offset == frame.size():
 			_output.pop_front()
 			_offset = 0
-	var available = mini(transport.get_available_bytes(), MAX_FRAME)
-	if available > 0:
+	# TLS can expose a single record per read. Drain ready records up to
+	# the same byte budget, without waiting for another frame per chunk.
+	var read_budget = MAX_FRAME
+	for record in 64:
+		var available = mini(transport.get_available_bytes(),read_budget)
+		if available <= 0: break
 		var received = transport.get_data(available)
 		if received[0] != OK:
 			close("Socket read failed")
 			return messages
+		if received[1].is_empty(): break
+		read_budget -= received[1].size()
 		_input.append_array(received[1])
 		last_activity = Time.get_ticks_msec()
 		if not _no_delay_set:

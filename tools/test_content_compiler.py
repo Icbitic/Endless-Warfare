@@ -16,9 +16,10 @@ class ContentCompilerTest(unittest.TestCase):
         extra.update(value=value, id='test:meadow', key='TEST_MEADOW')
         extra['visual']['meadow_density'] = 0.4
         self.spec['tiles'].append(extra)
-        gd, cpp = compile_content(self.spec)
+        gd, cpp, rust = compile_content(self.spec)
         self.assertIn(f'TEST_MEADOW = {value}', gd)
         self.assertIn(f'TEST_MEADOW={value}', cpp)
+        self.assertIn('// TEST_MEADOW', rust)
         self.assertIn(f'"test:meadow": {value}', gd)
         self.assertIn(f'std::array<ContentRule, {value + 1}>', cpp)
 
@@ -28,21 +29,21 @@ class ContentCompilerTest(unittest.TestCase):
         self.assertEqual(before, compile_content(self.spec))
 
     def test_art_does_not_invalidate_generation_rules(self):
-        before, _ = compile_content(self.spec)
+        before, _, _ = compile_content(self.spec)
         self.spec['tiles'][0]['visual']['meadow_density'] = 0.5
-        after, _ = compile_content(self.spec)
+        after, _, _ = compile_content(self.spec)
         line = lambda text, key: next(row for row in text.splitlines() if row.startswith('const ' + key))
         self.assertNotEqual(line(before, 'FINGERPRINT'), line(after, 'FINGERPRINT'))
         self.assertEqual(line(before, 'RULES_HASH'), line(after, 'RULES_HASH'))
         self.spec['tiles'][0]['flags'].remove('walkable')
-        changed, _ = compile_content(self.spec)
+        changed, _, _ = compile_content(self.spec)
         self.assertNotEqual(line(after, 'RULES_HASH'), line(changed, 'RULES_HASH'))
 
     def test_new_object_reuses_or_authors_a_shadow_without_renderer_edits(self):
         extra = copy.deepcopy(self.spec['tiles'][8])
         extra.update(value=len(self.spec['tiles']), id='test:railing', key='TEST_RAILING')
         self.spec['tiles'].append(extra)
-        gd, _ = compile_content(self.spec)
+        gd, _, _ = compile_content(self.spec)
         self.assertIn('"shadow": "core:fence"', gd)
         self.spec['shadow_profiles']['test:railing'] = {
             'anchor': [4, 7], 'parts': [
@@ -50,14 +51,14 @@ class ContentCompilerTest(unittest.TestCase):
                 {'kind': 'connected_box', 'center': [2, 4, 0], 'size': [4, 1, 0.5]},
             ]}
         extra['visual']['shadow'] = 'test:railing'
-        gd, _ = compile_content(self.spec)
+        gd, _, _ = compile_content(self.spec)
         self.assertIn('"shadow": "test:railing"', gd)
         self.assertIn('"kind": "connected_box"', gd)
 
     def test_shadow_art_changes_contract_but_not_generation(self):
-        before, _ = compile_content(self.spec)
+        before, _, _ = compile_content(self.spec)
         self.spec['shadow_profiles']['core:fence']['parts'][1]['size'][1] *= 0.8
-        after, _ = compile_content(self.spec)
+        after, _, _ = compile_content(self.spec)
         line = lambda text, key: next(row for row in text.splitlines() if row.startswith('const ' + key))
         self.assertNotEqual(line(before, 'FINGERPRINT'), line(after, 'FINGERPRINT'))
         self.assertEqual(line(before, 'RULES_HASH'), line(after, 'RULES_HASH'))
@@ -66,7 +67,7 @@ class ContentCompilerTest(unittest.TestCase):
         extra = copy.deepcopy(self.spec['tiles'][10])
         extra.update(value=len(self.spec['tiles']), id='test:tree', key='TEST_TREE')
         self.spec['tiles'].append(extra)
-        gd, cpp = compile_content(self.spec)
+        gd, cpp, rust = compile_content(self.spec)
         self.assertIn('"mesh": "woodland:tree"', gd)
         self.assertIn(f'TEST_TREE={len(self.spec["tiles"]) - 1}', cpp)
         extra['visual']['shadow'] = 'core:dead_tree'

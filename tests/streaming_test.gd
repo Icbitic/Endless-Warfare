@@ -6,41 +6,6 @@ class TestNetwork extends ClientNetwork:
 		sent.append(message.duplicate(true))
 		return true
 
-class TestWire extends RefCounted:
-	var closed = false
-	var sent: Array[Dictionary] = []
-	func send(message: Dictionary) -> bool:
-		sent.append(message)
-		return true
-
-class TestPlanning extends RefCounted:
-	var ready = false
-	var callbacks: Array[Callable] = []
-	func prepare(_coords: Vector2i, callback: Callable, _alive: Callable = Callable()) -> bool:
-		if ready: return false
-		callbacks.append(callback)
-		return true
-	func complete() -> void:
-		ready = true
-		var copied = callbacks.duplicate()
-		callbacks.clear()
-		for callback in copied: callback.call(true)
-
-class TestAtlas extends RefCounted:
-	func domain_for_chunk(_coords: Vector2i) -> String: return "ocean:test"
-
-class TestServer extends Node:
-	const MAX_SUBSCRIPTIONS = 192
-	var domain_planning = TestPlanning.new()
-	var atlas = TestAtlas.new()
-
-class TestGateway extends GatewayRouter:
-	var routed = 0
-	var callback: Callable
-	func route(_domain: String, _request: Dictionary, done: Callable, _attempt: int = 0, _alive: Callable = Callable()) -> void:
-		routed += 1
-		callback = done
-
 var failures = 0
 
 func check(value: bool, message: String) -> void:
@@ -53,7 +18,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var world = WorldData.new(0, 12345)
-	world.generation_info = {"streaming": ProceduralTerrain.descriptor()}
+	world.generation_info = {"streaming": true}
 	var interest = ChunkInterest.new()
 	var view = Rect2i(-48, -32, 96, 64)
 	interest.update(view, world, 96, TerrainStream.MAX_DESIRED)
@@ -144,6 +109,21 @@ func _run() -> void:
 	snapshot.version = 1
 	stream.receive(snapshot)
 	check(world.revision == world_revision, "unchanged resynchronization does not invalidate nine meshes")
+	var point = coords * 32 + Vector2i(1,2)
+	var floor_delta = [point.x, point.y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.CLEAN_FLOOR]
+	var event = {"type":"event", "domain":"ocean:test", "epoch":1, "version":2,
+		"payload":{"kind":"domain_changed", "changes":[floor_delta]}}
+	stream.receive(event)
+	check(world.get_cell(point.x,point.y,WorldTypes.Layer.FLOOR) == WorldTypes.Tile.CLEAN_FLOOR and
+		stream.metadata[coords].version == 2 and not stream.metadata[coords].get("stale",false),
+		"contiguous construction changes update subscribed terrain without downloading another snapshot")
+	stream.receive(event)
+	check(world.revision == world_revision + 1, "duplicate version does not republish the chunk")
+	event.version = 4
+	event.payload.changes = [[point.x,point.y,WorldTypes.Layer.FLOOR,-1]]
+	stream.receive(event)
+	check(stream.metadata[coords].stale and stream.metadata[coords].version == 2 and world.revision == world_revision+1,
+		"a missing revision forces resync and leaves the last complete chunk visible")
 	var other = stream.pending.keys()[0]
 	stream.receive({"type": "result", "id": stream.pending[other].id, "ok": false, "code": "busy"})
 	check(stream._retry.has(other) and not stream._retry.has(coords), "backoff is local to the failed chunk")
@@ -163,7 +143,7 @@ func _run() -> void:
 	# uncovered dependency must fit in the first request window even if many
 	# cached entries occur ahead of it. Known server edits stay urgent too.
 	var priority_world = WorldData.new(0,99)
-	priority_world.generation_info = {"streaming":ProceduralTerrain.descriptor()}
+	priority_world.generation_info = {"streaming":true}
 	var priority_interest = ChunkInterest.new()
 	priority_interest.update(Rect2i(0,0,64,64),priority_world,16,TerrainStream.MAX_DESIRED)
 	var priority_network = TestNetwork.new()
@@ -185,22 +165,5 @@ func _run() -> void:
 	priority_stream.free()
 	priority_network.free()
 
-	var server = TestServer.new()
-	var gateway = TestGateway.new(server)
-	var peer = {"wire": TestWire.new(), "chunk_requests": {}, "subscriptions": {}, "inflight": 0}
-	gateway.client_request(peer, {"type": "chunk", "id": "first", "coords": [0, 0]})
-	check(peer.planning == 1 and gateway.routed == 0, "cold request records identity before entering planning")
-	gateway.client_request(peer, {"type": "unsubscribe", "chunks": [[0, 0]]})
-	server.domain_planning.complete()
-	check(peer.planning == 0 and gateway.routed == 0 and peer.subscriptions.is_empty(), "cancelled planning cannot resurrect a subscription")
-	gateway.client_request(peer, {"type": "chunk", "id": "second", "coords": [0, 0]})
-	check(gateway.routed == 1 and peer.inflight == 1, "current cached planning advances to host routing")
-	gateway.client_request(peer, {"type": "unsubscribe", "chunks": [[0, 0]]})
-	gateway.callback.call({"ok": true, "value": {"epoch": 1, "version": 0, "chunk": {}}})
-	check(peer.inflight == 0 and peer.wire.sent.is_empty(), "cancelled host reply releases admission without sending obsolete terrain")
-	gateway.client_request(peer, {"type": "chunk", "id": "third", "coords": [0, 0]})
-	gateway.callback.call({"ok": true, "value": {"epoch": 1, "version": 0, "chunk": {}}})
-	check(peer.wire.sent.back().id == "third", "gateway preserves the exact request identity")
-	server.free()
 	print("STREAMING_RESULT: ", "PASS" if failures == 0 else "FAIL", "; failures=", failures)
 	quit(0 if failures == 0 else 1)

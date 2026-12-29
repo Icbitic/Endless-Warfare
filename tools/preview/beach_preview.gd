@@ -45,7 +45,7 @@ func _run() -> void:
 			return
 		image.convert(Image.FORMAT_RGB8)
 		gallery.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i(index % 2, index / 2) * Vector2i(976, 656))
-		print("BEACH_PREVIEW: seed=", SEEDS[index], " ", fixture.report.beaches)
+		print("BEACH_PREVIEW: seed=", SEEDS[index], " land cells=", fixture.report.land_cells)
 	if gallery.save_png(directory.path_join("beach-gallery.png")) != OK:
 		quit(1)
 		return

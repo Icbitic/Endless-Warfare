@@ -10,6 +10,9 @@ uniform bool regional_chart = false;
 uniform bool wrapped_band = false;
 uniform bool ocean_basins = false;
 uniform sampler2D map_contours : filter_linear, repeat_disable;
+uniform sampler2D other_contours : filter_linear, repeat_disable;
+uniform vec4 other_chart = vec4(0.0,0.0,1.0,1.0);
+uniform float shore_mix = 0.0;
 uniform sampler2D world_basin : filter_linear, repeat_enable;
 const float WORLD_CIRCUMFERENCE = 786432.0;
 const float WORLD_HALF_HEIGHT = 98304.0;
@@ -117,9 +120,26 @@ vec3 world_map_climate(vec2 cell, vec4 field, vec3 water, vec2 native_point, vec
 	float forest = smoothstep(-12.0,-2.0,temperature)*mix(0.28,1.0,min(moisture/0.75,1.0));
 	forest *= 1.0-smoothstep(66.0,70.0,abs(lat));
 	vec2 globe = cell / vec2(WORLD_CIRCUMFERENCE,2.0*WORLD_HALF_HEIGHT);
-	float engraving = texture(map_contours,uv).r;
-	float scale = cell_stride*cell_pixels*float(textureSize(fields,0).x)/float(textureSize(map_contours,0).x);
-	float shore = (engraving-0.5)*12.0*scale;
+	// Each signed distance field spans six samples on either side of
+	// sea level. Register both surveys in cells before drawing one stroke.
+	float scale = cell_stride*cell_pixels;
+	float shore = (texture(map_contours,uv).r-0.5)*12.0*scale;
+	if (shore_mix > 0.0) {
+		vec2 relative = cell-other_chart.xy;
+		float stride = other_chart.z/float(textureSize(other_contours,0).x);
+		if (other_chart.z > WORLD_CIRCUMFERENCE) {
+			relative.x = mod(relative.x-stride,WORLD_CIRCUMFERENCE)+stride;
+		}
+		vec2 other_uv = relative/other_chart.zw;
+		float distance_px = (texture(other_contours,other_uv).r-0.5)*12.0*stride*cell_pixels;
+		if (all(greaterThanEqual(other_uv,vec2(0.0))) && all(lessThanEqual(other_uv,vec2(1.0)))) {
+			shore = mix(shore,distance_px,shore_mix);
+		}
+	}
+	// Correct the interpolated gradient at diagonals and tight inlets
+	// so the pen has the same screen width at every sample spacing.
+	float slope = length(vec2(dFdx(shore),dFdy(shore)));
+	shore /= clamp(slope,0.65,1.5);
 	if (backdrop_only || textureSize(map_contours,0).x == 1) { shore = field.a > 0.5 ? 10.0 : -10.0; }
 	float land = smoothstep(-0.46,0.46,shore);
 	float floe;
@@ -168,7 +188,7 @@ vec3 world_map_climate(vec2 cell, vec4 field, vec3 water, vec2 native_point, vec
 	vec3 ink = vec3(0.19,0.22,0.182);
 	vec3 ivory = vec3(0.98,0.919,0.746);
 	float nib = texture(water_noise,cell/256.0+phase).g;
-	float edge_width = 0.35+0.55*nib;
+	const float edge_width = 0.68;
 	float tide = smoothstep(0.12,1.7,-shore)*(1.0-smoothstep(1.0,4.4,-shore));
 	float bank = smoothstep(0.41,0.68,nib);
 	float washes = smoothstep(0.67,1.02,scale);

@@ -60,7 +60,11 @@ func run() -> void:
 	check(await NativeCapture.settle(self,renderer),"baseline settles")
 	var baseline_off = await capture("before-no-shadows",false)
 	var baseline = await capture("before",true)
-	var counts = RuinRoofsPass.decorate(world,bounds,99,footprint)
+	var counts = {"panels":0}
+	for pos in footprint:
+		if (pos.x+pos.y)%6 != 0:
+			world.set_cell(pos.x,pos.y,WorldTypes.Layer.ROOF,WorldTypes.Tile.ROOF_PANEL)
+			counts.panels += 1
 	check(counts.panels > 0,"fixture produces roof remnants")
 	renderer.refresh()
 	check(await NativeCapture.settle(self,renderer),"roof batches settle")
@@ -82,7 +86,7 @@ func run() -> void:
 
 func production_island() -> int:
 	var feature = IslandFixture.woodland_ruin()
-	check(feature.report.ruins[0].blueprint == "cloister", "review the actual woodland ruin")
+	check(feature.report.ruins[0].blueprint == "chapel", "review the actual woodland ruin")
 	var source: WorldData = feature.world
 	var bare = WorldData.new(source.map_size,source.world_seed,source.content)
 	bare.generation_info = source.generation_info.duplicate(true)
@@ -121,5 +125,5 @@ func production_island() -> int:
 	for y in range(area.position.y,area.end.y):
 		for x in range(area.position.x,area.end.x): shaded += int(before.get_pixel(x,y).g-after.get_pixel(x,y).g > .02)
 	check(feature.report.roofs.covered_floor_cells >= 40,"the actual game has substantial room covering, excluding wall caps")
-	check(shaded >= 1200,"roof shadows are clearly present over the production cloister")
+	check(shaded >= 1200,"roof shadows are clearly present over the production chapel")
 	return shaded

@@ -158,12 +158,12 @@ void without_flecks(std::array<uint8_t, tile_area> &pixels) {
 }
 }
 
-Vector2i TerrainKernel::island_landscape(Vector2i cell, int64_t seed, double height, int64_t coast, int64_t pool) {
+Vector2i RenderKernel::island_landscape(Vector2i cell, int64_t seed, double height, int64_t coast, int64_t pool) {
     const auto place = ew::districts::landscape_at(cell, seed, float(height), int(coast), int(pool));
     return Vector2i(place.district, place.bedrock());
 }
 
-Dictionary TerrainKernel::habitat_fields(Vector2i coords, const Array &chunks, int64_t map_size, bool overview) {
+Dictionary RenderKernel::habitat_fields(Vector2i coords, const Array &chunks, int64_t map_size, bool overview) {
     const Vector2i base = coords * 32 - Vector2i(32, 32);
     PackedInt32Array tiles, plants, tree_sum, tree_disk;
     PackedFloat32Array heights, crowns;
@@ -258,12 +258,12 @@ Dictionary TerrainKernel::habitat_fields(Vector2i coords, const Array &chunks, i
     return result;
 }
 
-double TerrainKernel::habitat_noise(Vector2i point, int64_t salt, int64_t period, int64_t seed) {
+double RenderKernel::habitat_noise(Vector2i point, int64_t salt, int64_t period, int64_t seed) {
     if (period < 1 || period > 65536) return 0;
     return soil_noise(point, salt, period, seed);
 }
 
-Dictionary TerrainKernel::habitat_samples(Vector2i base, int64_t seed, int64_t leaf_volume,
+Dictionary RenderKernel::habitat_samples(Vector2i base, int64_t seed, int64_t leaf_volume,
         const Dictionary &fields) {
     const PackedVector4Array climates = fields.get("climate", PackedVector4Array());
     if (!climates.is_empty() && climates.size() != climate_count) return {};
@@ -343,7 +343,7 @@ Dictionary TerrainKernel::habitat_samples(Vector2i base, int64_t seed, int64_t l
     return result;
 }
 
-Dictionary TerrainKernel::habitat_layout(Vector2i base, int64_t seed, int64_t leaf_volume,
+Dictionary RenderKernel::habitat_layout(Vector2i base, int64_t seed, int64_t leaf_volume,
         const Dictionary &fields, const Dictionary &samples, const PackedFloat64Array &trails) {
     const PackedVector4Array climates = fields.get("climate", PackedVector4Array());
     const PackedFloat64Array geology = samples.get("geology", PackedFloat64Array());
@@ -533,7 +533,7 @@ Dictionary TerrainKernel::habitat_layout(Vector2i base, int64_t seed, int64_t le
     return result;
 }
 
-PackedInt32Array TerrainKernel::habitat_sites(Vector2i base, int64_t salt, int64_t halo, int64_t nest_period,
+PackedInt32Array RenderKernel::habitat_sites(Vector2i base, int64_t salt, int64_t halo, int64_t nest_period,
         const PackedInt32Array &tiles, const PackedInt32Array &plants,
         const PackedByteArray &kinds, const PackedByteArray &coast, const PackedByteArray &pools,
         const PackedByteArray &banks, const PackedByteArray &bodies) {
@@ -570,7 +570,7 @@ PackedInt32Array TerrainKernel::habitat_sites(Vector2i base, int64_t salt, int64
 // A chart texel covers 4x4 cells. Fold the exact walk pigments and normals
 // into the same arrays that receive roofs, paths and canopy cover. Sand and
 // deep water chunks don't need a habitat survey.
-PackedColorArray TerrainKernel::overview_ground(const PackedInt32Array &terrain, const PackedByteArray &kinds,
+PackedColorArray RenderKernel::overview_ground(const PackedInt32Array &terrain, const PackedByteArray &kinds,
         const PackedVector4Array &relief, const PackedColorArray &palette, double ground_scale) {
     constexpr int chunk = grid / 3, stride = 4, samples = chunk / stride, plane = samples * samples;
     if (terrain.size() != chunk * chunk || ground_scale <= 0.0) return {};
@@ -610,7 +610,7 @@ PackedColorArray TerrainKernel::overview_ground(const PackedInt32Array &terrain,
     return result;
 }
 
-PackedByteArray TerrainKernel::habitat_texture(Vector2i origin, const PackedByteArray &kinds,
+PackedByteArray RenderKernel::habitat_texture(Vector2i origin, const PackedByteArray &kinds,
         const PackedVector2Array &slopes, const Array &coverage, bool compact) {
     if (kinds.size() != kind_side * kind_side || slopes.size() != field * field || coverage.size() != 16) return {};
     std::array<std::vector<PackedByteArray>, 16> masks;
@@ -668,7 +668,7 @@ PackedByteArray TerrainKernel::habitat_texture(Vector2i origin, const PackedByte
 // Keep rainfall exact at the native texel. Falling snow spreads in a wider
 // cone. Two nested footprints give it a dense core and a thin windblown rim.
 // The longest reach, including the edge normal, fits inside one spare cell.
-PackedByteArray TerrainKernel::roof_shelter(PackedByteArray pixels, const Array &boxes) {
+PackedByteArray RenderKernel::roof_shelter(PackedByteArray pixels, const Array &boxes) {
     if (pixels.size() != side * (side + field) * 4 || boxes.is_empty()) return pixels;
     const Rect2i tile(0, 0, side, side);
     Rect2i bounds;
@@ -730,7 +730,7 @@ PackedByteArray TerrainKernel::roof_shelter(PackedByteArray pixels, const Array 
 // its incident direction or scatters. Closed faces return some of the
 // light to the room. An open edge loses that energy to the exterior.
 // Accumulate the lamp and hearth bands in a fixed order for shared seams.
-PackedVector2Array TerrainKernel::room_bounce(const PackedInt32Array &links, const PackedVector2Array &sources,
+PackedVector2Array RenderKernel::room_bounce(const PackedInt32Array &links, const PackedVector2Array &sources,
                                                const PackedByteArray &covered, int64_t steps, int64_t outside) {
     const int64_t count = links.size() / 4;
     if (count * 4 != links.size() || covered.size() != count || sources.size() > count || steps < 0 || steps > 64 || outside >= 0) return {};

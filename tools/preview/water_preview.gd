@@ -35,17 +35,12 @@ func _run() -> void:
 		push_error("Water preview seed must contain an enclosed pond")
 		quit(1)
 		return
-	# Island decoration fixtures deliberately omit elevation. Review the actual
-	# streamed world so ocean colour and surf use production bathymetry, rather
-	# than a shore-distance depth estimate or the fixture's local coordinates.
-	for key in focuses:
-		focuses[key] += fixture.recipe.bounds.position
 	for arg in args:
 		if arg.begins_with("--coast="):
 			var xy = arg.trim_prefix("--coast=").split(",")
 			if xy.size() == 2:
 				focuses.coast = Vector2i(xy[0].to_int(), xy[1].to_int())
-	var world = _streamed_world(focuses)
+	var world = fixture.world
 	if world == null:
 		quit(1)
 		return
@@ -100,24 +95,6 @@ func _run() -> void:
 			return
 	print("WATER_PREVIEW_RESULT: PASS; seed=", seed_value, "; coast=", focuses.coast, "; pond=", focuses.pond, "; ", ProjectSettings.globalize_path(directory))
 	quit()
-
-func _streamed_world(focuses: Dictionary) -> WorldData:
-	var world = WorldData.new(0, seed_value)
-	world.generation_info = {"streaming": ProceduralTerrain.descriptor()}
-	for focus: Vector2i in focuses.values():
-		var first = ProceduralTerrain.region_at(focus - Vector2i.ONE * 160)
-		var last = ProceduralTerrain.region_at(focus + Vector2i.ONE * 160)
-		for y in range(first.y, last.y + 1):
-			for x in range(first.x, last.x + 1):
-				var coords = Vector2i(x, y)
-				if world.is_area_loaded(ProceduralTerrain.region_rect(coords)):
-					continue
-				var generated = OceanTerrain.generate_region(coords, seed_value, TerrainGenerationProfile.new(), world.content)
-				if generated.error != OK:
-					push_error("Water preview region generation failed")
-					return null
-				RegionFixture.install(world, generated)
-	return world
 
 func _panel(canvas: SubViewport, position: Vector2, world: WorldData, focus: Vector2i, zoom: float, title: String) -> void:
 	var view = SubViewport.new()

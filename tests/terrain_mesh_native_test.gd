@@ -11,7 +11,7 @@ func compare(world: WorldData, coords: Vector2i, visuals: TileVisuals) -> void:
 	job.snapshot = world.capture_region(coords)
 	job.visuals = visuals
 	job.cells.append(job._flatten_layer(coords*32,0))
-	job.water = WaterSurfaceBuilder.build(job.snapshot,coords,TerrainKernel.new())
+	job.water = WaterSurfaceBuilder.build(job.snapshot,coords,RenderKernel.new())
 	for i in range(job.water.profiles.size()): job.water.profiles[i] = WorldTypes.coordinate_hash(i,coords.x,coords.y)&1
 	var actual = ChunkMeshBuffer.new()
 	var expected = ChunkMeshBuffer.new()

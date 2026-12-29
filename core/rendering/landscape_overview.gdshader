@@ -38,6 +38,7 @@ uniform sampler2D tree_palette : filter_nearest, repeat_disable;
 uniform float cell_pixels = 1.0;
 uniform float map_span = 0.0;
 uniform float layer_opacity = 1.0;
+uniform bool exposed_border = false;
 uniform vec3 sun_colour = vec3(1.0);
 uniform float sun_energy = 1.0;
 uniform float ambient_fill = 1.0;
@@ -445,6 +446,12 @@ void fragment() {
 		float planetary = smoothstep(550.0,1420.0,map_span);
 		if (planetary > 0.0) { COLOR.rgb = mix(COLOR.rgb,world_map_climate(geographic_cell,field,open_water,native_point,map_uv),planetary); }
 	}
+	}
+	// A fast zoom can outrun even the outermost downloaded samples.
+	// Soften only the exposed survey boundary over the resident atlas.
+	if (exposed_border) {
+		vec2 edge = min(map_uv,1.0-map_uv)*vec2(textureSize(fields,0));
+		COLOR.a *= smoothstep(0.0,32.0,min(edge.x,edge.y)*cell_stride*cell_pixels);
 	}
 	COLOR.a *= layer_opacity;
 }

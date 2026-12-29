@@ -17,7 +17,7 @@ func _run() -> void:
 	renderer.set_process(false)
 	view.add_child(renderer)
 	var world = WorldData.new(0,99)
-	world.generation_info = {"streaming":ProceduralTerrain.descriptor()}
+	world.generation_info = {"streaming":true}
 	renderer.scale = Vector2.ONE*.01
 	renderer.bind_world(world)
 	var initial = renderer.terrain_interest()

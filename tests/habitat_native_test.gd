@@ -141,7 +141,7 @@ func check_climate() -> void:
 
 func _run() -> void:
 	check_climate()
-	var kernel = TerrainKernel.new()
+	var kernel = RenderKernel.new()
 	check(kernel.habitat_samples(Vector2i.ZERO,99,2,{}).is_empty(),"malformed native inputs are rejected")
 	check(kernel.habitat_layout(Vector2i.ZERO,99,2,{},{},PackedFloat64Array()).is_empty(),"malformed material layout inputs are rejected")
 	for p in [Vector2i.ZERO,Vector2i(-10,-32),Vector2i(33554368,-33554432),Vector2i(-750000000,314159264)]:

@@ -106,7 +106,7 @@ func _springs() -> void:
 	check(world.chunks.size() == 2, "no terrain requested by spring panning")
 
 func _camps() -> void:
-	const Camps = preload("res://core/generation/field_camps.gd")
+	var camps = JSON.parse_string(FileAccess.get_file_as_string("res://crates/terrain/data/sites.json"))
 	const Weather = preload("res://game_world/rendering/world_weather.gd").PRESETS
 	const SIDE = WorldTypes.CHUNK_SIZE
 	var world := WorldData.new(0)
@@ -117,17 +117,19 @@ func _camps() -> void:
 		world.install_chunk(Vector2i(x, 0), chunk)
 	var west: WorldChunkData = world.chunks[Vector2i.LEFT]
 	var east: WorldChunkData = world.chunks[Vector2i.ZERO]
-	for plan in [Camps.chart_camp(1), Camps.signal_camp(2), Camps.field_press(3), Camps.cutters_camp(4),
-			Camps.tide_camp(5), Camps.shade_camp(6), Camps.ice_camp(7), Camps.pilgrim_camp(8)]:
+	for name in ["chart_camp","signal_camp","field_press","cutters_camp","tide_camp","shade_camp","ice_camp","pilgrim_camp"]:
 		west.settlement.clear()
 		east.settlement.clear()
-		for cell: Vector2i in plan.fixtures:
-			var p := cell - Vector2i(7, 0)
+		var plan = camps[name].variants[0]
+		var width = int(plan.size[0])
+		for cell in plan.cells:
+			if cell[2] <= Art.YARD: continue
+			var p = Vector2i(int(cell[0]) % width - 7,int(cell[0])/width)
 			var piece: WorldChunkData = world.chunks[WorldData.chunk_at(p)]
-			piece.decorate(p.y * SIDE + posmod(p.x, SIDE), Art.Finish.NONE, Art.exterior_id(plan.fixtures[cell]))
+			piece.decorate(p.y * SIDE + posmod(p.x,SIDE),Art.Finish.NONE,int(cell[2]))
 		var place := Listener.surroundings(world, Vector2i(0, 6))
-		check(place.site == Listener.Site.CAMP and place.hearth == 0.0, plan.id + " has its own music and a cold fire ring")
-		check((place.canvas > 0.0) == (plan.id != "shade_camp"), "only canvas tents drum in rain at " + plan.id)
+		check(place.site == Listener.Site.CAMP and place.hearth == 0.0, name + " has its own music and a cold fire ring")
+		check((place.canvas > 0.0) == (name != "shade_camp"), "only canvas tents drum in rain at " + name)
 	# The marker and tent in the last camp straddle the western chunk boundary.
 	var pole := Vector2i(-3, 6)
 	var near := Listener.surroundings(world, pole)

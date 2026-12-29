@@ -1,0 +1,30 @@
+[package]
+name = "ew-server"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+
+[dependencies]
+ew-terrain = { path = "../terrain" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow = "1"
+rustix = {version="1",features=["process"]}
+thiserror.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "signal", "time"] }
+tokio-postgres = { version = "0.7", features = ["with-serde_json-1"] }
+deadpool-postgres = "0.14"
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12", "ring"] }
+tokio-postgres-rustls = { version = "0.13", default-features = false }
+sha2 = "0.10"
+subtle = "2"
+base64 = "0.22"
+zstd = "0.13"
+getrandom = "0.3"
+lru = "0.16"
+hex = "0.4"
+tokio-util = { version = "0.7", features = ["rt"] }
+
+[lints]
+workspace = true

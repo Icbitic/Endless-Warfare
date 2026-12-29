@@ -26,28 +26,34 @@ maps with light sources. See [object lighting](OBJECT_LIGHTING.md).
 
 ## Zoom coverage
 
-The procedural ocean uses a chart at sample strides of 16 cells and above.
-It samples the seeded archipelago relief without constructing terrain chunks
-or solving island ownership. Coastlines at these scales are approximate.
-The launcher prepares three complete maps at 256, 512 and 1024 cells per
-sample before revealing the island. Each wraps at the date line and shares
-a 768×192 ocean depth texture. At startup one pool job and one low-priority
-helper work on alternating regions, leaving a pool worker free for the
-loading screen. Each region owns its noise sources and elevation buffer.
-The job joins the helper and assembles patches in plan order. Cancelling
-a world discards unfinished maps.
+The Rust gateway supplies [multiresolution pages](TERRAIN_GENERATION.md).
+Local play prepares charts at strides of 256, 512 and 1024 cells alongside
+the home island. The three views wrap around the date line and share the
+same 768×192 depth field. Only compressed world pages and the depth field
+are retained on disk. At most three cached pages are read per frame.
 
-The first survey saves all five regional levels from 64 through 1024 in
-`user://charts`. The chart cache has a 52 MiB limit and the closer coastal
-cache has a separate 24 MiB limit. Detailed terrain and edits take over
-closer in. At strides 4 and 8 the
-renderer keeps the sampled depth grid alongside the coastal mask so depths
-beyond the mask's 256-unit range still affect the water color.
+The client requests up to five geographic pages at a time. Panning looks
+ahead by half a page when there is spare capacity. A 48 MiB memory cache
+bounds the raw geographic data independently of mesh and texture budgets.
+A job retains completed pages until its viewport is ready for publication.
+At strides 4 and 8 the renderer keeps the sampled depth grid alongside
+the coastal mask so depths beyond the mask's 256-unit range still affect
+the water color.
 
-Completed maps stay visible while replacements prepare. A hidden 400-cell map
-warms during detail rendering, and up to six completed maps support revisits.
-A close ocean camera prepares at least 400×250 cells. It can move while
-the inner 200×125 cells and the visible area fit inside the prepared field.
+While zooming, the client keeps the current survey registered to its world
+coordinates. It uses the outer samples from the same downloaded pages and
+looks for a cached parent before exposing the global atlas in the margins.
+Near a zoom threshold, an idle connection can request one page at a time
+from the next wider level. This never requests speculative gameplay chunks.
+The overview reports a settled view only when the requested scale covers
+the screen. A wheel reversal cancels a redundant expansion.
+
+Adjacent surveys interpolate their signed distances to sea level before
+the shader strokes the shoreline. This keeps one line through the handoff.
+The local graphics test `chart_zoom_test` pauses page delivery, checks the
+island and the water channel, measures the ink across the south beach and
+compares the returned frame with the starting frame.
+
 A wider view can use the same map with its individual trees turned off.
 Returning to a closer view still requires individual trees. Terrain
 revisions invalidate both representations together. The original-pixel
@@ -192,8 +198,8 @@ adjacent fields are compiled once by `TerrainTransitionMasks.for_ground()`.
 The shore, floor, mud and path atlases keep their own edge pixels.
 
 New views publish geographic coverage before habitat paint and decoration.
-Close procedural coverage uses the same composed island/pond heights as
-streamed terrain; distant maps use the shared regional fields. Small finite
+Close pages use the same signed island and pond heights as gameplay
+chunks. Distant pages aggregate the server's regional survey. Small finite
 islands retain a whole-island map so a fast local pan cannot leave its guard
 and expose a rectangle of sea. Provisional coverage preserves authoritative
 tile overrides and remains separate from simulation state. Returning to detail
@@ -201,7 +207,7 @@ restores ordinary chunk interest and rendering.
 
 The signed height encoding preserves land/water classification through the
 float-to-RGBA8 conversion, including shallow positive heights and reclaimed
-land. Partial surface stencils remain transparent where a procedural neighbour
+land. Partial surface stencils remain transparent where a streamed neighbour
 has not arrived; missing finite-island ocean chunks retain their distinct known
 water semantics. `overview_coverage_test` compares provisional classification
 with actual generated cells, `overview_surface_test` checks partial stencils,
@@ -210,6 +216,35 @@ and `streaming_geography_test` captures a cross-island jump with slow uploads.
 Native extension resource construction is guarded for worker use. The native
 build disables godot-cpp hot reload to avoid shared thread-binding lifetime
 races. Worker stress and raster/reference parity checks protect these rules.
+
+## Local streaming measurements
+
+This run used the release Rust services, PostgreSQL, two gateways and three
+simulation hosts on one Apple M2 machine. Godot 4.8 rendered a 1280×800
+Metal window over loopback TLS. The connected client panned for 120 frames
+per width after the view settled. Figures below come from one run.
+
+| Visible width in cells | Median frame (ms) | 95th percentile (ms) |
+| ---: | ---: | ---: |
+| 64 | 16.67 | 17.99 |
+| 400 | 16.67 | 18.04 |
+| 1,200 | 16.66 | 18.04 |
+| 1,400 | 16.67 | 18.27 |
+| 6,000 | 16.66 | 18.36 |
+| 120,000 | 16.66 | 18.33 |
+
+A cold camera jump took 1.30 s for visible terrain and 1.90 s through
+mesh readiness. The initial survey received 269 pages with 3.10 MB of
+encoded payloads. After reconnecting, the six-width sweep received 169 pages
+with 3.57 MB of payloads and recorded 893 page cache hits. The test also
+reversed zoom across the 1,280-cell boundary before the 1,400-cell sample.
+That transition is checked for chart coverage and excluded from the timing
+of settled panning. The payload counts
+exclude JSON envelopes, TLS, gameplay chunks and other traffic. The test
+does not measure internet latency or establish a minimum frame rate.
+
+Reproduce with `python3 tools/test_cluster.py --tls --visual`. Look for
+`MAP_STREAMING`, `CAMERA_STREAMING` and `PAN` in the client log.
 
 ## Reproduce measurements
 
@@ -372,9 +407,7 @@ order. Completely open ocean skips shore decoration scans only when the full
 data halo contains neither land nor freshwater. None of these paths changes
 the authored pixels, root positions, geometry or light-dependent calculations.
 `habitat_native_test` compares the original independent algorithm, signed remote
-addresses, finite edges and every packed native ground pixel. World generation
-keeps its existing version and output: this optimization changes execution,
-not terrain rules or random draws.
+addresses, finite edges and every packed native ground pixel. The test covers visual habitat paint applied after terrain delivery.
 
 Categorical ground materials, shoreline clearances and ruin/path proximity are
 batched over each job's immutable halo. Sparse trail footprints evaluate the
@@ -400,7 +433,7 @@ python3 tools/benchmark_destination.py --output builds/destination-no-prefetch -
 ```
 
 The benchmark launches private PostgreSQL, a gateway, a simulation host and the
-production Forward+ client. It selects a wooded destination in another region
+production Forward+ client. It selects an island destination in another region
 in a separate process, then zooms out, moves there and zooms in. Reports separate
 visible terrain arrival, native presentation readiness and all background work
 settling. Native readiness includes the active prefetch chunks' receiver fades;
@@ -413,7 +446,7 @@ The reference must use the same target, viewport, sun and animation settings.
 The validator writes a result record and log for every check under
 `builds/validation/`. It reports all failures rather than stopping after the
 first outdated fixture. Pushes and pull requests check repository boundaries,
-generated contracts and native code with sanitizers. Manual runs of
+generated contracts and the Rust workspace against PostgreSQL. Manual runs of
 **Correctness** also test headless Godot and a private multiplayer cluster.
 Run graphics tests and frame-time benchmarks locally on the target hardware.
 
@@ -432,7 +465,7 @@ batch arrays, then uploads them and handles lighting at runtime. Builds run
 `baked_catalog_test` compares loaded surfaces with freshly prepared geometry
 and checks material ownership between renderers.
 
-Strategic map pages are independent of detailed terrain demand. Only edited
-chunks need patched procedural baselines; immutable patch caches are bounded.
+Strategic map pages are independent of detailed terrain demand. Edits overlay
+immutable server pages. Page caches have independent bounds.
 Server revision checks avoid retransmitting unchanged map windows. Measure map
 snapshot freshness separately from initial geographic coverage.

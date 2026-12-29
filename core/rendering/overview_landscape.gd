@@ -1,8 +1,7 @@
 class_name OverviewLandscape
 extends RefCounted
 
-# Summaries use actual planting when available. Unloaded distant islands use
-# the same woodland density field without constructing individual trees.
+# Render the authoritative material and planting fields.
 # One field sample covers 4x4 cells; chunk grids retain cross-border crowns.
 const STRIDE = 4
 const GRID = WorldTypes.CHUNK_SIZE / STRIDE
@@ -18,7 +17,6 @@ static func _field_cost(levels: Array) -> int:
 		for field in level.values(): count += field.size()
 	return count
 
-static var _cache = GenerationCache.new(1000000, _field_cost)
 
 # Loaded summaries retain their exact pigments. Keys include the identities and
 # revisions of all nine dependency chunks, so edits and streamed replacements
@@ -41,49 +39,6 @@ static func known_fields(chunks: Dictionary, seed_value: int, identity: String =
 		var result = mip_chain(from_chunks(chunks,seed_value,climate))
 		GenerationCache.freeze(result)
 		return result)
-
-static var _far_cache = GenerationCache.new(500000, func(value):
-	var cost = 0
-	for level in value: cost += level.size() * GRID * GRID * CHANNELS
-	return cost)
-
-static func island(recipe: Dictionary, seed_value: int, profile: TerrainGenerationProfile, region: Dictionary, coarse: bool = false, climate_enabled: bool = true) -> Array:
-	var climate = {"enabled":climate_enabled,"offset":recipe.get("habitat_origin",recipe.bounds.position),
-		"seed":seed_value,"size":recipe.bounds.size.x}
-	var key = JSON.stringify([TerrainGenerationProfile.VERSION, seed_value, recipe.id, recipe.seed, profile.snapshot(), TREE_SCALE, climate])
-	var content = ContentCatalog.built_in()
-	if coarse and OceanTerrain.cached_island(recipe, seed_value, profile, content).is_empty():
-		return _far_cache.get_or_build(key, func():
-			var adjusted = profile.copy()
-			var normals = WorldClimate.normals(Vector2(climate.offset + recipe.bounds.size / 2), seed_value)
-			if climate_enabled:
-				WorldClimate.planting_profile(adjusted, normals)
-			else:
-				adjusted.tree_density *= WorldClimate.normals(Vector2(recipe.bounds.get_center()),seed_value).forest
-			var geometry = IslandGeometry.generate(recipe, seed_value, adjusted, region)
-			if climate_enabled: geometry.context.climate = normals
-			var palette = IslandGround.geographic_palette(climate.offset+recipe.bounds.size/2,seed_value) if climate_enabled else PackedColorArray(IslandGround.PALETTE)
-			var result = mip_chain(_stand_proxy(geometry.context, geometry.heights, seed_value, palette, climate))
-			GenerationCache.freeze(result)
-			return result)
-	return _cache.get_or_build(key, func():
-		var baseline = OceanTerrain.island_baseline(recipe, seed_value, profile, ContentCatalog.built_in(), region)
-		var result = mip_chain(from_chunks(baseline.chunks, seed_value, climate))
-		GenerationCache.freeze(result)
-		return result)
-
-static func _stand_proxy(context: TerrainGenerationContext, heights: PackedFloat32Array, seed_value: int, palette = IslandGround.PALETTE, climate: Dictionary = {}) -> Dictionary:
-	var woodland = WoodlandDistribution.new(context)
-	var habitat: Dictionary = TerrainKernel.new().call("overview_shores",Vector2i.ONE * context.size,context.land,context.ocean_water())
-	var source = woodland.stand_parameters(context)
-	if climate.get("enabled",false):
-		source.district_origin = climate.offset
-		source.district_cold = context.climate.region >= WorldClimate.Region.COLD
-		source.district_stands = true
-	source.merge({"heights": heights, "coast": habitat.coast_distance, "pool": habitat.pool_distance,
-		"seed": seed_value, "tree_spacing": woodland.root_spacing, "mud_density": context.profile.mud_density, "tree_scale": TREE_SCALE})
-	return TerrainKernel.new().call("overview_stand", source,
-		woodland.noise_fields() + [context.noise(24,28.0,3), context.noise(25,7.0)], PackedColorArray(palette))
 
 static func from_chunks(chunks: Dictionary, seed_value: int = 0, climate: Dictionary = {}) -> Dictionary:
 	var result: Dictionary = {}
@@ -112,11 +67,11 @@ static func from_chunks(chunks: Dictionary, seed_value: int = 0, climate: Dictio
 		for local in chunk.objects:
 			if chunk.objects[local] == WorldTypes.Tile.TREE: roots.append(coords * WorldTypes.CHUNK_SIZE + Vector2i(local.x,local.y))
 
-	return TerrainKernel.overview_canopy(result, roots, TREE_SCALE)
+	return RenderKernel.overview_canopy(result, roots, TREE_SCALE)
 
 static func _base_chunk(world: WorldData, coords: Vector2i, chunk: Dictionary) -> PackedColorArray:
 	var ground = IslandGround.new(world, coords, 2, true) if chunk.terrain.has(WorldTypes.Tile.LAND) or chunk.terrain.has(WorldTypes.Tile.MUD) else null
-	var samples := TerrainKernel.overview_ground(chunk.terrain,
+	var samples := RenderKernel.overview_ground(chunk.terrain,
 		ground._kinds if ground else PackedByteArray(),
 		ground._habitat_relief if ground else PackedVector4Array(),
 		ground.palette if ground else PackedColorArray(), FoliageChunkBuilder.GROUND_SCALE)

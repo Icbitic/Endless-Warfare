@@ -43,7 +43,7 @@ func bind_world(value: WorldData, connection: ClientNetwork) -> void:
 	last_error = OK
 
 func request_view(interest: ChunkInterest) -> void:
-	if not world or not world.is_procedural() or (_interest_id == interest.get_instance_id() and _interest_revision == interest.revision):
+	if not world or not world.is_streamed() or (_interest_id == interest.get_instance_id() and _interest_revision == interest.revision):
 		return
 	_interest_id = interest.get_instance_id()
 	_interest_revision = interest.revision
@@ -82,7 +82,7 @@ func _process(_delta: float) -> void:
 	if not network or not network.ready_for_commands or not world:
 		return
 	var now = Time.get_ticks_msec()
-	_credits = minf(MAX_INFLIGHT, _credits + maxf(0, now - _credit_at) * 0.096)
+	_credits = minf(MAX_INFLIGHT, _credits + maxf(0, now - _credit_at) * 0.080)
 	_credit_at = now
 	for coords in pending.keys():
 		if now - pending[coords].sent > TIMEOUT_MSEC:
@@ -151,8 +151,9 @@ func receive(message: Dictionary) -> void:
 		versions[domain] = int(message.version)
 		for coords in metadata:
 			if metadata[coords].domain == domain and (metadata[coords].version < int(message.version) or metadata[coords].epoch < int(message.epoch)):
-				metadata[coords].stale = true
-				_drop_pending(coords)
+				if not _apply_delta(coords, message):
+					metadata[coords].stale = true
+					_drop_pending(coords)
 	elif kind == "result" and not message.get("ok", false):
 		var id = str(message.get("id", ""))
 		if _requests.has(id):
@@ -160,6 +161,30 @@ func receive(message: Dictionary) -> void:
 			_drop_pending(coords)
 			_retry_later(coords, Time.get_ticks_msec())
 			last_error = ERR_BUSY
+
+# Only a contiguous, validated edit may advance a subscribed snapshot.
+# Epoch changes, missed events and reconnects fall back to a full refresh.
+func _apply_delta(coords: Vector2i, message: Dictionary) -> bool:
+	var meta: Dictionary = metadata[coords]
+	if meta.get("stale",false) or not meta.get("subscribed",true) or meta.epoch != message.epoch or meta.version+1 != message.version: return false
+	var payload = message.get("payload")
+	if not payload is Dictionary or payload.get("kind") != "domain_changed": return false
+	var changes = payload.get("changes")
+	if not changes is Array or changes.is_empty() or changes.size() > 6: return false
+	var edits = {}
+	for e in changes:
+		if not e is Array or e.size() != 4 or not WorldGeography.valid_cell(e.slice(0,2)): return false
+		if not DataChecks.integer(e[2],1,WorldTypes.LAYER_COUNT-1) or not DataChecks.integer(e[3],-1,world.content.count()-1): return false
+		if e[3] != -1 and world.content.layer_for(int(e[3])) != int(e[2]): return false
+		var cell = Vector2i(e[0],e[1])
+		var local = cell - WorldGeography.canonical_chunk(coords)*32
+		if Rect2i(0,0,32,32).has_point(local):
+			var pos = coords*32+local
+			edits["%d:%d:%d" % [pos.x,pos.y,e[2]]] = int(e[3])
+	if not edits.is_empty():
+		world.install_chunk(coords,ChunkCodec.copy_with_edits(world.chunks[coords],coords,edits))
+	meta.version = int(message.version)
+	return true
 
 func _drop_pending(coords: Vector2i) -> void:
 	if pending.has(coords):

@@ -6,16 +6,15 @@ func check(value: bool, message: String):
   failures += 1
   push_error("OVERVIEW_WORKER: "+message)
 func run():
- var profile = TerrainGenerationProfile.new()
- var region = ArchipelagoAtlas.archipelago(Vector2i.ZERO,99,profile)
- var kernels = [TerrainKernel.new(),TerrainKernel.new(),TerrainKernel.new(),TerrainKernel.new()]
+ var raw = PackedByteArray()
+ raw.resize(128 * 128 * 6)
+ var kernels = [RenderKernel.new(),RenderKernel.new(),RenderKernel.new(),RenderKernel.new()]
  for batch in range(12):
   var results = []
   results.resize(4)
   var action = func(index):
-   var origin = region.center + Vector2i(index*11,batch*13)-Vector2i(1024,768)
-   var data: Dictionary = kernels[index].call("overview_preview",origin,Vector2i(128,96),16,99,[region],profile.snapshot(),OverviewLandscape.TREE_SCALE)
-   results[index] = data.fields.size() if not data.is_empty() else -1
+   var data: Dictionary = kernels[index].map_fields(Rect2i(0,0,128*16,96*16),16,{Vector2i.ZERO:raw})
+   results[index] = data.heights.size() if not data.is_empty() else -1
   var task = WorkerThreadPool.add_group_task(action,4,4)
   while not WorkerThreadPool.is_group_task_completed(task): await process_frame
   WorkerThreadPool.wait_for_group_task_completion(task)

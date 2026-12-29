@@ -4,7 +4,7 @@ extends SceneTree
 # pixels before the UI's fractional zoom filter and compare the same patch of
 # world space on consecutive rendered frames, including a viewport resize.
 const NativeCapture = preload("res://tests/support/native_capture.gd")
-const Plan = preload("res://core/generation/settlement_plan.gd")
+
 const Art = preload("res://core/world/settlement_art.gd")
 const F = preload("res://core/world/settlement_art.gd").Finish
 const SIDE = WorldTypes.CELL_PIXELS
@@ -33,18 +33,26 @@ func _blank() -> WorldData:
 
 func _world() -> WorldData:
 	var world = _blank()
-	var plan = Plan.new(15, 15, 819)
-	plan.room(2, 2, 11, 9, Vector2i.DOWN, "house")
-	plan.lane(7, 11, 7, 14)
-	plan.lane(0, 13, 14, 13)
-	# A broadened forecourt crosses x = 32 just before the door path.
-	plan.lane(5, 12, 7, 12)
-	plan.yard(0, 0, 15, 15)
-	plan.prop("laundry", 4, 12)
-	plan.prop("baker-stall", 12, 12)
-	var rng = RandomNumberGenerator.new()
-	rng.seed = 41
-	RuinsPass.new()._stamp(world, plan.finish("test", F.TIMBER, 0, true), Rect2i(25, 26, 15, 15), 0, rng)
+	for y in range(28,37):
+		for x in range(27,38):
+			var wall = x in [27,37] or y in [28,36]
+			var part = Art.EMPTY
+			if Vector2i(x,y) == Vector2i(32,36):
+				part = Art.INTERIOR + Art.Part.DOOR
+			elif wall:
+				world.set_cell(x,y,WorldTypes.Layer.WALL,WorldTypes.Tile.WALL)
+			world.set_cell(x,y,WorldTypes.Layer.FLOOR,WorldTypes.Tile.CLEAN_FLOOR)
+			var owner = WorldData.chunk_at(Vector2i(x,y))
+			world.chunks[owner].decorate(y%32*32+x%32,F.TIMBER,part)
+	for x in range(25,40):
+		world.set_cell(x,39,WorldTypes.Layer.PATH,WorldTypes.Tile.STONE_ROAD)
+		world.chunks[WorldData.chunk_at(Vector2i(x,39))].decorate(7*32+x%32,F.LIMESTONE,0)
+	# Pave both sides of the junction, including the approach across x=32.
+	for cell in [Vector2i(32,37), Vector2i(30,38), Vector2i(31,38), Vector2i(32,38), Vector2i(32,40)]:
+		world.set_cell(cell.x,cell.y,WorldTypes.Layer.PATH,WorldTypes.Tile.STONE_ROAD)
+		world.chunks[WorldData.chunk_at(cell)].decorate(cell.y%32*32+cell.x%32,F.LIMESTONE,Art.EMPTY)
+	for x in [29,37]:
+		world.chunks[WorldData.chunk_at(Vector2i(x,38))].decorate(6*32+x%32,F.NONE,Art.exterior_id("laundry" if x == 29 else "baker-stall"))
 	# A road continues past the last decorated village tile.
 	for x in range(25, 29):
 		world.chunks[Vector2i.DOWN].decorate(7 * WorldTypes.CHUNK_SIZE + x, F.NONE, Art.EMPTY)

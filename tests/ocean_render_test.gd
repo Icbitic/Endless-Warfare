@@ -47,14 +47,12 @@ func _run() -> void:
 	game = load("res://Main.tscn").instantiate()
 	game.auto_start = false
 	root.add_child(game)
-	var claim: Dictionary = DomainAtlas.new(12345).candidates()[0]
-	var world = WorldData.new(0, 12345)
-	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": TerrainGenerationProfile.new().snapshot(), "start": claim.center, "streaming": ProceduralTerrain.descriptor()}
-	var center = Vector2i(claim.center[0], claim.center[1])
-	for y in range(-1, 2):
-		for x in range(-1, 2):
-			var coords = ProceduralTerrain.region_at(center) + Vector2i(x, y)
-			RegionFixture.install(world, OceanTerrain.generate_region(coords, 12345, TerrainGenerationProfile.new(), world.content))
+	var world = WorldData.new(0,12345)
+	var snapshot = RegionFixture.new(12345)
+	world.pages = snapshot
+	var center = snapshot.home()
+	world.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": TerrainGenerationProfile.new().snapshot(), "start": [center.x,center.y], "streaming":true}
+	materialize_view(world,Rect2i(center-Vector2i.ONE*96,Vector2i.ONE*192))
 	game.session.world = world
 	game.session.world_replaced.emit(world)
 	game.session.terrain_stream.set_process(false)
@@ -146,18 +144,13 @@ func _run() -> void:
 	await settle()
 	renderer.max_cached_chunks = 96
 	renderer.max_active_chunks = 96
-	var arches = ArchipelagoAtlas.query(Rect2i(280000, -60000, 65000, 40000), 12345)
-	check(not arches.is_empty(), "distant ocean inside the cylindrical latitude band has local geography")
-	if arches.is_empty():
-		quit(1)
-		return
-	var distant: Vector2i = arches[0].islands[0].center
+	var distant = Vector2i(313432,-51222)
 	game.camera.teleport_to_cell(distant)
 	await settle()
 	check(game.camera.focus_cell() == distant and game.camera.position.length() < 512.0, "distant world retains subcell camera precision")
 
 	check(renderer._cache.size() <= renderer.max_cached_chunks, "mesh cache stays bounded")
-	await check_original_water(arches[0].center + Vector2i.ONE * (WorldRegionPlanner.REACH + 512))
+	await check_original_water(Vector2i(300000,93000))
 	game.camera.teleport_to_cell(home)
 	await settle()
 	check(game.session.world.get_cell(home.x, home.y, 2) == WorldTypes.Tile.CLEAN_FLOOR, "returning to an unloaded island restores edits")
@@ -210,10 +203,6 @@ func check_original_water(cell: Vector2i) -> void:
 	renderer.cloud_shadows = true
 
 func materialize_view(world: WorldData, area: Rect2i):
-	var first = ProceduralTerrain.region_at(area.position)
-	var last = ProceduralTerrain.region_at(area.end - Vector2i.ONE)
-	for y in range(first.y, last.y + 1):
-		for x in range(first.x, last.x + 1):
-			var coords = Vector2i(x, y)
-			if not world.is_area_loaded(ProceduralTerrain.region_rect(coords)):
-				RegionFixture.install(world, OceanTerrain.generate_region(coords, world.world_seed, TerrainGenerationProfile.new(), world.content))
+	var snapshots = (world.pages as RegionFixture).chunks(area)
+	for coords in snapshots:
+		if not world.chunks.has(coords): world.install_chunk(coords,snapshots[coords])

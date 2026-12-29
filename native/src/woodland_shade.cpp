@@ -25,7 +25,7 @@ struct Crown {
 
 // Only nearby volumes hidden by the receiver's self-shadow exit need
 // explicit rays. Compile each lobe just once, even in overlapping canopies.
-Dictionary TerrainKernel::canopy_field(const Dictionary &roots, Vector2i origin, Vector2i halo,
+Dictionary RenderKernel::canopy_field(const Dictionary &roots, Vector2i origin, Vector2i halo,
                                        const PackedInt32Array &layers, double margin, int64_t width) {
     if (halo.x < 0 || halo.y < 0 || halo.x > chunk_side || halo.y > chunk_side ||
         width <= 0 || width > 4096 || margin < 0 || !std::isfinite(margin)) return {};
@@ -110,7 +110,7 @@ Dictionary TerrainKernel::canopy_field(const Dictionary &roots, Vector2i origin,
 
 // Both full-resolution foot contact and quarter-resolution canopy shade
 // use the same poses. Coverage is a maximum, independent of insertion order.
-PackedByteArray TerrainKernel::contact_masks(const Array &templates, const Array &poses, int64_t pixels,
+PackedByteArray RenderKernel::contact_masks(const Array &templates, const Array &poses, int64_t pixels,
                                             int64_t margin, int64_t stride, double ground_scale) {
     if (pixels <= 0 || pixels > 4096 || margin < 0 || margin > 32 || stride < 1 || stride > pixels ||
         !std::isfinite(ground_scale) || ground_scale <= 0 || templates.size() != poses.size()) return {};

@@ -26,7 +26,7 @@ def play(binary: Path, home: Path) -> str:
     ready = re.search(r'Local island ready at (\[[^\n]+\])', log)
     if result.returncode or 'ERROR:' in log or not ready:
         raise RuntimeError(f'Game failed to open an island (exit {result.returncode})\n{log[-1500:]}')
-    save = home / 'Library/Application Support/Endless Warfare/World'
+    save = home / 'Library/Application Support/Endless Warfare/World-5'
     if not (save / 'map.json').is_file():
         raise RuntimeError('No local save in the isolated home')
     if not any(charts.glob('*.chart')):

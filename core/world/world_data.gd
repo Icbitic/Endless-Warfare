@@ -13,6 +13,7 @@ var island_survey = PackedFloat32Array()
 var island_shelf = PackedFloat32Array()
 var world_seed: int
 var generation_info: Dictionary = {}
+var pages = MapPages.new()
 var map_summary = WorldMapSummary.new()
 var content: ContentCatalog
 var revision: int = 0
@@ -24,7 +25,7 @@ var climate_seed: int
 var _batch_depth: int = 0
 var _pending_changes: Dictionary[Vector2i, bool] = {}
 
-func is_procedural() -> bool:
+func is_streamed() -> bool:
 	return generation_info.has("streaming")
 
 func is_ocean() -> bool:
@@ -38,7 +39,7 @@ func valid_position(value: Variant) -> bool:
 	return WorldGeography.valid_cell(value) if is_ocean() else DataChecks.pair(value,0,map_size-1,true)
 
 func is_area_loaded(area: Rect2i) -> bool:
-	if not is_procedural():
+	if not is_streamed():
 		return true
 	area = clip_area(area)
 	if not area.has_area():
@@ -111,7 +112,7 @@ func set_cell(x: int, y: int, layer: int, tile: int) -> Error:
 	var coords = chunk_at(pos)
 	var local = pos - coords * WorldTypes.CHUNK_SIZE
 	var chunk: WorldChunkData = chunks.get(coords)
-	if not chunk and is_procedural():
+	if not chunk and is_streamed():
 		return ERR_UNAVAILABLE
 	var previous = chunk.get_cell(local, layer) if chunk else (WorldTypes.Tile.WATER if layer == WorldTypes.Layer.TERRAIN else -1)
 	if previous == tile:

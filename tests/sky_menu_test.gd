@@ -27,6 +27,8 @@ func _run() -> void:
 	var renderer: WorldRenderer = game.map.renderer
 	var env: WorldClimateController = renderer.environment
 	var world := WorldData.new(64)
+	world.pages = RegionFixture.new(99)
+	world.pages.network = game.session.network
 	world.generation_info.start = [32,32]
 	game.session.world = world
 	game.session.world_replaced.emit(world)
@@ -93,7 +95,7 @@ func _run() -> void:
 	for index in [4,0,1,3,9,5,6,7,8,2]:
 		menu._stops[index].pressed.emit()
 		deadline = Time.get_ticks_msec()+6000
-		while menu._visit._task >= 0 and Time.get_ticks_msec() < deadline: await process_frame
+		while menu._visit.current != index and Time.get_ticks_msec() < deadline: await process_frame
 		var destination: Dictionary = menu._visit.PLACES[index]
 		check(renderer.world != previous_island and renderer.world != world and game.session.world == world, "only the local renderer visits " + destination.name)
 		check(menu._visit.current == index and menu._stops[index].button_pressed and game.camera.home_cell == renderer.view_center_cell(), "selection and framing at " + destination.name)

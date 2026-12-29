@@ -101,8 +101,19 @@ func _island_sites() -> Array:
 	if world.is_ocean():
 		var result = []
 		var cell: Vector2i = game.camera.focus_cell()
-		for arch in ArchipelagoAtlas.query(Rect2i(cell - Vector2i.ONE * 12000, Vector2i.ONE * 24000), world.world_seed, TerrainGenerationProfile.from_dictionary(world.generation_info.profile)):
-			result.append_array(arch.islands)
+		var area = Rect2i(cell-Vector2i.ONE*12000,Vector2i.ONE*24000)
+		var pages = {}
+		var deadline = Time.get_ticks_msec()+15000
+		while not world.pages.collect(area,MapPages.ISLANDS,pages):
+			if game.session.world != world or Time.get_ticks_msec() >= deadline: return []
+			await get_tree().process_frame
+		for coords in pages:
+			var rows: PackedInt32Array = pages[coords].to_int32_array()
+			for i in range(0,rows.size(),5):
+				var center = coords*8192+Vector2i(rows[i],rows[i+1])
+				if not area.has_point(center): continue
+				var arch = "%d:%d" % [rows[i+2],rows[i+3]]
+				result.append({"center":center,"archipelago":arch,"id":arch+"/"+str(rows[i+4])})
 		result.sort_custom(func(a, b): return Vector2(a.center - cell).length_squared() < Vector2(b.center - cell).length_squared())
 		return result
 	return []
@@ -110,7 +121,7 @@ func _island_sites() -> Array:
 func _islands() -> void:
 	if not game.session.world:
 		return
-	var sites = _island_sites()
+	var sites = await _island_sites()
 	_listed_islands = sites
 	_listed_world = game.session.world.get_instance_id()
 	if sites.is_empty():
@@ -128,7 +139,7 @@ func _islands() -> void:
 func _island(id: int) -> void:
 	if not game.session.world:
 		return
-	var sites = _listed_islands if _listed_world == game.session.world.get_instance_id() and not _listed_islands.is_empty() else _island_sites()
+	var sites = _listed_islands if _listed_world == game.session.world.get_instance_id() and not _listed_islands.is_empty() else await _island_sites()
 	if id < 0 or id >= sites.size():
 		_report(ERR_INVALID_PARAMETER)
 		return

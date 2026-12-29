@@ -98,7 +98,7 @@ static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 		for cx in range(chunks.position.x, chunks.end.x):
 			var coords := Vector2i(cx, cy)
 			var chunk: WorldChunkData = world.chunks.get(coords)
-			if not chunk and world.is_procedural(): continue
+			if not chunk and world.is_streamed(): continue
 			var corner := coords * SIDE
 			var part := area.intersection(Rect2i(corner, Vector2i.ONE * SIDE))
 			for y in range(part.position.y, part.end.y):

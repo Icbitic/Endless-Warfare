@@ -1,6 +1,0 @@
-[gd_scene format=3 uid="uid://bgslxul4p2af4"]
-
-[ext_resource type="Script" uid="uid://bguuomo0xdnmw" path="res://server/server.gd" id="1"]
-
-[node name="ClusterServer" type="Node" unique_id=56696833]
-script = ExtResource("1")

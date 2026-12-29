@@ -90,7 +90,7 @@ func _solve(bounds: Rect2i, interiors: Dictionary, surface: Callable) -> PackedV
 			_adjacent.append(_cell(cell+step,interiors,area,surface))
 		cursor += 1
 	if not visible: return PackedVector2Array()
-	return TerrainKernel.room_bounce(_adjacent,sources,_covered,STEPS,OUTSIDE)
+	return RenderKernel.room_bounce(_adjacent,sources,_covered,STEPS,OUTSIDE)
 
 # Share samples at the four corners, never filtering through a diagonal
 # crack between sealed rooms. On a wall store four independent face values.

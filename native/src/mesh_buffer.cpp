@@ -411,7 +411,7 @@ Array ChunkMeshBuffer::finish() const {
     return arrays;
 }
 
-PackedByteArray TerrainKernel::stamp_masks(int64_t size, const Array &masks, const PackedInt32Array &stamps) {
+PackedByteArray RenderKernel::stamp_masks(int64_t size, const Array &masks, const PackedInt32Array &stamps) {
     // Sparse R8 templates encode (relative byte offset << 8) | strength.
     // Each stamp is a template index and atlas offset. Max blending stays
     // bounded for dense overlaps; immutable inputs are safe on mesh workers.
@@ -436,7 +436,7 @@ PackedByteArray TerrainKernel::stamp_masks(int64_t size, const Array &masks, con
     return result;
 }
 
-Array TerrainKernel::project_mesh(const Array &source, int64_t mode) {
+Array RenderKernel::project_mesh(const Array &source, int64_t mode) {
     if (source.is_empty()) return {};
     if (source.size() != Mesh::ARRAY_MAX || mode < 0 || mode > 2) return {};
     const PackedVector2Array input = source[Mesh::ARRAY_VERTEX];

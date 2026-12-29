@@ -9,7 +9,7 @@ func check(condition: bool, message: String) -> void:
 
 func _initialize() -> void:
 	var catalog = ContentCatalog.built_in()
-	check(ClusterKernel.content_fingerprint() == catalog.fingerprint(), "loaded native runtime matches the Godot content contract")
+	check(ClassDB.class_exists("RenderKernel"), "client rendering extension is installed")
 	check(catalog.count() == WorldTypes.Tile.size(), "all compiled handles have definitions")
 	check(BuiltinContent.RECORDS.is_read_only() and BuiltinContent.IDS.is_read_only(), "shared tables are immutable")
 	for tile in range(catalog.count()):

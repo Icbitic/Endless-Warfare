@@ -240,7 +240,7 @@ static func _remove_small_sheets(deck: Dictionary) -> void:
 		while head < group.size():
 			var pos = group[head]
 			head += 1
-			for direction: Vector2i in TerrainGenerationContext.NEIGHBORS:
+			for direction: Vector2i in [Vector2i.UP,Vector2i.DOWN,Vector2i.LEFT,Vector2i.RIGHT]:
 				var next = pos+direction
 				if deck.has(next) and not visited.has(next):
 					visited[next] = true

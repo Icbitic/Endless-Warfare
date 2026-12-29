@@ -687,27 +687,20 @@ func _check_large_pool() -> void:
 	# Reproduce the reported patchwork lake: a complete basin covers several
 	# chunks and extends beyond the coarse feature-ID footprint. Feed it through
 	# the real native compositor and storage assembler before drawing.
-	var context = TerrainGenerationContext.new(128, 42, TerrainGenerationProfile.new())
-	for y in range(4, 124):
-		for x in range(4, 124):
-			if pow((x - 64.0) / 40.0, 2) + pow((y - 64.0) / 50.0, 2) >= 1.0:
-				context.land[y * 128 + x] = 1
-	var source = WorldData.new(128, 42)
-	TerrainDecorationPipeline.new()._materialize(source, context)
-	var heights = PackedFloat32Array()
-	heights.resize(128 * 128)
-	for cell in range(heights.size()):
-		heights[cell] = 3.0 if context.land[cell] != 0 else -3.0
-	var identities = PackedInt32Array()
-	identities.resize(heights.size())
-	for y in range(32, 96):
-		for x in range(48, 80):
-			identities[y * 128 + x] = 7
-	var bounds = Rect2i(0, 0, 128, 128)
-	var composed = TerrainKernel.new().compose_island_grid(Vector2i.ZERO, bounds.size, heights, identities, bounds, 7, heights, context.ocean_water())
-	var world = WorldData.new(128, 42)
-	world.chunks.assign(TerrainRegionAssembler.from_heights(bounds, composed.heights))
-	TerrainRegionAssembler.copy_island(world.chunks, {"chunks": source.chunks}, {"bounds": bounds, "code": 7}, bounds, composed.features)
+	var world = WorldData.new(128,42)
+	for cy in range(4):
+		for cx in range(4):
+			var chunk = WorldChunkData.new()
+			chunk.elevation.resize(1024)
+			for i in 1024:
+				var x = cx*32 + i%32
+				var y = cy*32 + i/32
+				if pow((x - 64.0) / 40.0, 2) + pow((y - 64.0) / 50.0, 2) < 1.0:
+					chunk.water_bodies[i] = WorldTypes.WaterBody.POND
+				elif x>=4 and x<124 and y>=4 and y<124:
+					chunk.terrain[i] = WorldTypes.Tile.LAND
+				chunk.elevation[i] = 3.0 if chunk.terrain[i] == WorldTypes.Tile.LAND else -3.0
+			world.chunks[Vector2i(cx,cy)] = chunk
 	renderer.scale = Vector2.ONE * 0.6
 	renderer.position = Vector2(480, 336) - Vector2(512, 512) * 0.6
 	renderer.bind_world(world)

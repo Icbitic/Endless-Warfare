@@ -121,7 +121,7 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 	result.count = grass.size() / INSTANCE_FLOATS
 	return result
 
-static func ground_arrays(source: Array, kernel: TerrainKernel) -> Array:
+static func ground_arrays(source: Array, kernel: RenderKernel) -> Array:
 	return kernel.project_mesh(source, 0)
 
 static func _hash(x: int, y: int, salt: int) -> int:
@@ -129,14 +129,14 @@ static func _hash(x: int, y: int, salt: int) -> int:
 	value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff
 	return value ^ (value >> 16)
 
-static func reflection_arrays(source: Array, kernel: TerrainKernel) -> Array:
+static func reflection_arrays(source: Array, kernel: RenderKernel) -> Array:
 	return kernel.project_mesh(source, 2)
 
 static func animation_origin(coords: Vector2i) -> Vector2i:
 	# Cosmetic phases repeat, while geography uses full integer coordinates.
 	return Vector2i(posmod(coords.x, 256), posmod(coords.y, 256)) * PIXELS
 
-static func plant_arrays(source: Array, kernel: TerrainKernel) -> Array:
+static func plant_arrays(source: Array, kernel: RenderKernel) -> Array:
 	return kernel.project_mesh(source, 1)
 
 static func _append_instance(buffer: PackedFloat32Array, position: Vector3, scale_value: Vector3, custom: Vector4) -> void:

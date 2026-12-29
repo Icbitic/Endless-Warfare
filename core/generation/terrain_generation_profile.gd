@@ -3,7 +3,7 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 55
+const VERSION = 56
 const DEFAULTS = {
 	"pond_density": 1.0,
 	"mud_density": 1.0,
@@ -82,26 +82,3 @@ static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 	if profile.starting_clearance < 4 or profile.starting_clearance > 32 or profile.max_ruins < 0 or profile.max_ruins > 256:
 		return null
 	return profile
-
-static func valid_metadata(value: Variant, size: int) -> bool:
-	if not value is Dictionary:
-		return false
-	if value.is_empty(): # Handcrafted test buffers have no procedural recipe.
-		return true
-	var version: Variant = value.get("version")
-	if value.size() not in [3, 4] or not DataChecks.integer(version, VERSION, VERSION) or from_dictionary(value.get("profile")) == null:
-		return false
-	for key in value:
-		if key not in ["version", "profile", "start", "streaming"]:
-			return false
-	if value.has("streaming") and (not ProceduralTerrain.valid_descriptor(value.streaming, size, int(version)) or value.profile.ocean_density <= 0.0):
-		return false
-	var start: Variant = value.get("start")
-	if size == 0:
-		return value.has("streaming") and DataChecks.pair(start, -WorldTypes.OCEAN_COORD_LIMIT, WorldTypes.OCEAN_COORD_LIMIT, true)
-	if not start is Array or start.size() != 2:
-		return false
-	for coordinate in start:
-		if not (coordinate is int or coordinate is float) or not is_finite(float(coordinate)) or float(coordinate) != floor(float(coordinate)) or coordinate < 0 or coordinate >= size:
-			return false
-	return true

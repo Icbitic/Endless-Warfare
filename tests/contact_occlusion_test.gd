@@ -98,7 +98,7 @@ func check_fields(visuals: TileVisuals) -> void:
 						expected.resize(ContactOcclusion.FIELD_SIZE * ContactOcclusion.FIELD_SIZE)
 					expected[point.y * ContactOcclusion.FIELD_SIZE + point.x] = values[y * rect.size.x + x]
 			var pose = Transform3D(Basis.IDENTITY, Vector3(position.x, 0, position.y * FoliageChunkBuilder.GROUND_SCALE))
-			var actual = TerrainKernel.new().contact_masks([variant.contact], [pose], ContactOcclusion.PIXELS,
+			var actual = RenderKernel.new().contact_masks([variant.contact], [pose], ContactOcclusion.PIXELS,
 				ContactOcclusion.MARGIN, 1, FoliageChunkBuilder.GROUND_SCALE)
 			check(actual == expected, "integer placement retains the exact native contact template across float32 ground stretch and clipped borders")
 	for base in [Vector2i.ZERO, Vector2i(-32, -32), Vector2i(33554400, -65536)]:

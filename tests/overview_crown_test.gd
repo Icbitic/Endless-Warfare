@@ -130,7 +130,6 @@ func _offscreen_roots(library: MeshObjectLibrary, crowns: Array, indices: Dictio
 	job.bounds = Rect2i(0,0,64,64)
 	job.stride = 1
 	job.seed_value = 99
-	job.profile = TerrainGenerationProfile.new()
 	job.climate = true
 	job.climate_seed = 99
 	job.climate_offset = WorldGeography.cell_at(0,8)
@@ -168,11 +167,12 @@ func _offscreen_roots(library: MeshObjectLibrary, crowns: Array, indices: Dictio
 	job.build()
 	check(job.crown_summary.get_size() == Vector2i.ONE,"close views allocate no unused offscreen crown map")
 
-	# Exercise the procedural path with the entire contributing island outside
-	# the terrain field, so normal terrain discovery cannot provide its roots.
-	var region = ArchipelagoAtlas.archipelago(Vector2i.ZERO,99,job.profile)
-	var recipe: Dictionary = region.islands[0]
-	var source = OceanTerrain.island_baseline(recipe,99,job.profile,ContentCatalog.built_in(),region)
+	var snapshot = IslandFixture.create(99,null,true).world
+	var recipe = {"bounds":Rect2i(0,0,snapshot.map_size,snapshot.map_size)}
+	var source = {"chunks":{}}
+	for coords in snapshot.chunks:
+		var c = snapshot.chunks[coords]
+		source.chunks[coords] = {"terrain":c.terrain,"objects":c.objects,"water_bodies":c.water_bodies}
 	# Fix the requested reach for this procedural-discovery fixture. The
 	# catalogue's tallest crown can change with art, but this case must still
 	# include an island outside the normal terrain field. Actual source-height
@@ -187,8 +187,7 @@ func _offscreen_roots(library: MeshObjectLibrary, crowns: Array, indices: Dictio
 			if point.y > lowest.y: lowest = point
 	check(lowest.y > recipe.bounds.end.y-margin,"fixture has a crown in offscreen shadow reach")
 	job.bounds = Rect2i(lowest.x-32,recipe.bounds.end.y,64,64)
-	job.chunks = {}
-	job.procedural = true
+	job.chunks = source.chunks
 	job.crowns_requested = true
 	job.climate_offset = Vector2i.ZERO
 	job.build()

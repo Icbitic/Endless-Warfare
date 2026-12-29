@@ -65,9 +65,7 @@ PostgreSQL still validates the full world manifest and owns all saved game state
 
 ## Native builds
 
-Stop servers and the debugger client, then click **Build Native**. It runs the existing pinned C++ build and native tests in a background process, with output in the Launcher log. It skips opening a second editor to import resources. New game/server processes use the new library; restart Godot to load native changes inside the editor because this extension is not reloadable.
-
-The usual CMake/Ninja/C++/PostgreSQL development dependencies are still required. Missing executables or a failed build appear in the panel. No native rebuild runs during ordinary Play.
+Stop servers and the debugger client, then click **Build Native**. The build prepares the Rust service, offline fixtures and C++ RenderKernel. Restart Godot after changing the extension. Ensure Cargo, CMake, Ninja, the C++ compiler and PostgreSQL tools are available on the launcher path.
 
 ## Lifecycle
 
@@ -88,14 +86,12 @@ development reset does not apply.
 
 To build on Apple Silicon, use a prepared native checkout with the pinned
 Godot C++ bindings in `builds/native/deps/godot-cpp`, CMake, Ninja, Xcode
-command line tools, Homebrew PostgreSQL 17 and nlohmann-json. The tested
+command line tools, Homebrew PostgreSQL 17 and rustup. The tested
 export used Godot 4.8 with matching macOS templates and Python 3.14. Run from
 the repository root.
 
 ```sh
-python3 -m venv builds/standalone-macos/venv
-builds/standalone-macos/venv/bin/python -m pip install pyinstaller==6.22.3
-builds/standalone-macos/venv/bin/python tools/build_standalone.py
+python3 tools/build_standalone.py
 python3 tools/test_standalone.py
 ```
 
@@ -109,5 +105,4 @@ directory. It checks scene readiness, island continuity and server shutdown.
 The builder writes an ad hoc signed `builds/standalone-macos/Endless Warfare.app`.
 Quit the installed game before replacing it with the new app. The builder
 leaves Applications and the editor's native library untouched. The release
-framework is compiled separately with the matching Godot API. The client and
-each headless server have a two-thread Godot worker pool.
+framework is compiled separately with the matching Godot API. Only the client uses Godot. The Rust local supervisor and services are bundled with PostgreSQL.

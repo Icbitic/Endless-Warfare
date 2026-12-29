@@ -1,70 +1,80 @@
 class_name ChunkCodec
 extends RefCounted
 
-const MAX_RAW = 256 * 1024
+# Little-endian f32 elevations, water bodies, ground, six object planes,
+# then optional finish and fixture planes. No serialized engine objects.
+const CELLS = 32 * 32
+const EMPTY = 255
+const RAW = 12 * CELLS
+const MAX_RAW = RAW + 2 * CELLS
+
+static func _hash(bytes: PackedByteArray) -> String:
+	var digest = HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	if not bytes.is_empty(): digest.update(bytes)
+	return digest.finish().hex_encode()
 
 static func encode(chunk: WorldChunkData) -> Dictionary:
-	var objects = []
-	for p in chunk.objects:
-		objects.append([p.x, p.y, p.z, chunk.objects[p]])
 	var elevation = chunk.elevation
 	if elevation.is_empty():
 		elevation = PackedFloat32Array()
-		elevation.resize(1024)
-		for i in range(1024):
+		elevation.resize(CELLS)
+		for i in CELLS:
 			elevation[i] = -1.0 if chunk.terrain[i] == WorldTypes.Tile.WATER else 1.0
-	var data = {"terrain": chunk.terrain, "elevation": elevation, "water_bodies": chunk.water_bodies, "objects": objects}
-	if not chunk.settlement.is_empty(): data.settlement = chunk.settlement
-	var bytes = var_to_bytes(data)
-	assert(bytes.size() <= MAX_RAW)
-	return {"size": bytes.size(), "hash": bytes.hex_encode().sha256_text(),
+	var bytes = elevation.to_byte_array()
+	bytes.append_array(chunk.water_bodies)
+	bytes.append_array(PackedByteArray(Array(chunk.terrain)))
+	var objects = PackedByteArray()
+	objects.resize(6 * CELLS)
+	objects.fill(EMPTY)
+	for p in chunk.objects:
+		objects[(p.z - 1) * CELLS + p.y * 32 + p.x] = chunk.objects[p]
+	bytes.append_array(objects)
+	bytes.append_array(chunk.settlement)
+	return {"size": bytes.size(), "hash": _hash(bytes),
 		"data": Marshalls.raw_to_base64(bytes.compress(FileAccess.COMPRESSION_ZSTD))}
 
 static func decode(record: Variant) -> WorldChunkData:
-	if not record is Dictionary or record.size() != 3 or not DataChecks.integer(record.get("size"), 1, MAX_RAW):
+	if not record is Dictionary or record.size() != 3 or not DataChecks.integer(record.get("size"), RAW, MAX_RAW):
 		return null
-	if not record.get("data") is String or record.data.length() > MAX_RAW * 2 or not record.get("hash") is String:
+	if int(record.size) not in [RAW, MAX_RAW] or not record.get("data") is String or record.data.length() > MAX_RAW * 2 or not record.get("hash") is String:
 		return null
 	var packed = Marshalls.base64_to_raw(record.data)
 	var bytes = packed.decompress(int(record.size), FileAccess.COMPRESSION_ZSTD)
-	if bytes.size() != int(record.size) or bytes.hex_encode().sha256_text() != record.hash:
+	if bytes.size() != int(record.size) or _hash(bytes) != record.hash:
 		return null
-	# Object instantiation is explicitly disabled for network data.
-	var value: Variant = bytes_to_var(bytes)
-	if not value is Dictionary or value.size() != 4 + int(value.has("settlement")) or not value.get("terrain") is PackedInt32Array or not value.get("elevation") is PackedFloat32Array or not value.get("water_bodies") is PackedByteArray or not value.get("objects") is Array:
-		return null
-	if value.terrain.size() != 1024 or value.elevation.size() != 1024 or value.water_bodies.size() != 1024 or value.objects.size() > 1024 * (WorldTypes.LAYER_COUNT - 1):
-		return null
+	return unpack(bytes)
+
+static func unpack(bytes: PackedByteArray) -> WorldChunkData:
+	if bytes.size() not in [RAW, MAX_RAW]: return null
 	var catalog = ContentCatalog.built_in()
-	for tile in value.terrain:
-		if catalog.layer_for(tile) != 0:
-			return null
-	for depth in value.elevation:
-		if not is_finite(depth) or absf(depth) > 10000.0:
-			return null
-	for body in value.water_bodies:
-		if body > WorldTypes.WaterBody.POND:
-			return null
 	var chunk = WorldChunkData.new()
-	chunk.terrain = value.terrain
-	chunk.elevation = value.elevation
-	chunk.water_bodies = value.water_bodies
-	if value.has("settlement"):
-		if not WorldChunkData.Settlement.valid(value.settlement): return null
-		chunk.settlement = value.settlement
-	for entry in value.objects:
-		if not entry is Array or entry.size() != 4 or not DataChecks.integer(entry[0], 0, 31) or not DataChecks.integer(entry[1], 0, 31) or not DataChecks.integer(entry[2], 1, WorldTypes.LAYER_COUNT - 1) or not DataChecks.integer(entry[3], 0, catalog.count() - 1):
+	chunk.elevation = bytes.slice(0, 4 * CELLS).to_float32_array()
+	chunk.water_bodies = bytes.slice(4 * CELLS, 5 * CELLS)
+	for i in CELLS:
+		chunk.terrain[i] = bytes[5 * CELLS + i]
+		var depth = chunk.elevation[i]
+		if not is_finite(depth) or absf(depth) > 10000.0 or chunk.water_bodies[i] > WorldTypes.WaterBody.POND:
 			return null
-		var p = Vector3i(entry[0], entry[1], entry[2])
-		if catalog.layer_for(int(entry[3])) != p.z or chunk.objects.has(p):
+		if chunk.terrain[i] >= catalog.count() or catalog.layer_for(chunk.terrain[i]) != 0:
 			return null
-		chunk.objects[p] = int(entry[3])
+	for layer in range(1, WorldTypes.LAYER_COUNT):
+		var start = (5 + layer) * CELLS
+		for i in CELLS:
+			var id = bytes[start + i]
+			if id == EMPTY: continue
+			if id >= catalog.count() or catalog.layer_for(id) != layer: return null
+			chunk.objects[Vector3i(i % 32, i / 32, layer)] = id
+	if bytes.size() == MAX_RAW:
+		chunk.settlement = bytes.slice(RAW)
+		if not WorldChunkData.Settlement.valid(chunk.settlement): return null
 	return chunk
 
 static func copy_with_edits(base: WorldChunkData, coords: Vector2i, edits: Dictionary) -> WorldChunkData:
 	var chunk = WorldChunkData.new()
 	chunk.terrain = base.terrain.duplicate()
-	chunk.elevation = base.elevation.duplicate()
+	chunk.elevation = base.elevation
+	chunk.landform_height = base.landform_height
 	chunk.water_bodies = base.water_bodies.duplicate()
 	chunk.settlement = base.settlement.duplicate()
 	chunk.objects = base.objects.duplicate()

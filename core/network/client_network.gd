@@ -37,7 +37,7 @@ func join_game(host: String, host_port: int, token: String, secure: bool = false
 func _connect():
 	wire = FrameConnection.new()
 	if _tls_enabled:
-		wire.use_tls(TLSOptions.client(_tls_ca), false, address)
+		wire.use_tls(TLSOptions.client(_tls_ca), address)
 	wire.connect_to(address, port)
 	_hello_sent = false
 	connection_status.emit("Connecting to %s:%d…" % [address, port])

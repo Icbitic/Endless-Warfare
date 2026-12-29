@@ -151,17 +151,24 @@ def exercise(cluster, visual=False):
     observer = Peer(cluster.configs['gateway-2']['port'], {'type': 'hello', 'protocol': PROTOCOL, 'credential': tokens[1]}, ca=cluster.tls_ca)
     observer.send({'type': 'chunk', 'id': 'chunk:initial', 'coords': coords})
     observed = observer.until(lambda m: m.get('type') == 'chunk')
+    page = {'type': 'map_page', 'step': 1, 'coords': [n // 128 for n in pos]}
+    baseline = a.request(page)['value']
+    check(observer.request(page)['value'] == baseline, 'two gateways deliver identical geography')
+    check(not b.request(dict(page, step=3))['ok'] and not b.request(dict(page, coords=[0,999999]))['ok'],
+          'unknown scales and out of band pages are rejected')
     command = {'type': 'place_tile', 'position': pos, 'tile': 5}
     result = a.request({'type': 'command', 'id': 'persistent-command', 'command': command})
     check(result.get('ok'), f'owner construction committed: {result.get("error", "ok")}')
     event = observer.until(lambda m: m.get('type') == 'event' and m.get('domain') == domain_a and m.get('version', 0) > observed['version'])
-    check(event['version'] > observed['version'], 'clients on a second gateway observe committed domain changes')
+    check(event['version'] == observed['version'] + 1 and event['payload'].get('changes') == result['value']['changes'],
+          'second gateway delivers the committed delta without a chunk reload')
+    check(observer.request(page)['value'] == baseline, 'an edit does not invalidate immutable regional geography')
     observer.close()
     version = admin.admin('snapshot', domain=domain_a)['version']
     duplicate = a.request({'type': 'command', 'id': 'persistent-command', 'command': command})
     check(duplicate.get('ok') and admin.admin('snapshot', domain=domain_a)['version'] == version, 'repeated command ID commits only once')
     denied = b.request({'type': 'command', 'command': command})
-    check(not denied.get('ok') and 'belongs' in denied.get('error', ''), 'another player cannot modify the claimed island')
+    check(not denied.get('ok') and denied.get('code') == 'forbidden', 'another player cannot modify the claimed island')
     # Spatial maps read durable edits independently of chunk subscriptions and hosts.
     map_bounds = [pos[0]-16,pos[1]-16,32,32]
     summary = a.request({'type':'map_summary','bounds':map_bounds})
@@ -237,7 +244,7 @@ def exercise(cluster, visual=False):
     check(client.returncode == 0 and 'CLIENT_RESULT: PASS' in client.stdout and 'SCRIPT ERROR:' not in client.stdout and '\nERROR:' not in client.stdout, 'production Godot client streams, edits, evicts, and reconnects: '+client.stdout[-3000:])
     # Unit + native worker stress uses this actual PostgreSQL instance.
     env = dict(os.environ, EW_TEST_DSN=cluster.dsn)
-    subprocess.run([str(ROOT / 'builds/native/cmake/kernel_test')], env=env, check=True)
+    subprocess.run(['cargo', 'test', '--locked', '-p', 'ew-server', '--', '--test-threads=1'], cwd=ROOT, env=env, check=True)
     print('CLUSTER_RESULT: PASS', flush=True)
 
 

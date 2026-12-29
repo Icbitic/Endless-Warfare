@@ -37,6 +37,27 @@ func _run():
 	var home: Dictionary = game.session.home.duplicate(true)
 	var center = Vector2i(home.center[0], home.center[1])
 	check(await wait_until(func(): return game.session.world.is_area_loaded(Rect2i(center - Vector2i.ONE, Vector2i.ONE * 3))), "client receives its home from authoritative chunks")
+	var coords = WorldData.chunk_at(center)
+	var world: WorldData = game.session.world
+	var area = Rect2i(coords*32,Vector2i(32,32))
+	var pages = {}
+	check(await wait_until(func(): return world.pages.collect(area,1,pages)), "home detail page arrives over the network")
+	var fields = RenderKernel.new().map_fields(area,1,pages)
+	var base = fields.chunks[coords]
+	check(base.terrain == world.chunks[coords].terrain and base.objects == world.chunks[coords].objects and base.settlement == world.chunks[coords].settlement, "authoritative map and gameplay agree on terrain, planting and settlement")
+	for i in 1024:
+		if (fields.heights[i] > 0) != (world.chunks[coords].elevation[i] > 0):
+			check(false,"home shoreline agrees")
+			break
+	for step in [4,8,16,64,256,1024]:
+		var window = Rect2i(Vector2i(WorldTypes.floor_div(center.x,step),WorldTypes.floor_div(center.y,step))*step,Vector2i.ONE*step)
+		var tiles = {}
+		check(await wait_until(func(): return world.pages.collect(window,step,tiles)),"received scale %d" % step)
+		var sample = RenderKernel.new().map_fields(window,step,tiles)
+		check(sample.heights.size() == 1,"renders structured page %d" % step)
+		var count = world.pages.request_count
+		check(world.pages.collect(window,step,{}) and world.pages.request_count == count,"warm view uses cache at %d" % step)
+	print("MAP_STREAMING: ",world.pages.stats())
 	check(game.session.world.is_walkable(center), "home has a usable clear interior")
 	check(game.session.request_command({"type": "place_tile", "position": [center.x, center.y], "tile": WorldTypes.Tile.CLEAN_FLOOR}) == OK, "client submits a construction intention")
 	check(await wait_until(func(): return not responses.is_empty()) and responses[0].get("ok", false), "server acknowledges durable construction")
@@ -47,10 +68,11 @@ func _run():
 		game.camera.teleport_to_cell(center + Vector2i(step * 128, step * 64))
 		await create_timer(0.03).timeout
 	var settled_at = Time.get_ticks_msec()
-	var distant = Vector2i(-750000000, 314159264)
+	var distant = Vector2i(-291360, 50496) # seed 12345, island -12:2/3
 	game.camera.teleport_to_cell(distant)
 	check(await wait_until(func(): return game.session.world.is_area_loaded(Rect2i(distant, Vector2i.ONE))), "distant signed terrain streams without intervening world allocation")
 	check(await wait_until(func(): return game.session.world.is_area_loaded(game.map.renderer.visible_cell_rect())), "the final viewport fills after rapid camera travel")
+	check(game.session.world.chunks.has(WorldData.chunk_at(distant)) and game.session.world.is_walkable(distant),"jump lands on the distant island")
 	var terrain_msec = Time.get_ticks_msec() - settled_at
 	check(await wait_until(func(): return game.map.renderer.stats().visible_missing == 0), "visible meshes complete after rapid camera travel")
 	check(game.session.world.chunks.size() <= TerrainStream.MAX_CHUNKS and game.session.terrain_stream.desired.size() <= TerrainStream.MAX_DESIRED, "travel retains only a bounded terrain working set")
@@ -67,6 +89,31 @@ func _run():
 		var image = root.get_texture().get_image()
 		var path = args[2] if args.size() > 2 else "/tmp/endless-cluster-client.png"
 		check(image.save_png(path) == OK, "connected game screenshot saved")
+		for width in [64, 400, 1200, 1400, 6000, 120000]:
+			if width == 1400:
+				# A live, cursor-speed reversal just beyond the island survey.
+				# Sampling only the settled frame misses a one-frame atlas flash.
+				var chart = game.map.renderer._overview
+				for span in [1250,1300,1375,1450,1550,1450,1320,1240,1300,1350]:
+					var scale = float(root.size.x)/(span*WorldTypes.CELL_SIZE)
+					game.camera.restore_view(game.camera.position,Vector2.ONE*scale,game.camera.cell_origin)
+					await process_frame
+					check(chart._stride in [2,4] and chart.has_coverage(game.map.renderer.visible_cell_rect()),
+						"island coverage remains live across the chart threshold at %d" % span)
+			game.camera.restore_view(game.camera.position, Vector2.ONE * float(root.size.x) / (float(width) * WorldTypes.CELL_SIZE), game.camera.cell_origin)
+			await create_timer(0.2).timeout
+			check(await wait_until(func(): return game.map.renderer.is_idle(), 18.0), "settled chart %d" % width)
+			await create_timer(0.4).timeout
+			RenderingServer.force_draw(false)
+			check(root.get_texture().get_image().save_png(path.get_basename()+"-%d.png" % width) == OK,"chart capture")
+			var frames = PackedInt64Array()
+			for frame in 120:
+				var before = Time.get_ticks_usec()
+				game.camera.position.x += 1.0 / game.camera.zoom.x
+				await process_frame
+				frames.append(Time.get_ticks_usec()-before)
+			frames.sort()
+			print("PAN width=",width, " median_us=",frames[60], " p95_us=",frames[114], " map=",game.session.world.pages.stats())
 	print("CLIENT_RESULT: ", "PASS" if failures == 0 else "FAIL", "; failures=", failures)
 	game.queue_free()
 	await process_frame

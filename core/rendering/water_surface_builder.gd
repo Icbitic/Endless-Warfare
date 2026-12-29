@@ -15,7 +15,7 @@ class Fields:
 	var seabed = PackedByteArray()
 	var profiles = PackedByteArray()
 
-static func build(world: WorldData, coords: Vector2i, kernel: TerrainKernel) -> Fields:
+static func build(world: WorldData, coords: Vector2i, kernel: RenderKernel) -> Fields:
 	var chunks = []
 	for y in range(coords.y - 1, coords.y + 2):
 		for x in range(coords.x - 1, coords.x + 2):

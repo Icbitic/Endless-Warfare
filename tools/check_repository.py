@@ -8,7 +8,7 @@ import sys
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_ROOTS = ('core', 'game_world', 'server', 'ui')
+SOURCE_ROOTS = ('core', 'game_world', 'ui')
 SOURCE_SUFFIXES = {'.gd', '.gdshader', '.gdshaderinc', '.tscn', '.tres'}
 RESOURCE_SUFFIXES = SOURCE_SUFFIXES | {'.png', '.json', '.bin', '.res', '.ttf', '.otf', '.svg', '.cfg'}
 RESOURCE = re.compile(r'["\'](res://[^"\'\n]+)["\']')

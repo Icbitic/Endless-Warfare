@@ -89,7 +89,7 @@ def main() -> int:
         run('content-contract', [sys.executable, 'tools/generate_content.py', '--check'])
         run('content-compiler', [sys.executable, 'tools/test_content_compiler.py'])
         run('local-map-management', [sys.executable, 'tools/test_local_map.py'])
-        run('native-unit', ['ctest', '--test-dir', 'builds/native/cmake', '--output-on-failure'])
+        run('native-unit', ['cargo', 'test', '--locked', '--workspace', '-j2', '--', '--test-threads=2'])
         run('art-registry', [sys.executable, 'tools/test_art_export.py'])
         run('editor-launch-arguments', [godot(), '--headless', '--path', str(ROOT), '--script',
                                        'res://tests/editor_launcher_test.gd', '--', '--unit-only'])

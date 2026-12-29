@@ -22,6 +22,8 @@ var _tokens = PackedStringArray()
 func bind_world(value: WorldData, connection: ClientNetwork) -> void:
 	world = value
 	network = connection
+	world.pages.network = network
+	world.pages.seed_value = world.world_seed
 	_wanted = Rect2i()
 	_restart()
 
@@ -75,6 +77,7 @@ func _process(_delta: float) -> void:
 		_sent_at = now
 
 func receive(message: Dictionary) -> bool:
+	if world and world.pages.receive(message): return true
 	if message.get("type") == "event":
 		invalidate()
 		return false
@@ -101,7 +104,7 @@ func receive(message: Dictionary) -> bool:
 		return true
 	_token = page.revision
 	for entry in page.records:
-		if not entry is Array or entry.size() != 4 or not DataChecks.pair(entry.slice(0,2),-GameProtocol.COORDINATE,GameProtocol.COORDINATE,true) or not _area.has_point(Vector2i(entry[0],entry[1])) or not DataChecks.integer(entry[2],1,5) or not DataChecks.integer(entry[3],-1,world.content.count()-1) or entry[3] != -1 and world.content.layer_for(int(entry[3])) != int(entry[2]):
+		if not entry is Array or entry.size() != 4 or not DataChecks.pair(entry.slice(0,2),-GameProtocol.COORDINATE,GameProtocol.COORDINATE,true) or not _area.has_point(Vector2i(entry[0],entry[1])) or not DataChecks.integer(entry[2],1,WorldTypes.LAYER_COUNT-1) or not DataChecks.integer(entry[3],-1,world.content.count()-1) or entry[3] != -1 and world.content.layer_for(int(entry[3])) != int(entry[2]):
 			_invalid_page()
 			return true
 		var offset: Vector2i = _windows[_window_index].offset

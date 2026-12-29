@@ -73,12 +73,9 @@ func _start() -> void:
 	var profile = TerrainGenerationProfile.new()
 	ocean = WorldData.new(0, 99)
 	ocean.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(),
-		"start": [0, 0], "streaming": ProceduralTerrain.descriptor()}
-	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, 99, profile)
-	var recipe: Dictionary = arch.islands[0]
-	for entry in arch.islands:
-		if entry.bounds.get_area() > recipe.bounds.get_area(): recipe = entry
-	ocean_focus = recipe.bounds.get_center()
+		"start": [0, 0], "streaming": true}
+	ocean.pages = RegionFixture.new(99)
+	ocean_focus = (ocean.pages as RegionFixture).home()
 	var error = listener.listen(port, "127.0.0.1")
 	if error != OK:
 		push_error("Cannot host landscape preview: " + error_string(error))
@@ -226,12 +223,10 @@ func _stream_ocean() -> void:
 	if ocean.chunks.size() + interest.terrain.size() > TerrainStream.MAX_CHUNKS:
 		for coords in ocean.chunks.keys():
 			if not interest.terrain_set.has(coords): ocean.unload_chunk(coords)
-	var profile = TerrainGenerationProfile.from_dictionary(ocean.generation_info.profile)
-	var seed_value = ocean.world_seed
-	var content = ocean.content
 	var batch = ocean_batch
+	var snapshot = ocean.pages as RegionFixture
 	ocean_task = WorkerThreadPool.add_task(func():
-		batch.chunks = OceanTerrain.generate_area(missing,seed_value,profile,content).chunks
+		batch.chunks = snapshot.chunks(missing)
 	,true,"Preview selected map detail")
 
 func _finalize() -> void:

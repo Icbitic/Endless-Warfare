@@ -30,7 +30,7 @@ func _world_replaced(world: WorldData):
 
 func _process(_delta: float) -> void:
 	_loading.hide()
-	if session and renderer.world and renderer.world == session.world and session.world.is_procedural():
+	if session and renderer.world and renderer.world == session.world and session.world.is_streamed():
 		var area = renderer.visible_cell_rect()
 		session.terrain_stream.request_view(renderer.terrain_interest())
 		if area.size.x <= GameProtocol.MAP_SPAN-512 and area.size.y <= GameProtocol.MAP_SPAN-512:

@@ -32,6 +32,11 @@ def prepare(root: Path, project: Path) -> None:
         if item.name.startswith('.') or item.name in {'project.godot', 'override.cfg', 'builds'}:
             continue
         (project / item.name).symlink_to(item)
+    fixtures = root / 'builds/cargo/release/examples/fixture'
+    if fixtures.exists():
+        target = project / fixtures.relative_to(root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(fixtures)
     shutil.copyfile(root / 'project.godot', project / 'project.godot')
     (project / 'override.cfg').write_text(SETTINGS)
     cache = project / '.godot'

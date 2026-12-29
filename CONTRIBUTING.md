@@ -7,7 +7,7 @@ fallback implementations. Missing required native functionality is a setup error
 
 ## Ownership
 
-- Keep authoritative rules and state in `server/`, `core/world/` and `native/`.
+- Keep authoritative rules in `crates/server/` and `crates/terrain/`. The client owns caching and rendering in `core/` and `native/`.
 - Keep GPU resource creation and scene mutation on the presentation main thread.
   Worker jobs consume immutable snapshots and publish data through their owner.
 - Preserve deterministic seeds, signed coordinates, cancellation/publication

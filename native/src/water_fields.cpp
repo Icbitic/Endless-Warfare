@@ -123,24 +123,41 @@ PackedByteArray seabed(const uint8_t *surface, const float *height, const uint8_
 }
 } // namespace
 
-PackedVector3Array TerrainKernel::shore_surveys(int64_t width, const PackedByteArray &land,
-                                              const PackedFloat32Array &heights, const PackedInt32Array &shores) {
-    if (width < 1 || width > 4096 || land.size() != width * width || heights.size() != land.size() ||
-        shores.size() > land.size()) return {};
-    PackedVector3Array result;
-    result.resize(shores.size());
+static PackedFloat32Array distance_grid(Vector2i size, const PackedByteArray &sources,
+                                                int64_t radius) {
+    PackedFloat32Array result;
+    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 1048576 ||
+        sources.size() != int64_t(size.x) * size.y || radius < 1 || radius > 64)
+        return result;
+    result.resize(sources.size());
     auto out = result.ptrw();
-    const auto *ground = land.ptr();
-    const auto *elevation = heights.ptr();
-    const auto *cells = shores.ptr();
-    for (int i = 0, n = shores.size(); i < n; ++i) {
-        if (cells[i] < 0 || cells[i] >= width * width) return {};
-        out[i] = survey(ground, elevation, nullptr, width, cells[i], 1.0).mean();
-    }
+    auto land = sources.ptr();
+    const int squared_limit = radius * radius;
+    for (int i = 0, n = sources.size(); i < n; ++i)
+        out[i] = land[i] ? 0.0f : float(squared_limit + 1);
+    // Only sources touching a non-source inside this field can be nearest.
+    // Rasterize contiguous rows. The cap above also clips the four corners.
+    const int span = int(radius);
+    for (int y = 0; y < size.y; ++y)
+        for (int x = 0; x < size.x; ++x) {
+            int index = y * size.x + x;
+            if (!land[index] || ((x == 0 || land[index - 1]) && (x + 1 == size.x || land[index + 1]) &&
+                (y == 0 || land[index - size.x]) && (y + 1 == size.y || land[index + size.x])))
+                continue;
+            const int left = std::max(0, x - span), right = std::min(size.x - 1, x + span);
+            for (int py = std::max(0, y - span); py <= std::min(size.y - 1, y + span); ++py) {
+                auto *row = out + py * size.x;
+                const int dy2 = (py - y) * (py - y);
+                for (int px = left; px <= right; ++px)
+                    row[px] = std::min(row[px], float(dy2 + (px - x) * (px - x)));
+            }
+        }
+    for (int i = 0, n = sources.size(); i < n; ++i)
+        out[i] = std::sqrt(out[i]);
     return result;
 }
 
-Dictionary TerrainKernel::water_fields(Vector2i coords, const Array &chunks, const PackedFloat32Array &grid) {
+Dictionary RenderKernel::water_fields(Vector2i coords, const Array &chunks, const PackedFloat32Array &grid) {
     const ew::IslandSurvey island(grid);
     if (!island.valid(grid.size())) return {};
     if (chunks.size() > 9 || std::abs(int64_t(coords.x)) > 31250000 || std::abs(int64_t(coords.y)) > 31250000) return {};
@@ -258,7 +275,7 @@ Dictionary TerrainKernel::water_fields(Vector2i coords, const Array &chunks, con
     return result;
 }
 
-PackedByteArray TerrainKernel::seabed_tiles(const PackedByteArray &surface,
+PackedByteArray RenderKernel::seabed_tiles(const PackedByteArray &surface,
                                            const PackedFloat32Array &heights,
                                            const PackedByteArray &ponds) {
     if (surface.size() != field_count * 4 || heights.size() != input_count || ponds.size() != input_count) return {};

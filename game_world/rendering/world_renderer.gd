@@ -434,7 +434,7 @@ func streaming_cell_rect() -> Rect2i:
 	return Rect2i(bounds.position * WorldTypes.CHUNK_SIZE, bounds.size * WorldTypes.CHUNK_SIZE)
 
 func terrain_interest() -> ChunkInterest:
-	if not overview_active or not world or not world.is_procedural():
+	if not overview_active or not world or not world.is_streamed():
 		_destination_since_usec = 0
 		return interest
 	# A paused map destination warms one chunk and its data halo, never its

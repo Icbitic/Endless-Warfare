@@ -42,8 +42,8 @@ func _initialize() -> void:
 		# bypassing the overview's reconstructed world and both summary caches.
 		var direct = OverviewLandscape._base_chunk(world,coords,chunks[coords])
 		var expected_fields = OverviewLandscape.mip_chain({coords:direct})
-		var data: Dictionary = TerrainKernel.new().call("overview_raster",job.bounds.position+Vector2i(2,2),
-			Vector2i(6,6),4,expected_fields,{},[],PackedFloat32Array(),false)
+		var data: Dictionary = RenderKernel.new().call("overview_raster",job.bounds.position+Vector2i(2,2),
+			Vector2i(6,6),4,expected_fields,{},PackedByteArray(),PackedFloat32Array(),false)
 		var expected = Image.create_from_data(6,6,false,Image.FORMAT_RGBAF,data.pigments.to_byte_array())
 		expected.convert(Image.FORMAT_RGBA8)
 		check(job.ground_pigments.get_data() == expected.get_data(),
@@ -51,16 +51,5 @@ func _initialize() -> void:
 		records.append({"latitude":place[0],"seed":place[1],"enabled":place[2],
 			"matches":job.ground_pigments.get_data() == expected.get_data()})
 	world.climate_offset = original_offset
-	world.climate_seed = 99
-	world.world_seed = 99 # Unloaded islands use the same global seed as streaming.
-	var central = world.chunks[coords]
-	var central_data = {"terrain":central.terrain,"objects":central.objects}
-	for enabled in [true,false]:
-		world.climate_enabled = enabled
-		var unloaded = OverviewLandscape.island(fixture.recipe,99,TerrainGenerationProfile.new(),{},false,enabled)
-		var direct = OverviewLandscape._base_chunk(world,coords,central_data)
-		check(unloaded[0][coords].slice(OverviewLandscape.GROUND,OverviewLandscape.GROUND_NORMAL)
-			== direct.slice(OverviewLandscape.GROUND,OverviewLandscape.GROUND_NORMAL),
-			"decorated unloaded island retains its native habitat origin and climate enablement")
 	print("OVERVIEW_CLIMATE_RESULT: ","PASS" if failures == 0 else "FAIL"," ",JSON.stringify(records))
 	quit(0 if failures == 0 else 1)

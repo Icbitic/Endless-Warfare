@@ -1,6 +1,6 @@
 {
-  "version": 6,
-  "architecture": 4,
+  "version": 8,
+  "architecture": 5,
   "limits": {
 	"frame_bytes": 1048576,
 	"request_bytes": 524288,

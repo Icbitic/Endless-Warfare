@@ -26,7 +26,7 @@ var cells: Array[PackedInt32Array] = []
 var _bridge_halo: bool = false
 # Construct native objects on the scheduling thread. Each job owns its CPU
 # buffers; workers only fill them and never create scene or GPU resources.
-var _kernel = TerrainKernel.new()
+var _kernel = RenderKernel.new()
 var _ground_builder = ChunkMeshBuffer.new()
 var _plant_builder = ChunkMeshBuffer.new()
 var _cancel_mutex = Mutex.new()

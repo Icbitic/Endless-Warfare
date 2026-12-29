@@ -355,7 +355,7 @@ static func _stand(key: String, chunks: Dictionary, cell: Vector2i, geographic: 
 	if heights.is_empty(): return key
 	var local := cell - owner * WorldTypes.CHUNK_SIZE
 	var height := heights[local.y * WorldTypes.CHUNK_SIZE + local.x]
-	var district := TerrainKernel.island_landscape(geographic, seed_value, height, 255, 255).x
+	var district := RenderKernel.island_landscape(geographic, seed_value, height, 255, 255).x
 	var chance := WorldTypes.coordinate_hash(WorldGeography.wrap_x(geographic.x), geographic.y, seed_value+7119) & 255
 	if key in ["biome:tropical-subcanopy", "biome:palm"]:
 		if district == TerrainHabitat.District.FEN and chance < 136: key = "biome:palm"

@@ -65,7 +65,7 @@ func _receive(message: Dictionary):
 		home = message.home
 		player = str(message.player)
 		world = WorldData.new(0, int(manifest.seed), content)
-		world.generation_info = {"version": manifest.generator, "profile": manifest.profile, "start": home.center, "streaming": ProceduralTerrain.descriptor(content)}
+		world.generation_info = {"version": manifest.generator, "profile": manifest.profile, "start": home.center, "streaming": true}
 		terrain_stream.bind_world(world, network)
 		map_stream.bind_world(world,network)
 		world_replaced.emit(world)

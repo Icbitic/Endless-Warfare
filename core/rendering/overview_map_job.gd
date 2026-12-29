@@ -3,21 +3,15 @@ extends RefCounted
 
 const TREE_MARGIN = 16
 const CHART_STRIDE = 16
-const Archive = preload("res://core/rendering/chart_archive.gd")
 const WORLD_STEP = 256
-const BAND_STRIDE = Archive.LAST
+const BAND_STRIDE = 1024
 const BAND_SIZE = Vector2i(WorldGeography.CIRCUMFERENCE,WorldGeography.HALF_HEIGHT * 2) / BAND_STRIDE
-# Keep a whole world's small chart levels without evicting a visited coast
-# every time the player zooms out. No simulation chunks are needed for either.
-const ATLAS_STRIDE = Archive.FIRST
-static var chart_cache = GenerationCache.new(52 * 1024 * 1024, GenerationCache.packed_bytes)
-static var coast_cache = GenerationCache.new(24 * 1024 * 1024, GenerationCache.packed_bytes)
+const ATLAS_STRIDE = 64
 
 var bounds: Rect2i
 var stride: int
 var seed_value: int
-var profile: TerrainGenerationProfile
-var procedural: bool
+var streamed: bool
 var climate = false
 var climate_offset = Vector2i.ZERO
 var climate_seed: int
@@ -27,7 +21,7 @@ var chunks: Dictionary
 var map_records = PackedInt32Array()
 var revision: int
 var epoch: int
-var task_id: int
+var task_id = -2
 var image: Image
 var structures: Image
 var tree_lookup: Image
@@ -59,13 +53,15 @@ var geography_msec: int
 var raster_msec: int
 var known_identity = ""
 var preview_only = false
-var archive_dir = ""
+var source: MapPages
+var pages = {}
+var depths = PackedByteArray()
 var wrapped = false
 var _regions_done = 0
 var _regions_total = 0
 var basin: Image
 var contours: Image
-var _kernel = TerrainKernel.new()
+var _kernel = RenderKernel.new()
 var _cancelled = false
 var _mutex = Mutex.new()
 
@@ -80,107 +76,34 @@ func cancelled() -> bool:
 	_mutex.unlock()
 	return value
 
-func _build_basin() -> void:
-	# The global bathymetry is shared by every chart scale. Longitude repeats
-	# exactly, including the half-texel gutter at the date line.
-	var depths = chart_cache.get_or_build("basin:" + str(seed_value),func():
-		var origin = (-BAND_SIZE / 2) * BAND_STRIDE + Vector2i.ONE * (BAND_STRIDE / 2)
-		return _kernel.seabed_grid(origin,BAND_SIZE,seed_value,[],BAND_STRIDE).to_byte_array())
-	basin = Image.create_from_data(BAND_SIZE.x,BAND_SIZE.y,false,Image.FORMAT_RF,depths)
-
-func _chart_key(plan: WorldRegionPlan) -> String:
-	var center = Vector2i(WorldGeography.wrap_x(plan.center.x),plan.center.y)
-	return str([seed_value,center,plan.seed_value,profile.ocean_island_scale,profile.ocean_coast_complexity])
-
-func _chart_pixels(plan: WorldRegionPlan, detail: Array) -> PackedByteArray:
-	var key = _chart_key(plan)
-	var near = stride < ATLAS_STRIDE
-	if near: detail.append(WorldRegions.materialize(plan,seed_value,profile))
-	var cache = coast_cache if near else chart_cache
-	var levels = cache.get_or_build(key,func():
-		var path = ""
-		if not near and not archive_dir.is_empty():
-			path = archive_dir.path_join(plan.id.replace(":","_")+".chart")
-			var saved = Archive.read(path,key,plan.bounds)
-			if not saved.is_empty(): return saved
-		var region = detail.back() if near else WorldRegions.cached(plan,seed_value,profile)
-		if region.is_empty():
-			# A trip around the planet must not evict the player's local terrain.
-			var center = Vector2i(WorldGeography.wrap_x(plan.center.x),plan.center.y)
-			region = _kernel.archipelago_geography(center,WorldRegionPlanner.REACH,seed_value,plan.seed_value,
-				profile.ocean_island_scale,-1,-1,profile.ocean_coast_complexity)
-		var result = {}
-		var step = CHART_STRIDE if near else ATLAS_STRIDE
-		while step < (ATLAS_STRIDE if near else BAND_STRIDE*2):
-			result[step] = _kernel.overview_region(region,step)
-			step *= 2
-		Archive.write(path,key,result)
-		return result)
-	return levels[stride]
+# Acquire pages on the main thread. Only complete immutable snapshots
+# enter the worker pool, so losing the network cannot stall shutdown.
+func schedule(priority: bool = false) -> void:
+	if task_id != -2: return
+	if cancelled():
+		task_id = -1
+		return
+	if streamed:
+		var step = 1 if stride <= 2 else stride
+		var area = bounds.grow(48) if stride == 1 or stride == 2 and (individual_trees or crowns_requested) else bounds
+		if stride >= CHART_STRIDE and depths.is_empty():
+			var data = source.fetch(Vector3i.ZERO)
+			if data == null: return
+			depths = data
+		_regions_total = MapPages.footprint(area,step).get_area()
+		var ready = source.collect(area,step,pages)
+		_regions_done = pages.size()
+		if not ready: return
+	task_id = WorkerThreadPool.add_task(build,priority,"Draw geographic pages")
 
 func chart_progress() -> float:
-	_mutex.lock()
-	var result = float(_regions_done) / maxi(1, _regions_total)
-	_mutex.unlock()
-	return result
+	return float(_regions_done) / maxi(1,_regions_total)
 
-func _blit_chart(plan: WorldRegionPlan, pixels: PackedByteArray) -> void:
-	var span = Archive.span(plan.bounds,stride)
-	var patch = Image.create_from_data(span.size.x,span.size.y,false,Image.FORMAT_RGBA8,pixels)
-	image.blit_rect(patch,Rect2i(Vector2i.ZERO,span.size),span.position - bounds.position / stride)
-
-# A first view can start at any full-world scale, including the widest
-# chart in the preview. Keep one pool worker free for the loading screen.
-# Each lane fills alternate slots, then we paint in plan order.
-func _survey_lane(plans: Array[WorldRegionPlan], patches: Array[PackedByteArray], start: int) -> void:
-	for i in range(start, plans.size(), 2):
-		if cancelled(): return
-		var pixels = _chart_pixels(plans[i], [])
-		_mutex.lock()
-		patches[i] = pixels
-		_regions_done += 1
-		_mutex.unlock()
-
-func _build_chart(size: Vector2i) -> void:
-	image = Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
-	image.fill(Color(0,0,0,0))
-	structures = surface
-	ground_pigments = surface
-	ground_normals = surface
-	tree_lookup = surface
-	var plans = WorldRegionPlanner.query(bounds,seed_value,profile)
-	var detail = []
-	var patches: Array[PackedByteArray] = []
-	if wrapped and not plans.is_empty():
-		_mutex.lock()
-		_regions_done = 0
-		_regions_total = plans.size()
-		_mutex.unlock()
-		patches.resize(plans.size())
-		var worker = Thread.new()
-		var odd = _survey_lane.bind(plans,patches,1)
-		if worker.start(odd,Thread.PRIORITY_LOW) != OK:
-			push_warning("Could not start the second chart worker")
-			odd.call()
-		_survey_lane(plans,patches,0)
-		if worker.is_started(): worker.wait_to_finish()
-	for i in plans.size():
-		if cancelled(): return
-		var plan = plans[i]
-		var pixels = _chart_pixels(plan,detail) if patches.is_empty() else patches[i]
-		_blit_chart(plan,pixels)
-	_build_contours(detail)
-
-func _build_contours(regions: Array = []) -> void:
-	if stride == 1 or cancelled(): return
+func _build_contours(heights: PackedFloat32Array) -> void:
+	if not streamed or cancelled(): return
 	var size = image.get_size()
-	var divisions = 1
-	if not regions.is_empty():
-		divisions = 4 if stride >= CHART_STRIDE else 2
-		while divisions > 1 and size.x * size.y * divisions * divisions > 8388608: divisions /= 2
-	var complexity = profile.ocean_coast_complexity if profile else 0.0
-	var paint = _kernel.overview_contours(size,image.get_data(),bounds.position,stride,divisions,seed_value,regions,complexity)
-	contours = Image.create_from_data(size.x*divisions,size.y*divisions,false,Image.FORMAT_R8,paint)
+	var paint = _kernel.overview_contours(size,heights)
+	contours = Image.create_from_data(size.x,size.y,false,Image.FORMAT_R8,paint)
 
 func build() -> void:
 	if cancelled(): return
@@ -197,42 +120,45 @@ func build() -> void:
 	crown_summary_uv = Vector4(1,1,0,0)
 	var size = bounds.size / stride
 	var origin = bounds.position + Vector2i.ONE * (stride / 2)
-	if procedural and stride >= CHART_STRIDE:
-		_build_basin()
-		_build_chart(size)
-		elapsed_msec = Time.get_ticks_msec()-started
-		geography_msec = elapsed_msec
-		return
-	if preview_only:
-		var data: Dictionary
-		if not procedural:
-			# A finite island snapshot is complete and omits ocean-only chunks.
-			# Native tile classification needs no habitat or decoration pass.
-			data = _kernel.call("overview_raster",origin,size,stride,[],chunks,[],island_survey,false)
-		else:
-			var regions = WorldRegions.query(bounds.grow(WorldEnvironmentSampler.SAMPLE_MARGIN),seed_value,profile).filter(func(region): return region.has("elevation"))
-			if cancelled(): return
-			if stride <= 2:
-				# Close-up coverage must share the finished land/pond composition.
-				# Regional seabed alone can put final coastal land below sea level.
-				# This prepares geometry only, leaving decoration and native meshes
-				# to their existing jobs. Unknown detail is never classified as sea.
-				var environment = WorldEnvironmentSampler.sample(origin,size,seed_value,profile,regions,stride,Callable(),cancelled)
-				if cancelled(): return
-				data = _kernel.call("overview_raster",origin,size,stride,[],chunks,[],environment.heights,true)
-			else:
-				data = _kernel.call("overview_preview",origin,size,stride,seed_value,regions,profile.snapshot(),OverviewLandscape.TREE_SCALE)
-		image = _native_image(size,data.fields)
-		_build_contours()
-		structures = _native_image(size,data.structures)
-		ground_pigments = _native_image(size,data.pigments)
-		ground_normals = _native_image(size,data.normals)
-		tree_lookup = Image.create(1,1,false,Image.FORMAT_RGBA8)
-		elapsed_msec = Time.get_ticks_msec()-started
-		return
-	var coast_regions = []
 	var heights = island_survey
-	var ownerships: Dictionary = {}
+	var bins = PackedByteArray()
+	if streamed:
+		var fields = _kernel.map_fields(bounds,stride,pages)
+		if fields.is_empty(): return
+		heights = fields.heights
+		bins = fields.values
+		if stride >= CHART_STRIDE:
+			basin = Image.create_from_data(BAND_SIZE.x,BAND_SIZE.y,false,Image.FORMAT_RF,depths)
+			image = Image.create_from_data(size.x,size.y,false,Image.FORMAT_RGBA8,bins)
+			structures = surface
+			ground_pigments = surface
+			ground_normals = surface
+			tree_lookup = surface
+			_build_contours(heights)
+			elapsed_msec = Time.get_ticks_msec()-started
+			geography_msec = elapsed_msec
+			return
+		if stride >= 2:
+			basin = Image.create_from_data(size.x,size.y,false,Image.FORMAT_RF,heights.to_byte_array())
+		if stride <= 2:
+			var base: Dictionary = fields.chunks
+			for coords in base:
+				base[coords].source_id = str([seed_value,coords])
+				base[coords].source_revision = 0
+			WorldMapSummary.overlay(base,map_records,bounds.grow(48))
+			base.merge(chunks,true)
+			chunks = base
+	if preview_only:
+		var preview = _kernel.overview_raster(origin,size,stride,[],chunks,bins,heights,streamed)
+		if preview.is_empty(): return
+		image = _native_image(size,preview.fields)
+		_build_contours(heights)
+		structures = _native_image(size,preview.structures)
+		ground_pigments = _native_image(size,preview.pigments)
+		ground_normals = _native_image(size,preview.normals)
+		tree_lookup = surface
+		elapsed_msec = Time.get_ticks_msec()-started
+		return
 	var roots: Dictionary = {}
 	var architecture_objects: Dictionary = {}
 	var architecture_bounds = bounds.grow(OverviewArchitecture.MARGIN)
@@ -243,71 +169,20 @@ func build() -> void:
 		crown_bounds = bounds.grow(OverviewCrownSummary.shadow_margin(crown_shadow_heights,stride))
 		root_bounds = crown_bounds.grow(OverviewCrownSummary.root_margin(crown_stamps,stride))
 	if stride <= 2: root_bounds = root_bounds.merge(architecture_bounds.grow(OverviewArchitecture.DETAIL_REACH))
-	if procedural:
-		var regions = WorldRegions.query(root_bounds.merge(bounds.grow(WorldEnvironmentSampler.SAMPLE_MARGIN)), seed_value, profile)
-		if cancelled(): return
-		if stride == 8: coast_regions = regions
-		var prepare = func(recipe: Dictionary, region: Dictionary):
-			if not cancelled() and recipe.bounds.size.x >= stride * 2:
-				return OverviewLandscape.island(recipe,seed_value,profile,region,stride >= 8,climate)
-		var environment = WorldEnvironmentSampler.sample(origin, size, seed_value, profile, regions, stride, prepare, cancelled)
-		if cancelled(): return
-		heights = environment.heights
-		# Preserve the sampled sea floor before the ordinary coastal mask
-		# saturates at 256 cells of depth. Reuse the terrain job's own grid.
-		if stride >= 2:
-			basin = Image.create_from_data(size.x,size.y,false,Image.FORMAT_RF,heights.to_byte_array())
-		var collected = {}
-		for entry in environment.landforms:
-			if cancelled(): return
-			if not ownerships.has(entry.region.id):
-				ownerships[entry.region.id] = {"owners": entry.identities, "islands": {}}
-			# Smaller than two map samples, an islet has no readable canopy detail.
-			# Its finished land and water geometry still remain in the height field.
-			if entry.recipe.bounds.size.x < stride * 2: continue
-			ownerships[entry.region.id].islands[entry.recipe.code] = {"bounds": entry.recipe.bounds,
-				"fields": entry.prepared}
-			if stride <= 2:
-				var source = OceanTerrain.island_baseline(entry.recipe, seed_value, profile, ContentCatalog.built_in(),entry.region)
-				_collect_roots(source.chunks, entry.recipe.bounds.position, roots,root_bounds, entry.recipe.get("habitat_origin",entry.recipe.bounds.position))
-				OverviewArchitecture.collect(source.chunks,entry.recipe.bounds.position,architecture_bounds.grow(OverviewArchitecture.DETAIL_REACH),architecture_objects,chunks)
-				collected[entry.recipe.id] = true
-		if stride <= 2:
-			# Neighbouring crowns and roofs can cast into the field even when
-			# none of their island's ground is visible. Reuse cached baselines
-			# without enlarging terrain fields or simulation subscriptions.
-			for region: Dictionary in regions:
-				for recipe: Dictionary in region.get("landforms",[]):
-					if cancelled(): return
-					if collected.has(recipe.id) or not recipe.bounds.intersects(root_bounds): continue
-					var source = OceanTerrain.island_baseline(recipe,seed_value,profile,ContentCatalog.built_in(),region)
-					_collect_roots(source.chunks,recipe.bounds.position,roots,root_bounds,recipe.get("habitat_origin",recipe.bounds.position))
-					OverviewArchitecture.collect(source.chunks,recipe.bounds.position,architecture_bounds.grow(OverviewArchitecture.DETAIL_REACH),architecture_objects,chunks)
-					collected[recipe.id] = true
-	WorldMapSummary.overlay(chunks,map_records,root_bounds,seed_value,profile,cancelled)
 	if cancelled(): return
 	if stride <= 2:
-		# Authoritative loaded cells replace the corresponding procedural roots.
-		for root in roots.keys():
-			if chunks.has(WorldData.chunk_at(root)): roots.erase(root)
-		_collect_roots(chunks, Vector2i.ZERO, roots,root_bounds,climate_offset)
-		# Summary overlay may have supplied new authoritative chunks. Clear
-		# baseline objects in those chunks before applying their full snapshots.
-		for cell in architecture_objects.keys():
-			if chunks.has(WorldData.chunk_at(Vector2i(cell.x,cell.y))): architecture_objects.erase(cell)
+		_collect_roots(chunks,Vector2i.ZERO,roots,root_bounds,climate_offset)
 		OverviewArchitecture.collect(chunks,Vector2i.ZERO,architecture_bounds.grow(OverviewArchitecture.DETAIL_REACH),architecture_objects)
-	# Summary patches depend on this query area; loaded-only snapshots can
-	# still share their identity across views and scales.
 	var identity = known_identity
-	if not identity.is_empty() and not map_records.is_empty(): identity += ":"+str(root_bounds)
+	if streamed: identity += ":"+str(bounds)+":"+str(stride)
 	var geography := {"enabled":climate,"offset":climate_offset,"seed":climate_seed,"size":finite_size}
 	var known = OverviewLandscape.known_fields(chunks,seed_value,identity,geography)
 	geography_msec = Time.get_ticks_msec() - started
 	if cancelled(): return
-	var data: Dictionary = _kernel.call("overview_raster",origin,size,stride,known,chunks,ownerships.values(),heights,procedural)
+	var data: Dictionary = _kernel.call("overview_raster",origin,size,stride,known,chunks,bins,heights,streamed)
 	if data.is_empty(): return
 	image = _native_image(size,data.fields)
-	_build_contours(coast_regions)
+	_build_contours(heights)
 	structures = _native_image(size,data.structures)
 	ground_pigments = _native_image(size,data.pigments)
 	ground_normals = _native_image(size,data.normals)

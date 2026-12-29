@@ -1,12 +1,12 @@
 # Endless Warfare
 
-An online island simulation foundation in Godot 4.7.2 and C++17. A vast ocean contains distant archipelagos shaped by shared elevation: drowned highlands, volcanic arcs, skerry labyrinths and lagoon provinces, with inner seas, deep crossings and branching island groups. Beaches, pools, woodland, meadow habitats and sparse ruins decorate their islands. Clients render a bounded working set with the existing pixel artwork, dynamic foliage and shadows.
+A distributed island simulation with an authoritative Rust backend, PostgreSQL and a Godot client using C++17 for rendering. A vast ocean contains distant archipelagos shaped by shared elevation: drowned highlands, volcanic arcs, skerry labyrinths and lagoon provinces, with inner seas, deep crossings and branching island groups. Beaches, pools, woodland, meadow habitats and sparse ruins decorate their islands. Clients render a bounded working set with the existing pixel artwork, dynamic foliage and shadows.
 
 Dedicated hosts own simulation. Multiple host processes are part of the normal runtime; each can own many fixed island and far-ocean actors. PostgreSQL owns claims, placement epochs, construction, entity ownership and transfer recovery. External mods, embedded SQLite saves, standalone co-op and compatibility layers have been removed.
 
 ## Play from Finder on an Apple Silicon Mac
 
-Open **Endless Warfare.app** in Applications. The app starts a private world
+Open **Endless Warfare.app** from the standalone build or your Applications folder. The app starts a private world
 and takes you directly to your island. Drag or use WASD to move, scroll to
 zoom and press Home to return. Quit with Command-Q. The game saves accepted
 changes automatically and stops its local services when you quit.
@@ -25,7 +25,7 @@ The panel includes host/worker counts, TLS, service status, bounded logs and **B
 
 Local upgrades automatically discard saves whose world manifest or storage architecture differs from the current build. Compatible restarts resume the saved world.
 
-Install Godot 4.7.2, a C++17 compiler, CMake, Ninja, Python 3, PostgreSQL development tools and nlohmann-json. The scripts discover Homebrew PostgreSQL on macOS and bundle its client libraries into a relocatable native framework. Set `GODOT_BIN` and `PG_CONFIG` when needed.
+Install Godot 4.7.2 or a matching newer development build, rustup, a C++17 compiler, CMake, Ninja, Python 3 and PostgreSQL tools. Set `GODOT_BIN` and `PG_CONFIG` when needed. Cargo uses the pinned Rust toolchain. Dedicated [servers](docs/SERVERS.md) build independently of Godot.
 
 ```sh
 python3 tools/build_native.py
@@ -63,12 +63,12 @@ the same hour and weather across five regions. The second row includes
 **Chart Camp** and four market towns. Try **Potters Gate** by day or
 **Bread Market** after sunset. Pan or zoom to explore. **Home** returns
 to the selected place. **My island** restores your camera and sky.
-These visits are read-only and work on older saves.
+These read-only visits use separate server snapshots.
 
 In a new world most habitable islands have one camp. There are also wild
 islands, abandoned buildings, small workshops and a few busy trading
 centres. See [regional settlements](docs/TERRAIN_GENERATION.md#regional-settlements)
-for the placement rules and how existing worlds keep their layout.
+for the placement rules. This release requires a new world.
 
 Press **M** to open the sound controls. Adjust Music, Ambience and Effects
 independently, or choose **Mute all**. Press **Esc** to close the panel.
@@ -84,12 +84,10 @@ Control-backtick opens the console; `help` lists commands. Useful commands: `joi
 
 ```sh
 python3 tools/validate.py
-python3 tools/check_native.py --sanitizer thread
+python3 tools/check_native.py
 ```
 
-Tests cover native rules, concurrent actor scheduling, 100,000-edit incremental persistence, SQL rollback, terminated database sessions, repeated mailbox overload, late replies, sanitizer workloads, randomized geography, shared generation budgets, domain separation, controls and resources. Cluster tests use client sockets, three simulation processes and PostgreSQL to exercise claims, command deduplication, authorization, TLS, migration, stale-owner fencing, cross-host inventory transfers, prepared-transfer recovery, killed hosts, a restarted gateway and database crash/recovery through lease expiry.
-
-Pushes and pull requests run repository checks and the native sanitizer matrix. For the full headless Linux game and multiplayer tests, choose **Actions → Correctness → Run workflow** on GitHub.
+Pushes and pull requests run repository checks and the Rust workspace tests with PostgreSQL. For the full headless Linux game and multiplayer tests choose **Actions → Correctness → Run workflow**. Run `python3 tools/test_cluster.py --tls` for claims, construction, replication, ownership migration, server and database recovery and a connected client. Add `--visual` locally for camera timings and chart captures.
 
 Run graphics tests locally in a graphical session. Use `python3 tools/validate.py --visual-smoke` for a quick check or `python3 tools/validate.py --visual-only` for the full rendering suite.
 
@@ -101,9 +99,10 @@ See [architecture](docs/ARCHITECTURE.md), [servers](docs/SERVERS.md), [persisten
 
 | Directory | Responsibility |
 | --- | --- |
-| `core/` | Shared world, generation, protocol and rendering data/jobs |
+| `core/` | Client world cache, protocol, rendering data and jobs |
 | `game_world/`, `ui/` | Client scene, input and presentation ownership |
-| `server/`, `native/` | Authoritative services and required C++ kernels |
+| `crates/server/`, `crates/terrain/` | Rust gateway, simulation hosts, PostgreSQL and geography |
+| `native/` | C++ RenderKernel client extension |
 | `content/`, `protocol/`, `asset/` | Authored definitions, wire contracts and runtime artwork |
 | `tests/` | Registered headless/visual tests, fixtures and independent references |
 | [art/](art/README.md), `tools/export_art.py` | Editable Aseprite families, local catalogue and native export |

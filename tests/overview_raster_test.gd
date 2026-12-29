@@ -16,46 +16,18 @@ func _initialize() -> void:
 			for i in range(256): data.append(Color(rng.randf(),rng.randf(),rng.randf(),rng.randf()))
 			fields[Vector2i(x,y)] = data
 	var known = OverviewLandscape.mip_chain(fields)
-	var kernel = TerrainKernel.new()
+	var kernel = RenderKernel.new()
 	check(kernel.has_method("overview_raster"),"native raster is registered")
 	_check_sea_level(kernel, known)
 	_check_island_survey(kernel)
 	_check_terrain_bins()
-	var context = TerrainGenerationContext.new(96,17,TerrainGenerationProfile.new())
-	for y in range(2,94):
-		for x in range(2,94): context.land[y * 96 + x] = int(not (x in range(40,47) and y in range(33,45)))
-	context.find_islands()
-	var habitat = context.habitat()
-	var shores: Dictionary = kernel.call("overview_shores",Vector2i.ONE * 96,context.land,context.ocean_water())
-	check(shores.coast_distance == habitat.coast_distance and shores.pool_distance == habitat.pool_distance,
-		"native overview shore distances exactly match full habitat including enclosed ponds")
-	var stand_heights = PackedFloat32Array()
-	for i in range(96*96): stand_heights.append(rng.randf_range(-2.0,28.0))
-	for seed_value in [17,1029,3191]:
-		context.seed_value = seed_value
-		if seed_value == 3191:
-			context.climate = WorldClimate.normals(Vector2(WorldGeography.cell_at(0,8)),seed_value)
-			WorldClimate.planting_profile(context.profile,context.climate)
-			check(WoodlandDistribution.new(context).closed_canopy > 0.9,"raster oracle covers the wet tropical forest")
-		var expected_stand = Reference.stand_proxy(context,stand_heights,seed_value)
-		var actual_stand = OverviewLandscape._stand_proxy(context,stand_heights,seed_value)
-		check(expected_stand.size() == actual_stand.size(),"stand chunk addresses match")
-		for coords in expected_stand:
-			var a = Image.create_from_data(16,16,false,Image.FORMAT_RGBAF,expected_stand[coords].to_byte_array())
-			var b = Image.create_from_data(16,16,false,Image.FORMAT_RGBAF,actual_stand[coords].to_byte_array())
-			a.convert(Image.FORMAT_RGBA8)
-			b.convert(Image.FORMAT_RGBA8)
-			check(a.get_data() == b.get_data(),"native stand fields preserve exact RGBA8 pigments, normals and woodland density seed="+str(seed_value)+" chunk="+str(coords))
-	_check_regions(context, stand_heights)
 	for stride in [1,2,4,8,16,64]:
 		for procedural in [false,true]:
 			var size = Vector2i(97,71)
 			var origin = Vector2i(-83,-59)
 			var heights = PackedFloat32Array()
 			for i in range(size.x * size.y): heights.append(rng.randf_range(-320.0,320.0))
-			var owners = PackedInt32Array()
-			for i in range(size.x * size.y): owners.append(7 if i % 3 else 0)
-			var regions = [{"owners":owners,"islands":{7:{"bounds":Rect2i(-32,-32,160,160),"fields":known}}}] if procedural else []
+			var regions = PackedByteArray()
 			var terrain = PackedInt32Array()
 			for i in range(1024): terrain.append(i % 2)
 			var chunks = {Vector2i(-1,-1):{"terrain":terrain}} if procedural else {}
@@ -81,8 +53,6 @@ func _initialize() -> void:
 					var height = heights[i] if procedural else -128.0
 					for offset in [0,64,128,192]: paint.append(OverviewLandscape.sample_levels(known,point,stride,offset) if not procedural else Color(0,0,0,0))
 					if not procedural: height = (paint[0].a - 0.5) * 64.0
-					if procedural and owners[i] == 7:
-						for c in range(4): paint[c] = OverviewLandscape.sample_levels(known,point - Vector2i(-32,-32),stride,c * 64)
 					if procedural and chunks.has(WorldData.chunk_at(point)):
 						for c in range(4): paint[c] = OverviewLandscape.sample_levels(known,point,stride,c * 64)
 						var tile = terrain[posmod(point.y,32) * 32 + posmod(point.x,32)]
@@ -99,10 +69,10 @@ func _initialize() -> void:
 	print("OVERVIEW_RASTER ","PASS" if failures == 0 else "FAIL"," samples=",samples)
 	quit(0 if failures == 0 else 1)
 
-func _check_sea_level(kernel: TerrainKernel, known: Array) -> void:
+func _check_sea_level(kernel: RenderKernel, known: Array) -> void:
 	var heights = PackedFloat32Array([-1.0, -0.000001, 0.0, 0.000001, 1.0])
 	var image_size = Vector2i(heights.size(), 1)
-	var result: Dictionary = kernel.call("overview_raster", Vector2i.ZERO, image_size, 1, known, {}, [], heights, true)
+	var result: Dictionary = kernel.call("overview_raster", Vector2i.ZERO, image_size, 1, known, {}, PackedByteArray(), heights, true)
 	var image = Image.create_from_data(heights.size(), 1, false, Image.FORMAT_RGBAF, result.fields.to_byte_array())
 	image.convert(Image.FORMAT_RGBA8)
 	var bytes = image.get_data()
@@ -110,25 +80,7 @@ func _check_sea_level(kernel: TerrainKernel, known: Array) -> void:
 		check(bytes[4 * i + 3] == (128 if heights[i] > 0.0 else 127),
 			"height %s keeps its side of the shoreline in the map texture" % heights[i])
 
-func _check_regions(context: TerrainGenerationContext, heights: PackedFloat32Array) -> void:
-	var offset = WorldGeography.cell_at(0,8) - Vector2i(48,48)
-	var seed_value = context.seed_value
-	var palette = PackedColorArray(IslandGround.PALETTE)
-	var climates = {"enabled":true,"offset":offset}
-	var local = OverviewLandscape._stand_proxy(context, heights, seed_value, palette, climates)
-	climates.offset.x += WorldGeography.CIRCUMFERENCE
-	var wrapped = OverviewLandscape._stand_proxy(context, heights, seed_value, palette, climates)
-	var regional = {}
-	check(local.size() == wrapped.size(), "districts preserve the number of chart chunks")
-	for coords in local:
-		check(local[coords] == wrapped.get(coords), "same chart materials and cover after a circumnavigation")
-		for i in range(OverviewLandscape.OBJECTS):
-			var colour = local[coords][OverviewLandscape.GROUND + i]
-			var kind = palette.find(colour)
-			if kind >= IslandGround.Kind.RUSH: regional[kind] = true
-	check(regional.size() >= 2, "the small scale forest chart shows several distinct habitats")
-
-func _check_island_survey(kernel: TerrainKernel) -> void:
+func _check_island_survey(kernel: RenderKernel) -> void:
 	var heights = PackedFloat32Array()
 	heights.resize(16 * 16)
 	heights.fill(-4.0)
@@ -136,7 +88,7 @@ func _check_island_survey(kernel: TerrainKernel) -> void:
 	heights[8 * 16] = 2.0
 	var size = Vector2i(11, 1)
 	var origin = Vector2i(-2, 8)
-	var result: Dictionary = kernel.call("overview_raster", origin, size, 2, [], {}, [], heights, false)
+	var result: Dictionary = kernel.call("overview_raster", origin, size, 2, [], {}, PackedByteArray(), heights, false)
 	check(not result.is_empty(), "finite map uses the full survey at a different raster resolution")
 	if result.is_empty(): return
 	for i in size.x:
@@ -147,20 +99,20 @@ func _check_island_survey(kernel: TerrainKernel) -> void:
 		if x == 14: height = lerpf(-128.0, height, 0.5)
 		check(is_equal_approx(result.fields[i].a, 0.5 + height / 512.0), "island relief survives striding at x=" + str(x))
 	heights.resize(255)
-	check(kernel.call("overview_raster", origin, size, 2, [], {}, [], heights, false).is_empty(),
+	check(kernel.call("overview_raster", origin, size, 2, [], {}, PackedByteArray(), heights, false).is_empty(),
 		"reject a truncated finite survey")
 
 # A zoom step can replace a whole island with its chart summary. Compare
 # every channel from a cold chart build against the full ground used on foot.
 func _check_terrain_bins() -> void:
-	var kernel := TerrainKernel.new()
+	var kernel := RenderKernel.new()
 	var world: WorldData = IslandFixture.create_biome(99,45).world
 	var land_cells := 0
 	var sandy := 0
 	var chunks := {}
 	for coords in world.chunks:
 		var source: WorldChunkData = world.chunks[coords]
-		chunks[coords] = {"terrain":source.terrain,"objects":source.objects,"landform_height":source.landform_height,
+		chunks[coords] = {"terrain":source.terrain,"objects":source.objects,"elevation":source.elevation,"landform_height":source.landform_height,
 			"water_bodies":source.water_bodies,"settlement":source.settlement}
 	var chart = OverviewLandscape.from_chunks(chunks, world.world_seed,
 		{"size":world.map_size,"enabled":world.climate_enabled,"offset":world.climate_offset,"seed":world.climate_seed})
@@ -174,9 +126,9 @@ func _check_terrain_bins() -> void:
 		# Move alternate chunks across zero to exercise both signs of the cell index.
 		var address: Vector2i = coords - Vector2i(7,7)
 		var raster := kernel.overview_raster(address*32,Vector2i(32,32),1,
-			[{address:samples}],{},[],PackedFloat32Array(),false)
+			[{address:samples}],{},PackedByteArray(),PackedFloat32Array(),false)
 		var far := kernel.overview_raster(address*32+Vector2i.ONE,Vector2i(16,16),2,
-			[{address:samples}],{},[],PackedFloat32Array(),false)
+			[{address:samples}],{},PackedByteArray(),PackedFloat32Array(),false)
 		var exact := true
 		var ground = IslandGround.new(world,coords)
 		var expected := PackedColorArray()

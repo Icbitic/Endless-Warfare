@@ -69,19 +69,15 @@ func run() -> void:
 	quit(int(failures>0))
 
 func _job_integration(visuals: TileVisuals, ink: Image) -> void:
-	var profile = TerrainGenerationProfile.new()
-	var region = ArchipelagoAtlas.archipelago(Vector2i.ZERO,99,profile)
+	var source = IslandFixture.create(99,null,true).world
 	var roof_cell = Vector2i.ZERO
 	var found = false
-	for recipe: Dictionary in region.islands:
-		var source = OceanTerrain.island_baseline(recipe,99,profile,ContentCatalog.built_in(),region)
-		for coords: Vector2i in source.chunks:
-			for local: Vector3i in source.chunks[coords].objects:
-				if local.z != WorldTypes.Layer.ROOF or source.chunks[coords].objects[local] != WorldTypes.Tile.ROOF_PANEL: continue
-				roof_cell = recipe.bounds.position+coords*32+Vector2i(local.x,local.y)
-				found = true
-				break
-			if found: break
+	for coords: Vector2i in source.chunks:
+		for local: Vector3i in source.chunks[coords].objects:
+			if local.z != WorldTypes.Layer.ROOF or source.chunks[coords].objects[local] != WorldTypes.Tile.ROOF_PANEL: continue
+			roof_cell = coords*32+Vector2i(local.x,local.y)
+			found = true
+			break
 		if found: break
 	check(found,"procedural fixture contains a roof")
 	if not found: return
@@ -89,19 +85,21 @@ func _job_integration(visuals: TileVisuals, ink: Image) -> void:
 	job.bounds = Rect2i(roof_cell-Vector2i.ONE*16,Vector2i.ONE*32)
 	job.stride = 2
 	job.seed_value = 99
-	job.profile = profile
-	job.procedural = true
+	job.finite_size = source.map_size
+	job.island_survey = source.island_survey
 	job.individual_trees = false
 	job.visuals = visuals
 	job.terrain_ink = ink
 	job.terrain_mask = visuals.terrain_surface_mask.get_image()
-	job.chunks = {}
+	for coords in source.chunks:
+		var c = source.chunks[coords]
+		job.chunks[coords] = {"terrain":c.terrain,"objects":c.objects,"elevation":c.elevation,"settlement":c.settlement,"water_bodies":c.water_bodies}
 	job.build()
-	check(job.roof_coverage.get_pixelv(_structure_pixel(job,roof_cell)).r>0.99,"unloaded procedural ruins contribute exact roof coverage")
-	check(not job.architecture.is_invisible() and job.chunks.is_empty(),"unloaded masonry appears without loading simulation chunks")
-	job.map_records = PackedInt32Array([roof_cell.x,roof_cell.y,WorldTypes.Layer.ROOF,-1])
+	check(job.roof_coverage.get_pixelv(_structure_pixel(job,roof_cell)).r>0.99,"external snapshot contributes exact roof coverage")
+	check(not job.architecture.is_invisible(),"masonry appears on the chart")
+	WorldMapSummary.overlay(job.chunks,PackedInt32Array([roof_cell.x,roof_cell.y,WorldTypes.Layer.ROOF,-1]),job.bounds)
 	job.build()
-	check(job.roof_coverage.get_pixelv(_structure_pixel(job,roof_cell)).r==0.0,"an unloaded roof deletion from the map summary overrides the baseline")
+	check(job.roof_coverage.get_pixelv(_structure_pixel(job,roof_cell)).r==0.0,"summary roof deletion overrides the baseline")
 	var removed = WorldChunkData.new()
 	removed.terrain.fill(WorldTypes.Tile.LAND)
 	job.chunks = {WorldData.chunk_at(roof_cell):{"terrain":removed.terrain,"objects":{},"water_bodies":removed.water_bodies}}

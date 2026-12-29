@@ -21,11 +21,12 @@ func _run() -> void:
 	if not OS.get_cmdline_user_args().is_empty(): directory = OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(directory)
 	var profile = TerrainGenerationProfile.new()
-	var home: Dictionary = DomainAtlas.new(12345,profile).candidates()[0]
-	var center = Vector2i(home.center[0],home.center[1])
-	var source = OceanTerrain.generate_chunk(WorldData.chunk_at(center),12345,profile,ContentCatalog.built_in())
 	var world = WorldData.new(0,12345)
-	world.generation_info = {"profile":profile.snapshot(),"streaming":ProceduralTerrain.descriptor()}
+	var snapshot = RegionFixture.new(12345)
+	world.pages = snapshot
+	var center = snapshot.home()
+	var source = snapshot.chunks(Rect2i(center,Vector2i.ONE))[WorldData.chunk_at(center)]
+	world.generation_info = {"profile":profile.snapshot(),"streaming":true}
 	view = SubViewport.new()
 	view.size = Vector2i(640,400)
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS

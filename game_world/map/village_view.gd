@@ -37,29 +37,27 @@ class Visit extends RefCounted:
 	var focus: Vector2i
 	var span: int
 
-	func build(place: Dictionary) -> void:
-		var profile := TerrainGenerationProfile.new()
-		var arch := ArchipelagoAtlas.archipelago(Vector2i.ZERO, place.seed, profile)
-		if arch.get("islands", []).size() <= place.island: return
-		var recipe: Dictionary = arch.islands[place.island].duplicate(true)
-		recipe.habitat_origin = WorldGeography.cell_at(0.0, place.latitude) - recipe.bounds.size / 2
-		var result := IslandTerrainGenerator.generate(recipe, place.seed, profile, ContentCatalog.built_in(), arch)
-		for site in result.report.ruins:
-			if site.blueprint != place.site: continue
-			var area: Rect2i = site.bounds
-			if place.has("focus"):
-				var size = area.size
-				if site.rotation % 2: size = Vector2i(size.y, size.x)
-				# The camera points to a grid intersection. A row of N cells
-				# has N + 1 intersections, including both of its edges.
-				focus = area.position + RuinBlueprints.rotate_cell(place.focus, size + Vector2i.ONE, site.rotation)
-			else:
-				focus = area.get_center()
-				span = area.size.y
-			island = result.world
-			island.island_survey = result.heights
-			island.climate_enabled = true
-			return
+	func build(place: Dictionary, data: PackedByteArray) -> void:
+		if data.size() < 8: return
+		var size = Vector2i(data.decode_s32(0),data.decode_s32(4))
+		var offset = 8
+		var snapshot = WorldData.new(128,place.seed)
+		snapshot.climate_enabled = true
+		snapshot.climate_offset = WorldGeography.cell_at(0.0,place.latitude)-Vector2i(64,64)
+		for i in 16:
+			if offset+4 > data.size(): return
+			var count = data.decode_u32(offset)
+			offset += 4
+			if count > ChunkCodec.MAX_RAW or offset+count > data.size(): return
+			var chunk = ChunkCodec.unpack(data.slice(offset,offset+count))
+			if not chunk: return
+			snapshot.install_chunk(Vector2i(i%4,i/4),chunk)
+			offset += count
+		if offset != data.size(): return
+		focus = Vector2i(64,64)
+		if place.has("focus"): focus += place.focus - size/2
+		else: span = size.y
+		island = snapshot
 
 var current := -1
 var _requested := -1
@@ -71,6 +69,7 @@ var _saved: Dictionary
 var _cover := ColorRect.new()
 var _wait := 0.0
 var _task := -1
+var _source: MapPages
 var _island: WorldData
 
 func _init(renderer: WorldRenderer, camera: WorldCamera) -> void:
@@ -88,9 +87,10 @@ func _init(renderer: WorldRenderer, camera: WorldCamera) -> void:
 func enter(index: int = MILL_COURT) -> void:
 	_requested = index
 	if _task >= 0 or current == index: return
-	_job = Visit.new()
-	_job.index = index
-	_task = WorkerThreadPool.add_task(_job.build.bind(PLACES[index]), true, "Visit " + PLACES[index].name)
+	if _saved.is_empty(): _source = _renderer.world.pages if _renderer.world else null
+	if not _source or not _source.network:
+		entered.emit(false)
+		return
 	set_process(true)
 
 func _longitude() -> float:
@@ -145,6 +145,12 @@ func _present(world: WorldData) -> void:
 	set_process(true)
 
 func _process(delta: float) -> void:
+	if _task < 0 and _requested >= 0 and current != _requested:
+		var data = _source.fetch(Vector3i(_requested,0,MapPages.EXHIBIT))
+		if data == null: return
+		_job = Visit.new()
+		_job.index = _requested
+		_task = WorkerThreadPool.add_task(_job.build.bind(PLACES[_requested],data),true,"Read settlement")
 	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
 		# Fade the live scene only when the next destination is ready.
 		# Superseded jobs never dim the screen or change the camera.
@@ -163,13 +169,14 @@ func _process(delta: float) -> void:
 		elif done.island:
 			_arrive(done)
 		else:
+			_requested = -1
 			entered.emit(false)
 	if visible:
 		_wait += delta
 		if _cover.modulate.a < 1.0 or _wait > 2.0 or _renderer.has_complete_coverage(false):
 			_cover.modulate.a = maxf(0.0,_cover.modulate.a - delta * 6.0)
 			if _cover.modulate.a == 0.0: hide()
-	if _task < 0 and not visible: set_process(false)
+	if _task < 0 and not visible and (_requested < 0 or current == _requested): set_process(false)
 
 func _exit_tree() -> void:
 	if _task >= 0: WorkerThreadPool.wait_for_task_completion(_task)

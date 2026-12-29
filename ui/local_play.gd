@@ -24,9 +24,9 @@ var _next_poll = 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var save = OS.get_user_data_dir().path_join("World")
+	var save = OS.get_user_data_dir().path_join("World-5")
 	var executable = OS.get_executable_path()
-	var helper = executable.get_base_dir().path_join("../Resources/Local/Service/Service").simplify_path()
+	var helper = executable.get_base_dir().path_join("../Resources/Local/ew-server").simplify_path()
 	var pid = str(OS.get_process_id())
 	_status_path = save.path_join("launch-" + pid + ".json")
 	if DirAccess.make_dir_recursive_absolute(save) != OK:
@@ -34,7 +34,7 @@ func _ready() -> void:
 		return
 	if FileAccess.file_exists(_status_path):
 		DirAccess.remove_absolute(_status_path)
-	_service = OS.create_process(helper, [pid, save, executable])
+	_service = OS.create_process(helper, ["--local", pid, save])
 	if _service < 0:
 		_fail("The local world service is missing. Reinstall the game.")
 

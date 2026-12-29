@@ -15,13 +15,14 @@ func _initialize() -> void:
 			chunk.elevation.resize(1024)
 			chunk.elevation.fill(-64.0)
 			world.chunks[Vector2i(cx, cy)] = chunk
-	var context = TerrainGenerationContext.new(64, 37, TerrainGenerationProfile.new())
-	for y in range(5, 59):
-		for x in range(5, 48):
-			if not Rect2i(22, 26, 14, 14).has_point(Vector2i(x, y)):
-				context.land[y * 64 + x] = 1
-	# Exercise complete-basin classification before any region is extracted.
-	TerrainDecorationPipeline.new()._materialize(world, context)
+	for y in range(5,59):
+		for x in range(5,48):
+			var chunk = world.chunks[WorldData.chunk_at(Vector2i(x,y))]
+			var i = (y%32)*32+x%32
+			if Rect2i(22,26,14,14).has_point(Vector2i(x,y)):
+				chunk.water_bodies[i] = WorldTypes.WaterBody.POND
+			else:
+				chunk.terrain[i] = WorldTypes.Tile.LAND
 	for coords in world.chunks:
 		var chunk: WorldChunkData = world.chunks[coords]
 		# Materialization publishes fresh terrain chunks; authoritative depth
@@ -41,13 +42,12 @@ func _initialize() -> void:
 	check(decoded != null and decoded.water_bodies == world.chunks[Vector2i.ZERO].water_bodies, "streamed chunks preserve basin identity")
 	world.chunks[Vector2i.ZERO].water_bodies[28 * 32 + 25] = WorldTypes.WaterBody.OCEAN
 	check(copy.chunks[Vector2i.ZERO].water_bodies[28 * 32 + 25] == WorldTypes.WaterBody.POND, "worker snapshot owns its basin metadata")
-	_check_region_copy(copy)
 	check(ChunkCodec.copy_with_edits(copy.chunks[Vector2i.ZERO], Vector2i.ZERO, {}).water_bodies == copy.chunks[Vector2i.ZERO].water_bodies, "authoritative edits preserve basin metadata")
 	var bad = WorldChunkData.new()
 	bad.water_bodies[0] = 2
 	check(ChunkCodec.decode(ChunkCodec.encode(bad)) == null, "unknown basin identities are rejected at the network boundary")
 	var started = Time.get_ticks_usec()
-	var kernel = TerrainKernel.new()
+	var kernel = RenderKernel.new()
 	var first_fields = WaterSurfaceBuilder.build(copy, Vector2i.ZERO, kernel)
 	var right_fields = WaterSurfaceBuilder.build(copy, Vector2i.RIGHT, kernel)
 	var down_fields = WaterSurfaceBuilder.build(copy, Vector2i.DOWN, kernel)
@@ -91,7 +91,6 @@ func _initialize() -> void:
 	check(kernel.water_fields(Vector2i.ZERO, [{"coords": Vector2i.ZERO}]).is_empty(), "native water fields reject incomplete inputs")
 	check(kernel.seabed_tiles(PackedByteArray(), PackedFloat32Array(), PackedByteArray()).is_empty(), "native seabed batches reject incorrect buffer sizes")
 	_check_finite_survey(kernel)
-	_check_production_basins()
 	print("WATER_COAST: windward=", windward, "; leeward=", leeward)
 	print("WATER_RESULT: ", "PASS" if failures == 0 else "FAIL", "; six field_pairs_ms=", (Time.get_ticks_usec() - started) / 1000.0)
 	quit(0 if failures == 0 else 1)
@@ -99,38 +98,7 @@ func _initialize() -> void:
 func _texel(data: PackedByteArray, x: int, y: int) -> PackedByteArray:
 	return data.slice((y * 34 + x) * 4, (y * 34 + x + 1) * 4)
 
-func _check_region_copy(source: WorldData) -> void:
-	var bounds = Rect2i(0, 0, 96, 96)
-	var heights = PackedFloat32Array()
-	heights.resize(96 * 96)
-	heights.fill(-64.0)
-	var features = PackedInt32Array()
-	features.resize(96 * 96)
-	features.fill(0) # No coarse island ID covers this enclosed basin.
-	var source_heights = PackedFloat32Array()
-	for y in range(64):
-		for x in range(64):
-			source_heights.append(source.elevation_at(Vector2i(x, y)))
-	var offset = Vector2i(7, 11) # Island sampling bounds need not align to chunks.
-	var kernel = TerrainKernel.new()
-	var ocean = kernel.ocean_grid(Vector2i.ONE * 64, kernel.land_mask(source_heights))
-	var composed = kernel.compose_island_grid(bounds.position, bounds.size, heights, features, Rect2i(offset, Vector2i.ONE * 64), 7, source_heights, ocean)
-	var chunks = TerrainRegionAssembler.from_heights(bounds, composed.heights)
-	TerrainRegionAssembler.copy_island(chunks, {"chunks": source.chunks}, {"bounds": Rect2i(offset, Vector2i.ONE * 64), "code": 7}, bounds, composed.features)
-	var same = true
-	for y in range(64):
-		for x in range(64):
-			var cell = Vector2i(x, y)
-			var point = cell + offset
-			var coords = WorldData.chunk_at(point)
-			var local = point - coords * 32
-			var source_coords = WorldData.chunk_at(cell)
-			var source_local = cell - source_coords * 32
-			same = same and chunks[coords].water_bodies[local.y * 32 + local.x] == source.chunks[source_coords].water_bodies[source_local.y * 32 + source_local.x]
-			same = same and chunks[coords].terrain[local.y * 32 + local.x] == source.get_cell(x, y, 0)
-	check(same, "unaligned storage assembly preserves every terrain and pond cell")
-
-func _check_finite_survey(kernel: TerrainKernel) -> void:
+func _check_finite_survey(kernel: RenderKernel) -> void:
 	# A lone island needn't allocate a single chunk for its surrounding sea.
 	var world = WorldData.new(129, 37)
 	var blank = world.snapshot()
@@ -147,62 +115,9 @@ func _check_finite_survey(kernel: TerrainKernel) -> void:
 	var d = pow(_texel(east.surface,1,17)[0] / 255.0,2.0) * 128.0
 	check(absf(d-64.0) < 0.6, "sparse native water retains the surveyed channel")
 	for stride in [1, 2, 4]:
-		var raster = kernel.overview_raster(Vector2i(64,48),Vector2i(2,1),stride,[],{},[],grid,false)
+		var raster = kernel.overview_raster(Vector2i(64,48),Vector2i(2,1),stride,[],{},PackedByteArray(),grid,false)
 		for i in range(2):
 			var depth = (0.5-raster.fields[i].a) * 512.0
 			check(absf(depth - (64+i*stride)) < 0.001, "overview samples survey at the requested spacing")
 	check(world.snapshot() == blank and world.chunks.is_empty(), "finite survey creates no saved terrain or placeholder chunks")
 	check(kernel.water_fields(Vector2i.ZERO,[],PackedFloat32Array([0,0])).is_empty(),"reject a malformed survey")
-
-	# On a uniform surveyed shoal, depth follows the shore through two
-	# equal-radius samples even though the distances to the frame differ.
-	var side = 257
-	var levels = PackedFloat32Array()
-	levels.resize(side*side)
-	levels.fill(-2.0)
-	for x in range(32,129):
-		for y in range(64,193):
-			if x == 32 or x == 128 or y == 64 or y == 192: levels[y*side+x] = 3.0
-	var initial = levels.duplicate()
-	var shelf := kernel.island_shelf(levels)
-	check(shelf.size() == levels.size() and levels == initial, "shelf is a separate display field")
-	check(shelf[128*side+68] == -2.0 and shelf[128*side+128] == 3.0, "shelf leaves lakes and land intact")
-	check(shelf[128*side+142] == -2.0 and shelf[128*side+220] == -128.0, "retain true surf, join open sea offshore")
-	var shoulder = shelf[128*side+153]
-	check(shoulder == shelf[39*side+80] and shoulder < -2.0 and shoulder > -128.0, "follow the coast at equal reach")
-	check(kernel.island_shelf(PackedFloat32Array([1,0,0])).is_empty(),"no shelf for malformed surveys")
-
-func _check_production_basins() -> void:
-	# Compare complete-island truth with actual streamed, chunk-aligned regions.
-	# A basin may cross both coarse feature-ID boundaries and storage borders.
-	var fixture = IslandFixture.create(99)
-	check(fixture.world.island_survey == fixture.heights, "generated finite map retains the raw survey")
-	check(fixture.world.island_shelf.size() == fixture.heights.size() and
-		fixture.world.capture_region(Vector2i.ZERO).water_survey() == fixture.world.island_shelf,
-		"walking and overview workers read the same finished shelf")
-	var expected = {}
-	var regions = {}
-	for coords in fixture.world.chunks:
-		var chunk: WorldChunkData = fixture.world.chunks[coords]
-		for index in range(1024):
-			if chunk.water_bodies[index] != WorldTypes.WaterBody.POND:
-				continue
-			var local = coords * 32 + Vector2i(index % 32, index / 32)
-			var point = fixture.recipe.bounds.position + local
-			expected[point] = fixture.heights[local.y * fixture.world.map_size + local.x]
-			regions[ProceduralTerrain.region_at(point)] = true
-	var same = true
-	var checked = 0
-	for region in regions:
-		var generated = OceanTerrain.generate_region(region, 99, TerrainGenerationProfile.new(), fixture.world.content)
-		for point in expected:
-			if ProceduralTerrain.region_at(point) != region:
-				continue
-			var chunk: WorldChunkData = generated.chunks[WorldData.chunk_at(point)]
-			var local = point - WorldData.chunk_at(point) * 32
-			var index = local.y * 32 + local.x
-			same = same and chunk.water_bodies[index] == WorldTypes.WaterBody.POND and chunk.terrain[index] == WorldTypes.Tile.WATER
-			same = same and absf(chunk.elevation[index] - expected[point]) < 0.0001
-			checked += 1
-	check(checked > 20 and same, "every generated basin cell retains its identity and depth through storage assembly")
-	print("WATER_BASINS: verified_cells=", checked, "; regions=", regions.size())

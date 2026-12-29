@@ -5,7 +5,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	var visuals = TileVisuals.new()
-	var kernel = TerrainKernel.new()
+	var kernel = RenderKernel.new()
 	var timings = {}
 	var fields = []
 	for kind in ["ocean", "land", "coast", "pond"]:

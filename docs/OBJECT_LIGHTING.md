@@ -36,7 +36,7 @@ strength follows a 12-day cycle. This cycle is an artistic approximation.
 
 Light reaches a corner by two paths. The direct term uses clear lines of sight,
 distance and the painted surface normal. `core/rendering/room_bounce.gd` also
-connects floor cells for `TerrainKernel.room_bounce`. Four directional samples carry
+connects floor cells for `RenderKernel.room_bounce`. Four directional samples carry
 some light forward, scatter some and absorb some at each step. Walls and
 closed doors reflect light into the room. Open edges lose energy. A hole
 in the ceiling lets 40% of each scattered contribution escape upward

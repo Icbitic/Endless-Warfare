@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a relocatable, ad-hoc signed native framework with libpq dependencies."""
+"""Build a relocatable, ad-hoc signed native framework for one Godot extension."""
 import plistlib
 import shutil
 import subprocess
@@ -16,6 +16,11 @@ def dependencies(path):
     return [line.strip().split(' (', 1)[0] for line in lines]
 
 
+def install_id(path):
+    lines = subprocess.check_output(['otool', '-D', str(path)], text=True).splitlines()
+    return lines[1] if len(lines) > 1 else None
+
+
 def external(path, value):
     if value.startswith(('/usr/lib/', '/System/')):
         return None
@@ -28,7 +33,7 @@ def external(path, value):
     else:
         raise RuntimeError(f'Unresolved native dependency {value} in {path}')
     candidate = candidate.resolve(strict=True)
-    return None if candidate == path.resolve() else candidate
+    return None if candidate.samefile(path) else candidate
 
 
 def bundle(binary, destination):
@@ -40,7 +45,10 @@ def bundle(binary, destination):
         if path in graph:
             continue
         edges = {}
+        own_id = install_id(path)
         for value in dependencies(path):
+            if value == own_id:
+                continue
             resolved = external(path, value)
             if resolved:
                 edges[value] = resolved
@@ -58,7 +66,7 @@ def bundle(binary, destination):
     notices = resources / 'ThirdPartyLicenses'
     libraries.mkdir(parents=True)
     notices.mkdir(parents=True)
-    targets = {path: destination / 'endless_world' if path == binary else libraries / path.name for path in graph}
+    targets = {path: destination / destination.stem if path == binary else libraries / path.name for path in graph}
     for path, target in targets.items():
         shutil.copy2(path, target)
         target.chmod(0o755)
@@ -78,14 +86,9 @@ def bundle(binary, destination):
     godot_license = Path(__file__).resolve().parents[1] / 'builds/native/deps/godot-cpp/LICENSE.md'
     if godot_license.exists():
         shutil.copy2(godot_license, notices / 'godot-cpp-LICENSE.md')
-    for prefix in ['/opt/homebrew', '/usr/local']:
-        json_license = Path(prefix) / 'opt/nlohmann-json/LICENSE.MIT'
-        if json_license.exists():
-            shutil.copy2(json_license, notices / 'nlohmann-json-LICENSE.MIT')
-            break
     (resources / 'Info.plist').write_bytes(plistlib.dumps({
-        'CFBundleExecutable': 'endless_world', 'CFBundleIdentifier': 'org.icbitic.endless.native',
-        'CFBundlePackageType': 'FMWK', 'CFBundleName': 'endless_world',
+        'CFBundleExecutable': destination.stem, 'CFBundleIdentifier': 'org.icbitic.' + destination.stem.replace('_', '-'),
+        'CFBundlePackageType': 'FMWK', 'CFBundleName': destination.stem,
         'CFBundleInfoDictionaryVersion': '6.0', 'CFBundleSupportedPlatforms': ['MacOSX'],
         'CFBundleVersion': '0.4.0', 'CFBundleShortVersionString': '0.4.0',
     }))

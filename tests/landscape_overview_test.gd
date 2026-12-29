@@ -48,6 +48,13 @@ func _run() -> void:
 	renderer.cloud_shadows = false
 	view.add_child(renderer)
 	renderer.set_animation_time(0.0)
+	# Keep roof assertions on an actual building. The general shoreline
+	# fixture can be a wilderness under the authoritative world generator.
+	var chapel = IslandFixture.woodland_ruin()
+	renderer.bind_world(chapel.world)
+	show_width(300,chapel.report.ruins[0].bounds.get_center())
+	await settle("chapel")
+	await _check_architecture()
 	var fixture = IslandFixture.create(99, null, true)
 	renderer.bind_world(fixture.world)
 	var records = []
@@ -68,7 +75,6 @@ func _run() -> void:
 			var samples: Vector2i = renderer._overview.stats().samples
 			check(samples.x <= 768 and samples.y <= 528, "overview texture is bounded by screen coverage")
 		records.append({"name": "island-%d" % width, "width_cells": rect.size.x, "stats": renderer.stats()})
-		if width == 300: await _check_architecture()
 		if width == 500: await _check_grass_fringe()
 	var builds = renderer._overview.builds
 	var pigments = renderer._overview._display.texture.get_image().get_data()
@@ -107,11 +113,11 @@ func _run() -> void:
 	var profile = TerrainGenerationProfile.new()
 	var ocean = WorldData.new(0, 99)
 	ocean.generation_info = {"version": TerrainGenerationProfile.VERSION, "profile": profile.snapshot(),
-		"start": [0, 0], "streaming": ProceduralTerrain.descriptor()}
-	var arch = ArchipelagoAtlas.archipelago(Vector2i.ZERO, 99, profile)
+		"start": [0, 0], "streaming": true}
+	ocean.pages = RegionFixture.new(99)
 	renderer.bind_world(ocean)
 	for width in [3000, 10000]:
-		show_width(width, arch.center)
+		show_width(width, Vector2i.ZERO)
 		var coverage_at = Time.get_ticks_msec()
 		while not renderer._overview.has_coverage(renderer.visible_cell_rect()) and Time.get_ticks_msec()-coverage_at < 30000: await process_frame
 		check(renderer._overview.has_coverage(renderer.visible_cell_rect()),"new ocean has a complete loading surface")

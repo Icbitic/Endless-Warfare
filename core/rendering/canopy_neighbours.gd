@@ -70,6 +70,6 @@ func build(snapshot: WorldData, coords: Vector2i, visuals: TileVisuals, details:
 		layers.append(WoodlandDetails.LAYER)
 		for detail: Dictionary in details:
 			if area.has_point(detail.cell): layout.detail(detail)
-	var field = TerrainKernel.new().canopy_field(layout.roots, origin, halo, layers, probe_margin, WIDTH)
+	var field = RenderKernel.new().canopy_field(layout.roots, origin, halo, layers, probe_margin, WIDTH)
 	assert(not field.is_empty(), "Neighbour field exceeds supported atlas size")
 	return field

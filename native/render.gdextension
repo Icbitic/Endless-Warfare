@@ -1,0 +1,13 @@
+[configuration]
+entry_symbol = "endless_render_init"
+compatibility_minimum = "4.7.2"
+reloadable = false
+
+[libraries]
+macos.debug.arm64 = "res://bin/endless_render.framework"
+macos.release.arm64 = "res://bin/endless_render.framework"
+linux.debug.x86_64 = "res://bin/libendless_render.so"
+linux.release.x86_64 = "res://bin/libendless_render.so"
+
+linux.debug.arm64 = "res://bin/libendless_render.so"
+linux.release.arm64 = "res://bin/libendless_render.so"

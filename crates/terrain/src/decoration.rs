@@ -1,0 +1,306 @@
+//! Island-wide passes. The order is part of the generator version. A grove
+//! or a settlement may cross any number of storage and rendering chunks.
+use crate::{
+    landscape::stage,
+    noise::{Noise, mix, smooth},
+    random::hash,
+    region::*,
+    sites,
+    world::{Cell, EMPTY},
+};
+use glam::{IVec2, Vec2};
+use std::f64::consts::{PI, TAU};
+
+pub struct Paint {
+    pub cells: Vec<Cell>,
+    pub sites: Vec<sites::Site>,
+}
+pub struct Terrain<'a> {
+    pub seed: i64,
+    pub island: &'a Island,
+    pub side: i32,
+    pub h: &'a [f32],
+    pub ocean: &'a [u8],
+    pub coast: Vec<u8>,
+    pub pool: Vec<u8>,
+    pub moisture: Vec<f64>,
+    pub center: IVec2,
+    pub cells: Vec<Cell>,
+    pub dry: Vec<usize>,
+    pub clear: i32,
+    pub climate: Climate,
+}
+pub struct Climate {
+    pub band: u8,
+    pub wet: f64,
+    pub forest: f64,
+}
+impl Climate {
+    pub fn at(p: IVec2, seed: i64) -> Self {
+        let lat = -p.y as f64 / 98304. * 90.;
+        let angle = p.x as f64 / 786432. * TAU;
+        let phase = seed.rem_euclid(997) as f64 / 997. * TAU;
+        let wet =
+            (0.61 + (lat * PI / 30.).cos() * 0.19 + (angle * 5. + phase + lat * 0.04).sin() * 0.16)
+                .clamp(0.12, 0.98);
+        let current = (angle * 3. + lat * 0.031 + phase).sin() * (angle - lat * 0.023).cos() * 3.2;
+        let temp = 28. - 57. * (lat.abs() / 90.).powf(1.4) + current;
+        let forest = smooth(-12., -2., temp)
+            * mix(0.28, 1., (wet / 0.75).min(1.))
+            * (1. - smooth(66., 70., lat.abs()));
+        Self {
+            band: [15., 35., 55., 70.].partition_point(|&v| v <= lat.abs()) as u8,
+            wet,
+            forest,
+        }
+    }
+}
+impl Paint {
+    pub fn new(seed: i64, a: &Island, h: &[f32], ocean: &[u8]) -> Self {
+        Self::build(seed, a, h, ocean, true, None)
+    }
+    pub fn survey(seed: i64, a: &Island, h: &[f32], ocean: &[u8]) -> Vec<sites::Site> {
+        Self::build(seed, a, h, ocean, false, None).sites
+    }
+    pub(crate) fn build(
+        seed: i64,
+        a: &Island,
+        h: &[f32],
+        ocean: &[u8],
+        complete: bool,
+        exhibit: Option<&'static str>,
+    ) -> Self {
+        let side = a.side;
+        let n = h.len();
+        let dry: Vec<_> = (0..n).filter(|&i| h[i] > 0.).collect();
+        let mut t = Terrain {
+            seed,
+            island: a,
+            side,
+            h,
+            ocean,
+            dry,
+            coast: vec![255; n],
+            pool: vec![255; n],
+            moisture: vec![0.; n],
+            center: a.home - a.origin,
+            cells: vec![EMPTY; n],
+            clear: if a.domain > 0 { 12 } else { 0 },
+            climate: Climate::at(a.origin + IVec2::splat(side / 2), seed),
+        };
+        t.banks();
+        t.soil();
+        let sites = match exhibit {
+            Some(name) => vec![sites::exhibit(&mut t, name)],
+            None => sites::place(&mut t),
+        };
+        if complete {
+            crate::forest::plant(&mut t);
+            sites::details(&mut t);
+        }
+        Self {
+            cells: t.cells,
+            sites,
+        }
+    }
+}
+impl Terrain<'_> {
+    pub fn noise(&self, k: i32, scale: f32, octaves: i32) -> Noise {
+        Noise::new(stage(self.island.seed, k), scale, octaves)
+    }
+    fn banks(&mut self) {
+        for (marine, dist, limit) in [(true, &mut self.coast, 12), (false, &mut self.pool, 10)] {
+            let mut queue = vec![];
+            for &i in &self.dry {
+                if neighbors(i, self.side)
+                    .any(|j| self.h[j] <= 0. && (self.ocean[j] != 0) == marine)
+                {
+                    dist[i] = 0;
+                    queue.push(i);
+                }
+            }
+            let mut cursor = 0;
+            while cursor < queue.len() {
+                let i = queue[cursor];
+                cursor += 1;
+                if dist[i] >= limit {
+                    break;
+                }
+                for j in neighbors(i, self.side) {
+                    if self.h[j] > 0. && dist[j] == 255 {
+                        dist[j] = dist[i] + 1;
+                        queue.push(j)
+                    }
+                }
+            }
+        }
+    }
+    fn shelter(&self, p: IVec2) -> f64 {
+        let mut exposed = 0;
+        for d in square(1).filter(|&d| d != IVec2::ZERO) {
+            for step in if d.length_squared() == 1 {
+                [6, 12, 20]
+            } else {
+                [4, 8, 14]
+            } {
+                let q = p + d * step;
+                if !inside(q, self.side) {
+                    exposed += 1;
+                    continue;
+                }
+                let i = index(q, self.side);
+                if self.h[i] > 0. {
+                    break;
+                }
+                exposed += self.ocean[i] as i32;
+            }
+        }
+        ((0.375 - exposed as f64 / 24.) / 0.25).clamp(0., 1.)
+    }
+    fn soil(&mut self) {
+        let n = self.noise(24, 28., 3);
+        let detail = self.noise(25, 7., 2);
+        let sand = self.noise(27, 96., 2);
+        let width = self.noise(28, 32., 2);
+        let s = self.side;
+        let cells = self.dry.len() as f64;
+        let reach = (cells.sqrt() * 0.06).clamp(2., 8.);
+        let wet = self.climate.wet;
+        let gain = match self.climate.band {
+            0 => mix(0.8, 1.65, wet),
+            1 => mix(0.12, 1., smooth(0.38, 0.68, wet)),
+            2 => 1.,
+            3 => 0.65,
+            _ => 0.3,
+        };
+        let lo = self
+            .dry
+            .iter()
+            .map(|&i| xy(i, s))
+            .fold(IVec2::splat(s), IVec2::min);
+        let marsh = hash(lo.x, lo.y, stage(self.island.seed, 26)) % 1000 < 60;
+        let limit = 0.44 - (gain - 1.) * 0.12
+            + if marsh {
+                -0.11
+            } else {
+                0.1 * (1. - smooth(700., 5000., cells))
+            };
+        let mut mud = vec![false; self.h.len()];
+        let mut beaches = vec![];
+        let mut cliff = vec![false; self.h.len()];
+        for &i in &self.dry {
+            let p = xy(i, s);
+            let v = p.as_vec2();
+            self.cells[i][0] = 0;
+            let cover = if self.coast[i] < 6 {
+                self.shelter(p)
+            } else {
+                0.
+            };
+            let m = n.at(v) as f64
+                + detail.at(v) as f64 * 0.08
+                + (1. - smooth(0., reach, self.pool[i] as f64)) * 0.45
+                + (1. - smooth(0., 6., self.coast[i] as f64)) * (-0.18 + 0.5 * cover);
+            self.moisture[i] = m;
+            if (p - self.center).length_squared() <= (self.clear + 4).pow(2) {
+                continue;
+            }
+            mud[i] = m >= limit;
+            if self.coast[i] != 0 {
+                continue;
+            }
+            let grade = survey(p, s, self.h);
+            if grade <= 0. || self.pool[i] <= 2 {
+                cliff[i] = true;
+                continue;
+            }
+            let radius = (4.5 + width.at(v) as f64 * 3. + cover).clamp(3., 6.) - 0.5;
+            let size = radius * mix(0.65, 1., grade) * smooth(-0.32, -0.04, sand.at(v) as f64);
+            if size >= 1.5 {
+                beaches.push((p, size))
+            }
+        }
+        for &i in &self.dry {
+            if !mud[i] {
+                continue;
+            }
+            let mut patch = vec![i];
+            mud[i] = false;
+            let mut k = 0;
+            while k < patch.len() {
+                for j in neighbors(patch[k], s) {
+                    if mud[j] {
+                        mud[j] = false;
+                        patch.push(j)
+                    }
+                }
+                k += 1;
+            }
+            if patch.len() >= 8 {
+                for j in patch {
+                    self.cells[j][0] = 13
+                }
+            }
+        }
+        for (p, mut size) in beaches {
+            for d in square(8) {
+                if inside(p + d, s) && cliff[index(p + d, s)] {
+                    size = size.min(d.as_vec2().length() as f64 * 0.75 - 0.5)
+                }
+            }
+            if size < 1.5 {
+                continue;
+            }
+            for d in square(size.ceil() as i32) {
+                let q = p + d;
+                if !inside(q, s) || d.length_squared() as f64 > size * size {
+                    continue;
+                }
+                let i = index(q, s);
+                if self.coast[i] < 6
+                    && self.pool[i] > 2
+                    && (q - self.center).length_squared() > (self.clear + 4).pow(2)
+                {
+                    self.cells[i][0] = 18
+                }
+            }
+        }
+    }
+}
+fn survey(p: IVec2, s: i32, h: &[f32]) -> f64 {
+    let dir = square(1)
+        .filter(|&d| inside(d + p, s) && h[index(d + p, s)] <= 0.)
+        .sum::<IVec2>()
+        .as_vec2()
+        .normalize_or_zero();
+    if dir == Vec2::ZERO {
+        return 0.;
+    }
+    let mut drop = 0.;
+    let mut depth = 0.;
+    let mut grade = 0.;
+    let mut n = 0.;
+    for shift in [-3., 0., 3.] {
+        let center = p.as_vec2() + dir.perp() * shift + dir * 0.5;
+        let [a, b, c, d] = [1.5, 5.5, -0.5, 0.5].map(|delta| {
+            let q = (center + dir * delta)
+                .round()
+                .as_ivec2()
+                .clamp(IVec2::ZERO, IVec2::splat(s - 1));
+            h[index(q, s)] as f64
+        });
+        if a > 0. || b > 0. || c <= 0. || d > 0. {
+            continue;
+        }
+        drop += c - d;
+        depth -= a;
+        grade += (a - b).abs() / 4.;
+        n += 1.;
+    }
+    if n == 0. {
+        return 0.;
+    }
+    (1. - smooth(1.8, 3., drop / n))
+        * (1. - smooth(2., 4., depth / n))
+        * (1. - smooth(0.6, 1.1, grade / n))
+}

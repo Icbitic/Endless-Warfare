@@ -57,7 +57,7 @@ static func _snow_shelter(world: WorldData, cell: Vector2i) -> int:
 static func stamp(field: Dictionary, boxes: Array[Dictionary]) -> void:
 	if boxes.is_empty(): return
 	assert(field.size.x == IslandGround.FIELD_SIZE * WorldTypes.CELL_PIXELS)
-	field.values = TerrainKernel.roof_shelter(field.values, boxes)
+	field.values = RenderKernel.roof_shelter(field.values, boxes)
 
 # Screen precipitation spans multiple chunks. Keep a cell-sized copy of
 # shelter and warm light only for occupied chunks. The native masks above

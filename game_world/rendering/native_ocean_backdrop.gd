@@ -52,7 +52,7 @@ func configure(source: ShaderMaterial, visuals: TileVisuals) -> void:
 func _set_offshore() -> void:
 	# A tile beyond the survey has exactly the depth and substrate of its
 	# outside edge. Uncharted maps continue to use ordinary unsurveyed sea.
-	var water = TerrainKernel.new().water_fields(Vector2i(-2,-2),[],_island_survey)
+	var water = RenderKernel.new().water_fields(Vector2i(-2,-2),[],_island_survey)
 	assert(not water.is_empty(),"Native offshore field assembly failed")
 	_paint.set_shader_parameter("water_field",ImageTexture.create_from_image(Image.create_from_data(34,34,false,Image.FORMAT_RGBA8,water.surface)))
 	_paint.set_shader_parameter("water_coast",ImageTexture.create_from_image(Image.create_from_data(34,34,false,Image.FORMAT_RGBA8,water.coast)))

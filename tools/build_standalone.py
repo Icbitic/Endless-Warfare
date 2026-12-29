@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
 """Build a self-contained Apple Silicon local-play app from a prepared checkout."""
 import argparse
-from importlib.metadata import distribution
 from pathlib import Path
 import os
 import shutil
 import subprocess
 import sys
-import sysconfig
 import tempfile
 
 from bundle_macos import dependencies, external
@@ -35,16 +33,12 @@ def release_framework():
         new = Path(tmp) / previous.name
         if not previous.exists() or previous.read_bytes() != new.read_bytes():
             new.replace(previous)
-    config = pg_binary('pg_config')
-    lib = Path(subprocess.check_output([config, '--libdir'], text=True).strip())
-    inc = subprocess.check_output([config, '--includedir'], text=True).strip()
     run('cmake', '-S', ROOT / 'native', '-B', OUT / 'release', '-G', 'Ninja',
         '-DCMAKE_BUILD_TYPE=Release', '-DGODOTCPP_TARGET=template_release',
-        f'-DEW_BIN_DIR={OUT / "bin"}', f'-DEW_API_SOURCE={previous}',
-        f'-DPostgreSQL_LIBRARY={lib / "libpq.dylib"}', f'-DPostgreSQL_INCLUDE_DIR={inc}',
-        '-DCMAKE_PREFIX_PATH=/opt/homebrew/opt/nlohmann-json')
-    run('cmake', '--build', OUT / 'release', '--target', 'endless_world', '-j2')
-    return OUT / 'bin/endless_world.framework'
+        f'-DEW_BIN_DIR={OUT / "bin"}', f'-DEW_API_SOURCE={previous}')
+    run('cmake', '--build', OUT / 'release', '--target', 'endless_render', '-j2')
+    run('cargo', 'build', '--locked', '--release', '-j2', '-p', 'ew-server')
+    return [OUT / 'bin' / 'endless_render.framework']
 
 
 def database(destination: Path):
@@ -101,8 +95,9 @@ def database(destination: Path):
 
 
 def export(stage: Path, app: Path):
+    shutil.copytree(ROOT / 'bin/endless_render.framework', stage / 'bin/endless_render.framework')
     # Keep the editor's open checkout and worker settings untouched.
-    for folder in ('asset','bin','content','core','fonts','game_world','native','protocol','server','tilesets','ui'):
+    for folder in ('asset','content','core','fonts','game_world','native','protocol','tilesets','ui'):
         skip = ['.DS_Store', '*.pyc']
         if folder == 'asset':
             # The runtime resource embeds foliage, contact maps and outdoor props.
@@ -134,7 +129,7 @@ def main():
                         help='Package the verified game art while leaving saved Aseprite drafts pending')
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    framework = release_framework()
+    frameworks = release_framework()
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         temp = Path(tmp)
         app = temp / APP.name
@@ -143,22 +138,17 @@ def main():
         with export_lock(read_only=True):
             run(sys.executable, 'tools/export_art.py', '--check-published' if args.published_art else '--check')
             export(stage, app)
-        exported = app / 'Contents/Frameworks' / framework.name
-        shutil.rmtree(exported)
-        shutil.copytree(framework, exported)
+        for framework in frameworks:
+            exported = app / 'Contents/Frameworks' / framework.name
+            shutil.rmtree(exported)
+            shutil.copytree(framework, exported)
         local = app / 'Contents/Resources/Local'
-        run(sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir', '--log-level', 'WARN',
-            '--name', 'Service', '--distpath', local, '--workpath', OUT / 'work',
-            '--specpath', OUT, ROOT / 'tools/standalone_host.py')
-        (local / 'Service/protocol').mkdir()
-        shutil.copyfile(ROOT / 'protocol/contracts.json', local / 'Service/protocol/contracts.json')
+        local.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / 'builds/cargo/release/ew-server', local)
+        run('codesign', '--force', '--sign', '-', local / 'ew-server')
         database(local / 'Database')
         shutil.copy2(ROOT / 'LICENSE', local)
         shutil.copy2(ROOT / 'fonts/License.txt', local / 'Kenney-Pixel-License.txt')
-        shutil.copy2(Path(sysconfig.get_path('stdlib')) / 'LICENSE.txt', local / 'Python-LICENSE.txt')
-        for item in distribution('pyinstaller').files:
-            if item.name == 'COPYING.txt' and 'licenses' in item.parts:
-                shutil.copy2(item.locate(), local / 'PyInstaller-COPYING.txt')
         for name in ('LICENSE.txt','COPYRIGHT.txt'):
             source = Path(godot()).resolve().parents[3] / name
             if source.exists():

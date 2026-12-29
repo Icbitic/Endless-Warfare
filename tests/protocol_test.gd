@@ -1,7 +1,7 @@
 extends SceneTree
 
 func _initialize():
-	assert(GameProtocol.VERSION == 6)
+	assert(GameProtocol.VERSION == 8)
 	assert(GameProtocol.chunk_coords([-31249999, 31249999]))
 	assert(not GameProtocol.chunk_coords([31250000, 0]))
 	assert(not GameProtocol.chunk_coords([0.5, 0]))

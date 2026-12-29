@@ -2,8 +2,8 @@
 class_name GameProtocol
 extends RefCounted
 
-const VERSION = 6
-const ARCHITECTURE = 4
+const VERSION = 8
+const ARCHITECTURE = 5
 const FRAME_BYTES = 1048576
 const REQUEST_BYTES = 524288
 const COORDINATE = 1000000000

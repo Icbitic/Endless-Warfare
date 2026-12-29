@@ -60,38 +60,6 @@ static func woodland_region(cell: Vector2i, seed_value: int) -> int:
 	var roll = WorldTypes.coordinate_hash(WorldGeography.wrap_x(cell.x),cell.y,seed_value+813)/2147483648.0
 	return Region.COLD if roll < cold else Region.TEMPERATE
 
-static func planting_profile(profile: TerrainGenerationProfile, climate: Dictionary) -> void:
-	# The temperate profile is the original woodland. Other regions change
-	# establishment and spacing, while retaining the same flat island geometry.
-	match climate.region:
-		Region.EQUATORIAL:
-			profile.tree_density = minf(0.6,profile.tree_density*lerpf(1.1,1.65,climate.moisture))
-			# Fewer standing snags under wet canopy. Dry patches still carry
-			# the local moisture penalty, and the root spacing is unchanged.
-			profile.dead_tree_ratio *= lerpf(1.0,0.45,smoothstep(0.52,0.74,climate.moisture))
-			# Smaller broadleaf trees form the woodland; occasional mature
-			# crowns receive their own wider spacing in VegetationPass.
-			profile.tree_spacing = maxf(profile.tree_spacing,lerpf(3.6,2.8,smoothstep(0.50,0.75,climate.moisture)))
-			profile.bush_density = minf(0.10,profile.bush_density*1.5)
-			profile.mud_density = minf(3.0,profile.mud_density*lerpf(0.8,1.65,climate.moisture))
-		Region.SUBTROPICAL:
-			var wet = smoothstep(0.38,0.68,climate.moisture)
-			profile.tree_density *= lerpf(0.38,1.0,wet)
-			profile.tree_spacing = maxf(profile.tree_spacing,lerpf(7.0,3.0,wet))
-			profile.forest_scale = roundi(lerpf(72.0,float(profile.forest_scale),wet))
-			profile.bush_density *= lerpf(0.65,1.0,wet)
-			profile.mud_density *= lerpf(0.12,1.0,wet)
-		Region.COLD:
-			profile.tree_density *= climate.forest*0.9
-			profile.tree_spacing = maxf(profile.tree_spacing,lerpf(4.2,3.0,climate.forest))
-			profile.forest_scale = maxi(profile.forest_scale,68)
-			profile.bush_density *= 0.3*climate.forest
-			profile.mud_density *= 0.65
-		Region.POLAR:
-			profile.tree_density = 0.0
-			profile.bush_density = 0.0
-			profile.mud_density *= 0.3
-
 static func seasonal_temperature(climate: Dictionary, days: float) -> float:
 	# Maritime thermal lag: the warmest/coldest water follows the solstice.
 	var season = sin(TAU*(days/WorldGeography.YEAR_DAYS-0.08))
