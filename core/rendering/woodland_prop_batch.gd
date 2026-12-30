@@ -64,7 +64,9 @@ func finish() -> void:
 			shapes.set_pixel(3 + lobe * 2, index, Color(radius.x, radius.y, radius.z, radius.w))
 	material = ShaderMaterial.new()
 	material.shader = preload("res://core/rendering/woodland_prop_batch.gdshader")
-	material.set_shader_parameter("prop_atlas", ImageTexture.create_from_image(atlas))
+	var texture := ImageTexture.create_from_image(atlas)
+	material.set_shader_parameter("prop_atlas", texture)
+	shadow_material.set_shader_parameter("prop_atlas", texture)
 	material.set_shader_parameter("prop_surfaces", ImageTexture.create_from_image(surfaces))
 	material.set_shader_parameter("prop_pixel_size", 1.0 / WorldTypes.PIXELS_PER_UNIT)
 	material.set_shader_parameter("prop_shapes", ImageTexture.create_from_image(shapes))
@@ -194,13 +196,11 @@ func build(buffers: Array[PackedFloat32Array], batches: Array[Dictionary], shore
 		var instances: PackedFloat32Array = buffers[index]
 		var part: Dictionary = batches[index]
 		if instances.is_empty(): continue
-		# The fitted wood and small props cast the same analytic lobes.
 		# Store each root and scale separately. Projecting a pre-transformed
 		# centre can put a shadow on the other side of a texel boundary.
 		var analytic = analytic_shadows and part.has("impostor_arrays")
-		var wood = analytic and part.get("role") == "trunk_shadow"
-		if not _supported(instances, 0.0 if wood else 1.0, true): continue
-		if wood or part.get("static_caster", false):
+		if not _supported(instances, 1.0, true): continue
+		if part.get("static_caster", false):
 			var target = impostors if analytic else casters
 			var source: Array = part.impostor_arrays if analytic else part.caster_arrays
 			var vertices: PackedVector3Array = source[Mesh.ARRAY_VERTEX]

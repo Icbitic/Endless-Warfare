@@ -15,6 +15,27 @@ func check(value: bool, message: String) -> void:
 func owned(values: Array[Dictionary], coords: Vector2i) -> Array[Dictionary]:
 	return values.filter(func(item): return WorldData.chunk_at(item.cell) == coords)
 
+func _check_worker_placement(world: WorldData, coords: Vector2i, visuals: TileVisuals) -> void:
+	# Run the production path cold. Capture independent snapshots of the same
+	# chunk so every plant offset, caster and contact pixel must agree.
+	var jobs: Array[ChunkMeshJob] = [ChunkMeshJob.new(), ChunkMeshJob.new()]
+	for job in jobs:
+		job.coords = coords
+		job.visuals = visuals
+		job.snapshot = world.capture_region(coords)
+	for job in jobs:
+		job.task_id = WorkerThreadPool.add_task(job.build, true)
+	for job in jobs:
+		WorkerThreadPool.wait_for_task_completion(job.task_id)
+	var a := jobs[0]
+	var b := jobs[1]
+	check(a.snapshot == null and b.snapshot == null and a.payload_bytes > 0 and a.payload_bytes == b.payload_bytes,
+		"cold chunk builds finish and release their snapshots")
+	check(not a.foliage.is_empty() and not b.foliage.is_empty() and a.foliage.meshes == b.foliage.meshes
+		and a.foliage.casters == b.foliage.casters and a.foliage.grass == b.foliage.grass
+		and a.contact == b.contact and a.island_ground == b.island_ground,
+		"both workers reproduce the same vegetation, shadows and ground")
+
 func _run() -> void:
 	if not OS.get_cmdline_user_args().is_empty(): directory = OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(directory)
@@ -72,6 +93,9 @@ func _run() -> void:
 			_check_leaf_fit(art, shapes, plant, 0.8, 0.25)
 		else:
 			_check_leaf_fit(art, shapes, plant, 0.67, 0.22)
+	var feature = IslandFixture.woodland_ruin()
+	var world: WorldData = feature.world
+	_check_worker_placement(world, WorldData.chunk_at(feature.start), visuals)
 	var water = WorldData.new(96,99)
 	water.notifications_enabled = false
 	for y in range(3):
@@ -86,8 +110,6 @@ func _run() -> void:
 	check(WoodlandDetails.build(water,Vector2i.ONE,visuals,water_field).any(func(item):return item.kind == "lily-pad"),"open freshwater retains its floating plants without a bank in the captured halo")
 	_check_pond_margin(water, visuals)
 	_check_headland(water, visuals)
-	var feature = IslandFixture.woodland_ruin()
-	var world: WorldData = feature.world
 	var saved = world.snapshot()
 	var roots = {}
 	var placements: Array[Dictionary] = []

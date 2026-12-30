@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:tropical-spur",
   "native_size": [
-    52,
+    34,
     35
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    28,
+    15,
     35
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-spur/art.png",
@@ -30,7 +30,7 @@
       -52
     ]
   },
-  "source_sha256": "e87f2a4e99d3e36942d6e5caa1b786b60c1c07a0f2dcc632ab12de338a0b10ec",
-  "native_rgba_sha256": "3ad8d98586f39ba8b608d0b382f90901a4a104c93beac2ba22bf250cac58c713",
+  "source_sha256": "37e7b907d7fd905f2190ea2bd1c18311e88cf790a542cc2b5e2b1a3372e052bf",
+  "native_rgba_sha256": "b319b79253c05378f9cf9335811eb7fbc5c6c051c8efbfdcae51fed29719f1e9",
   "daylight_pigment": true
 }

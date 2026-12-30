@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:juniper-upright",
   "native_size": [
-    26,
-    35
+    22,
+    36
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     11,
-    35
+    36
   ],
   "art": "res://asset/vegetation/lightloom/biomes/juniper-upright/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/juniper-upright/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "9968c24a03de5314d653ea3df7b4f96a33e69dc9cac79db0b80b6636be2f2690",
-  "native_rgba_sha256": "133d7702f7facdd0800ab586e049765f5bbdf84a4ad3178a1f2ed388cf2f6faa",
+  "source_sha256": "c25b827abc21107544ac496bcebdba5f98f55d5407f7d9e419bd67cd6cf7dfd0",
+  "native_rgba_sha256": "53fd5736eefe587ad7ee7c80dd346b99167e151879c7def0438659f610e7e6b7",
   "daylight_pigment": true
 }

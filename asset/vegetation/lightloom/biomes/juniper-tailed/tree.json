@@ -3,15 +3,15 @@
   "id": "biome:juniper-tailed",
   "native_size": [
     44,
-    37
+    26
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    18,
-    37
+    36,
+    26
   ],
   "art": "res://asset/vegetation/lightloom/biomes/juniper-tailed/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/juniper-tailed/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "fb8c0def4699b4c9a8ceff0061bda99ec7da40dee8a20cc532b4b2f737aab896",
-  "native_rgba_sha256": "af3bfd72875b031433bdbbfe6e22615bb1d4c910e8f527cdfc530029ffcd3620",
+  "source_sha256": "88d7512e623450d8c2b389b4835e1c23dc01eda1655c49f072c875c2cb41156a",
+  "native_rgba_sha256": "3ce0e82af790c2df2461be2efd685af1be6fe201359d439e98a2580e11abde14",
   "daylight_pigment": true
 }

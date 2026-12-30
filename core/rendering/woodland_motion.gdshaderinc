@@ -29,6 +29,8 @@ vec4 cloth_motion(int mode, vec2 address, vec2 pixel, vec2 corner, vec4 ink, flo
 	vec2 across = (pixel.x + vec2(0.5, corner.x) - ink.x) / (ink.z - ink.x);
 	vec2 drop = (pixel.y + vec2(0.5, corner.y) - ink.y) / (ink.w - ink.y);
 	float gust = clamp(cloth_gust(address, clock), 0.0, 1.0);
+	// Loaded fabric has less travel, even on the exposed end of a flag.
+	gust *= (1.0 - 0.42 * weather_rain) * (1.0 - 0.60 * weather_snow_cover);
 	if (mode == 13) {
 		// Side-tied flags lift from the fly end. The pole, stone base
 		// and ground shadow stay planted through the whole front.
@@ -39,6 +41,6 @@ vec4 cloth_motion(int mode, vec2 address, vec2 pixel, vec2 corner, vec4 ink, flo
 	}
 	vec2 span = smoothstep(vec2(0.25), vec2(0.40), min(across, vec2(1.0) - across));
 	vec2 hem = span * smoothstep(vec2(0.36), vec2(0.78), drop);
-	vec2 shift = hem * gust * scale * 1.6 * (1.0 - 0.60 * weather_snow_cover);
+	vec2 shift = hem * gust * scale * 1.6;
 	return vec4(shift.x, 0.0, shift.y, 0.0);
 }

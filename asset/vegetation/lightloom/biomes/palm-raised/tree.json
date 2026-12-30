@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-raised",
   "native_size": [
-    26,
-    24
+    30,
+    29
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    11,
-    24
+    12,
+    29
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-raised/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-raised/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "f5051cc06bc101ff15e0f83ae665fd0be4ec97d717caf11e69acc560f94e9acb",
-  "native_rgba_sha256": "fc1fd594b0f1d3aa52c8428edf2affc7d603151e654c78dd1bc4b36701aae025",
+  "source_sha256": "349c9ad82c32b617bbf32f001c47ab2cb9f25b16f7c6925c8b723ced30e65b3e",
+  "native_rgba_sha256": "48682c7b942d2b84783fec86cfcccae642c320a8c5b33fbb404c221c9f43f71b",
   "daylight_pigment": true
 }

@@ -174,7 +174,45 @@ void fragment() {
 	check(binary and clustered and fine_contours > 0,"puddle contours resolve two-native-pixel steps at sixteen pixels per cell")
 	check(coverage > 512 and coverage < 32768,"puddle hollows leave most freely draining meadow visible")
 	check(nested,"stronger rain expands existing puddle hollows without relocating them")
+	await check_eaves(probe, material)
 	probe.queue_free()
+
+func check_eaves(probe: SubViewport, material: ShaderMaterial) -> void:
+	# Repeat the same open edge across a chunk seam with two clocks.
+	# The red channel is the fixed wet patch, green is a moving droplet.
+	material.shader.code = """shader_type canvas_item;
+#include "res://core/rendering/weather_surface.gdshaderinc"
+uniform float clock;
+void fragment() {
+	vec2 p = UV * 128.0 + vec2(192.0);
+	float depth = mod(floor(p.y * 2.0),16.0);
+	vec3 edge = vec3(0.0,0.5 - (depth + 0.5) / 22.0,3.0 / 255.0);
+	vec2 wet = weather_eave(p,edge,clock);
+	vec2 wrap = weather_eave(p + vec2(65536.0),edge,clock);
+	edge.x = 1.0;
+	vec2 inside = weather_eave(p,edge,clock);
+	COLOR = vec4(wet,length(wet - wrap) + length(inside),1.0);
+}"""
+	material.set_shader_parameter("weather_rain", 1.0)
+	var images: Array[Image] = []
+	for t in [0.0, 0.25]:
+		material.set_shader_parameter("clock", t)
+		for i in range(4):
+			await process_frame
+			RenderingServer.force_draw(false)
+		images.append(probe.get_texture().get_image())
+	var wet := 0
+	var motion := 0
+	var errors := 0
+	for y in probe.size.y:
+		for x in probe.size.x:
+			var a := images[0].get_pixel(x, y)
+			var b := images[1].get_pixel(x, y)
+			wet += int(a.r > 0)
+			motion += int(a.g != b.g)
+			errors += int(a.r != b.r or a.b > 0 or b.b > 0)
+	check(errors == 0, "drip lines stay anchored across the wrap and never reach covered tiles")
+	check(wet > 0 and wet < 32768 and motion > 0 and motion < wet / 8, "sparse splashes move over small wet patches")
 
 # A puddle only reveals the part of a tree inside its wet contour. Scale the
 # area check with the actual camera footprint of the trees in this fixture.
@@ -238,6 +276,11 @@ func _run() -> void:
 	for x in [14,20,26]: world.set_cell(x+margin.x,18+margin.y,WorldTypes.Layer.PLANT,WorldTypes.Tile.TREE)
 	for y in range(19,23):
 		for x in range(4,10): world.set_cell(x+margin.x,y+margin.y,WorldTypes.Layer.ROOF,WorldTypes.Tile.ROOF_PANEL)
+	# Two raised walks on dry ground keep this an inland puddle fixture.
+	for i in range(-2,3):
+		for p in [Vector2i(8+i,28),Vector2i(13,26+i)]:
+			world.set_cell(margin.x+p.x,margin.y+p.y,WorldTypes.Layer.FLOOR,-1)
+			world.set_cell(margin.x+p.x,margin.y+p.y,WorldTypes.Layer.PATH,WorldTypes.Tile.BRIDGE)
 	var snapshot = world.snapshot()
 	view = SubViewport.new()
 	view.size = Vector2i(512,512)
@@ -286,6 +329,11 @@ func _run() -> void:
 	check(green_foliage > 100 and snow_caps > 100,"snow caps crowns while upright and sheltered foliage keeps its green pigment")
 	renderer.set_presentation_parameter("weather_snow_cover",1.0)
 	var covered = await capture("snow-covered")
+	var walks = [Rect2i(7*16,28*16+2,48,10),Rect2i(13*16+2,25*16,10,48)]
+	for walk in walks:
+		check(changed(bare,covered,walk) > walk.get_area()*0.9,"snow covers the plank tops in either direction")
+	var fascia = Rect2i(7*16,28*16+14,48,2)
+	check(changed(bare,covered,fascia) == 0,"the upright edge of the timber walk stays clear of snow")
 	check(changed(bare,covered,sheltered) == 0,"intact invisible roofs keep their floor free of snow")
 	check(changed(bare,covered,exposed) > exposed.get_area() / 2,"snow settles across exposed floor")
 	await check_shaded_snow(covered)
@@ -300,6 +348,8 @@ func _run() -> void:
 	renderer.set_presentation_parameter("weather_rain",0.8)
 	renderer.water_reflections = false
 	var matte = await capture("rain-matte")
+	for walk in walks:
+		check(changed(dry,matte,walk) > walk.get_area()*0.9,"rain darkens both orientations of planking")
 	renderer.water_reflections = true
 	var reflected = await capture("rain-reflected")
 	check(changed(dry,reflected,sheltered) == 0,"intact roofs shelter floors from rain, puddles and splashes")

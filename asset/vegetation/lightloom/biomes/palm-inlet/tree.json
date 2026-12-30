@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-inlet",
   "native_size": [
-    36,
-    32
+    26,
+    27
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    16,
-    31
+    20,
+    27
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-inlet/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-inlet/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "8011e581ec32e661cd91e9a357423ccdc31b608f78a7d49fc3b8c196021605f7",
-  "native_rgba_sha256": "927701af394fe8d09c9eaaefaeb93e8868f7bbb927cc45a52a3dfd89af3f7c3b",
+  "source_sha256": "4707c16208377ce85ff75c1d019427371089e824db9e70ab59eadef87b78c76b",
+  "native_rgba_sha256": "460dd927cb7a90da8453038da3bb73a9a62f10c04a22c3a232a38bff4e5c0d56",
   "daylight_pigment": true
 }

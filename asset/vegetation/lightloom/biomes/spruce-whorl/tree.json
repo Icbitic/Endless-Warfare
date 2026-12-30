@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-whorl",
   "native_size": [
-    28,
-    32
+    24,
+    35
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    12,
-    31
+    11,
+    35
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-whorl/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-whorl/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "aa36f14d03c8bfe7f7375049c105b3cdd81ca9c03bb2ce66bbb959acf1e7582f",
-  "native_rgba_sha256": "ac281493c0b0fae17770d549aff7a3b25ffcae728be66125713577afc4b59c85",
+  "source_sha256": "969b24bdc83b6b40dce9dd4e0a90246d7c5cc90e82b116f7a66dd698a8cc3bec",
+  "native_rgba_sha256": "a50e4d8f2f7f44efa1cd80bd0ac318fecf96ddfff6b28ee398b55c1d46888f71",
   "daylight_pigment": true
 }

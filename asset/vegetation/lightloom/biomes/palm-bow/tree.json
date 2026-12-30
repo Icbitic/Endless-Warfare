@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-bow",
   "native_size": [
-    40,
-    38
+    32,
+    40
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    20,
-    38
+    23,
+    40
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-bow/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-bow/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "e1693ffbabff546ffc42cdacb2108549b527a138bae166174df43956b9be1303",
-  "native_rgba_sha256": "f37200b6246faea13a22e3728bb49d70ce1b86ca2ee9c4ffc9dcbffa80c3122e",
+  "source_sha256": "476d590500f67ad8cdc977a78f571012753409a233b834be3632809ae8d7ca32",
+  "native_rgba_sha256": "75249fbf92198040289e5dfc00358df6d8cc33ed5a7c7cd5dce8a1e54af8ddc4",
   "daylight_pigment": true
 }

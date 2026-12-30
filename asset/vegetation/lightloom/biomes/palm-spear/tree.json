@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-spear",
   "native_size": [
-    44,
-    40
+    38,
+    48
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    27,
-    40
+    19,
+    48
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-spear/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-spear/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "1da642f4c7d1ee907644334579fb133fb18584a4bd71f32ce12f791f9cecd22d",
-  "native_rgba_sha256": "4d1f1a1daba948df33aaa0ca37d4eabab4b08131f02c5aa47065753da6223a19",
+  "source_sha256": "30f054e731a63be6629fd1a2c64d51d7d861397b669ab5f9979d577dd744b639",
+  "native_rgba_sha256": "3f9b7b032a7da40278f64cb579c5ffacb338e2a1ba97e626d3bbc123e0a0f169",
   "daylight_pigment": true
 }

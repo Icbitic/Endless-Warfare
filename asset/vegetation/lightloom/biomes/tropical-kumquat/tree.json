@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-kumquat",
   "native_size": [
-    38,
-    36
+    46,
+    41
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    17,
-    36
+    22,
+    41
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-kumquat/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-kumquat/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "f119398bbe8653029b58b0842de6d6c9418417f39b177d6f8812c6ac24190cb7",
-  "native_rgba_sha256": "ecce600c9a144b9227eba81848a23ed0da53f2244a52d95e936792e514ff9512",
+  "source_sha256": "77fba4cd5273fed074953770213e650ffb70a5d5fa8a0c5fb105deb19761cc9c",
+  "native_rgba_sha256": "7b32a274d34a75be4b837c293c90dbe5d3fccddfac05c9dad3d4b620b14d33d9",
   "daylight_pigment": true
 }

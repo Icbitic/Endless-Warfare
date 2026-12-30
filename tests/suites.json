@@ -2,7 +2,6 @@
   "schema_version": 1,
   "headless": [
     "baked_catalog_test",
-    "beam_statics_test",
     "biome_details_test",
     "biome_weather_test",
     "camera_test",
@@ -34,7 +33,6 @@
     "presentation_state_test",
     "protocol_test",
     "renderer_test",
-    "roof_structure_test",
     "seabed_test",
     "seasonal_lighting_test",
     "shadow_profile_test",

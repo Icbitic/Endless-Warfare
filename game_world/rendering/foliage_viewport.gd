@@ -59,7 +59,6 @@ var _phase_origin = Vector2.ZERO
 var _last_rect = Rect2()
 var _art_stride = 1.0
 var preparing_wide_view = false
-var _shadow_cards: Dictionary[ArrayMesh, ArrayMesh] = {}
 var _tree_paint_rect = Rect2()
 var _shadow_views: Dictionary[int, MultiMeshInstance3D] = {}
 var _sun_slope = Vector2(-0.7, -0.8)
@@ -93,22 +92,16 @@ class RootBatch:
 	var _reach: Vector2
 	var _slots = PackedInt32Array()
 
-	func _init(view: MultiMeshInstance3D, source: PackedFloat32Array, painted_reach := Vector2.ZERO) -> void:
+	func _init(view: MultiMeshInstance3D, source: PackedFloat32Array, painted_reach: Vector2) -> void:
 		main = view.multimesh
 		buffer = source
-		var largest = 0.0
+		# Both paths draw the same sprites. Using the fitted lighting mesh
+		# here would trim different crowns when cached shadows become ready.
+		_reach = painted_reach
 		for offset in range(0, source.size(), STRIDE):
-			largest = maxf(largest, source[offset])
 			var root = Vector2(source[offset + 3], source[offset + 11] / FoliageChunkBuilder.GROUND_SCALE)
 			_bounds = Rect2(root, Vector2.ZERO) if offset == 0 else _bounds.expand(root)
 		_bounds = _bounds.grow(0.01)
-		if painted_reach != Vector2.ZERO:
-			_reach = painted_reach
-			return
-		# Include the projected height on both sides for the reflection.
-		var box = main.mesh.get_aabb()
-		var extent = box.position.abs().max(box.end.abs()) * largest
-		_reach = Vector2(extent.x, extent.z / FoliageChunkBuilder.GROUND_SCALE + extent.y / FoliageChunkBuilder.HEIGHT_SCALE)
 
 	func sync(rect: Rect2) -> void:
 		var roots_in_view = Rect2(rect.position - _reach, rect.size + _reach * 2.0)
@@ -275,7 +268,9 @@ func configure(visuals: TileVisuals) -> void:
 	terrain_material.set_shader_parameter("surface_atlas", visuals.object_normals)
 	terrain_material.set_shader_parameter("terrain_surface_mask", visuals.terrain_surface_mask)
 	WaterVisuals.configure(terrain_material, visuals.water_noise)
-	terrain_material.set_shader_parameter("water_color", visuals.water_color)
+	# Match the source_color atlas in linear RGB, using the artist's water swatch.
+	var water_key = visuals.water_color.srgb_to_linear()
+	terrain_material.set_shader_parameter("water_key_linear", Vector3(water_key.r, water_key.g, water_key.b))
 	ocean_backdrop.configure(terrain_material,visuals)
 	plant_material.set_shader_parameter("atlas", visuals.texture)
 	plant_material.set_shader_parameter("surface_atlas", visuals.object_normals)
@@ -307,8 +302,6 @@ func set_parameter(key: String, value: Variant) -> void:
 	if key == "presentation_origin":
 		_phase_origin = value
 		value = (_phase_origin + _render_origin).posmod(65536.0)
-	# Replay controller commands such as cloud_trim_pool even if the material
-	# value is unchanged. A climate sample often changes just the sun.
 	if clouds: clouds.set_parameter(key, value)
 	if atmosphere: atmosphere.set_parameter(key, value)
 	if _parameters.get(key) == value: return
@@ -406,6 +399,7 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array
 	var ground_texture: ImageTexture
 	if not island_ground.is_empty():
 		surface_material.set_shader_parameter("street_lights", island_ground.get("street_lights",false))
+		surface_material.set_shader_parameter("thermal_pool", island_ground.get("thermal_pool", Vector3.ZERO))
 		ground_texture = ImageTexture.create_from_image(Image.create_from_data(island_ground.size.x, island_ground.size.y, false, Image.FORMAT_RGBA8, island_ground.values))
 		for material in [surface_material, chunk_grass]:
 			material.set_shader_parameter("island_ground_field", ground_texture)
@@ -933,16 +927,6 @@ func _sync_chunk_tree_paint(coords: Vector2i, entry: Dictionary) -> void:
 	rect.position -= Vector2(coords * WorldTypes.CHUNK_SIZE - cell_origin) * WorldTypes.CELL_SIZE
 	for batch: RootBatch in entry.tree_batches: batch.sync(rect)
 
-func _tree_shadow(part: Dictionary) -> Dictionary:
-	# Choose the mesh before uploading the instance buffer. Switching meshes
-	# immediately afterwards makes the rendering backend rebuild the batch.
-	var wood = part.role == "trunk_shadow" and mesh_objects.prop_batch.analytic_shadows
-	if wood and part.has("impostor_arrays"):
-		if not _shadow_cards.has(part.mesh):
-			_shadow_cards[part.mesh] = _make_surface(part.impostor_arrays)
-		return {"mesh": _shadow_cards[part.mesh], "material": mesh_objects.prop_batch.shadow_material}
-	return {"mesh": _tree_shadow_meshes.facing_mesh(part), "material": part.material}
-
 # A crown type can occur in dozens of chunks. Draw it once with the
 # current sun-facing mesh, using roots relative to the same camera origin.
 func _sync_tree_shadows() -> void:
@@ -957,16 +941,17 @@ func _sync_tree_shadows() -> void:
 		Vector3(window.size.x, 96, window.size.y * FoliageChunkBuilder.GROUND_SCALE))
 	for index in roots:
 		var source: PackedFloat32Array = roots[index]
-		var shadow = _tree_shadow(mesh_objects.batches[index])
+		var part: Dictionary = mesh_objects.batches[index]
+		var mesh = _tree_shadow_meshes.facing_mesh(part)
 		var view: MultiMeshInstance3D = _shadow_views.get(index)
 		if not view:
-			view = _instances(shadow.mesh, PackedFloat32Array(), shadow.material, bounds)
+			view = _instances(mesh, PackedFloat32Array(), part.material, bounds)
 			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			view.layers = WaterReflectionPass.WORLD_LAYER
 			scene.add_child(view)
 			_shadow_views[index] = view
 		var batch = view.multimesh
-		if batch.mesh != shadow.mesh: batch.mesh = shadow.mesh
+		if batch.mesh != mesh: batch.mesh = mesh
 		var count = source.size() / FoliageChunkBuilder.INSTANCE_FLOATS
 		# Grow geometrically. Reuse the allocation through pans and return
 		# zooms, without reading transforms back from the GPU at sunset.
@@ -1021,7 +1006,7 @@ func _set_compact_paint(entry: Dictionary, compact: bool) -> void:
 				view.visible = not entry.wet_reflections
 			entry.node.add_child(view)
 			view.force_update_transform()
-			entry.live_trees[view] = RootBatch.new(view, roots)
+			entry.live_trees[view] = RootBatch.new(view, roots, receiver_cache.paint_atlas.reach)
 			entry.tree_batches.append(entry.live_trees[view])
 	_sync_chunk_tree_paint(entry.coords, entry)
 

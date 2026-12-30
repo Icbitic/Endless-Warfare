@@ -1,5 +1,7 @@
 # Edit game art
 
+For a new family, start with the [art pipelines](../tools/art/pipelines/README.md).
+
 1. On a Mac, double-click [Live Preview.command](Live%20Preview.command).
    It opens the latest family. Leave its Terminal window open while drawing.
    A green dot marks each family with a saved draft. For a static view, open
@@ -27,6 +29,29 @@ copies of changed families. The catalogue reads the last snapshot in
 `builds/art-preview/` and the exported PNGs directly from disk. Check the
 displayed save time if you stop the preview or save while refreshing.
 
+## Choosing colours
+
+Use [DawnBringer’s Aurora](https://lospec.com/palette-list/aurora) for game
+art. The [master palette](palettes/aurora.gpl) holds all 256 colours. Each
+indexed sheet uses a smaller selection with index 0 reserved for transparency.
+
+Open **File → Scripts → Aurora** to keep all 256 colours beside the canvas.
+Left-click for foreground or right-click for background. In an indexed
+family the picker reuses the matching swatch or appends one in an undoable
+step. Avoid loading the whole preset over an indexed family because it
+would change the colours of existing pixels. For new artwork, RGB mode
+lets you use all 256 colours plus transparency.
+
+On another Mac, copy [the master palette](palettes/aurora.gpl) as
+`palettes/Aurora.gpl` and [the picker](../tools/art/Aurora.lua) as
+`scripts/Aurora.lua` under `~/Library/Application Support/Aseprite/`.
+Restart Aseprite to refresh both menus.
+
+Keep the five bank shades distinct and use the same grass and water base
+colours across terrain sheets. The renderer reads the straight south bank
+to identify its layers. Leave `water/light` and `water/tides` unchanged when
+recolouring artwork. Their channels store rendering data.
+
 ## Which sheet to edit
 
 Edit island bushes, brambles and flowering shrubs in
@@ -38,11 +63,10 @@ appear in custom builds and saved worlds. Island generation uses
 
 ## Painting rules
 
-- The current acacia paint sits two pixels left and one above its slice
-  boxes. Both preview and export read it there. The single isolated palm
-  margin mark at (112, 86) stays in the sheet. These registrations live in
-  `tools/art/slices.json`. Remove the corresponding `source_offset` or
-  `margin_marks` if you realign the boxes or clean the margin.
+- The seven tree masters use the approved composite of **Snapped**,
+  **Ink joins** and **Polish** at native size. Each family copy matches its
+  registered slice positions. Acacias and palms use the same rules as
+  the other trees.
 - One grid square is **16 × 16 pixels**. The slice rectangle is the sprite's
   native canvas. It can be rectangular, and tree widths must be even. The
   pivot is measured from the slice's top left and may lie on its bottom edge.
@@ -58,11 +82,24 @@ appear in custom builds and saved worlds. Island generation uses
   [paving](terrain/paving.aseprite), [gravel](terrain/gravel.aseprite) or [fields](terrain/fields.aseprite)
   to change their colour or edges. [The meadow base](terrain/grassland.aseprite) sets the
   grass pigment used to place the separate meadow texture and blades.
-- Crops have eight animation frames and tides have ten. Single-frame trees
-  move in the renderer. Inspect animation with the catalogue's play control.
-- Keep tree roots and major branches aligned with the physical model. Small
-  alpha edits automatically inherit neighbouring surface data. A large shape
-  change can require a new fit for the 3D shadow volumes.
+- Crops have eight animation frames and tides have ten. Trees stand still
+  as their shadows follow the sun. Inspect animation with the catalogue's play control.
+- Keep tree roots on their pivots. Small alpha edits automatically inherit
+  neighbouring surface data. The shadow mesh follows the painted silhouette.
+
+### Replacing a whole tree
+
+For a new branch structure, use `python3 tools/export_art.py --tree-masks DIR trees/tropical`
+with the appropriate family. Put one `<slice ID>.bin` in `DIR` per changed tree.
+Each native pixel takes one byte, in rows from the top left. Use 0 for transparent,
+1 for foliage including fruit, and 2 for exposed wood. Mismatches with the saved
+alpha stop publication. The exporter fits receiving surfaces and uses the same
+classification for cast shadows. Enclosed gaps in the crown mask are filled
+only for shadow casting. The exported PNG retains its native transparency.
+The exporter stores the fit with the existing geometry.
+The temporary masks are optional inputs for this step only. Regular edits
+and builds need no extra files. To compare the registration, run
+`python3 tools/export_art.py --verify --tree-masks DIR` immediately after export.
 
 ## What ships
 

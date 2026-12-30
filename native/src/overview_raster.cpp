@@ -191,7 +191,7 @@ Dictionary RenderKernel::overview_raster(Vector2i origin, Vector2i size, int64_t
 }
 
 PackedByteArray RenderKernel::overview_contours(Vector2i size, const PackedFloat32Array &heights) {
-    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 8388608 ||
+    if (size.x < 1 || size.y < 1 || int64_t(size.x) * size.y > 10000000 ||
         int64_t(size.x) * size.y != heights.size()) return {};
     const auto *height = heights.ptr();
     const int count = size.x * size.y;

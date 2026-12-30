@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-ledge",
   "native_size": [
-    34,
-    33
+    32,
+    37
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    10,
-    33
+    13,
+    37
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-ledge/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-ledge/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "5477796f0edd24a334cf8705e10f2d08c6dc4ca8f6b870488717d87f9dc7ee67",
-  "native_rgba_sha256": "41d67ea8eb629ae64de475bc9cc3fc28cd3d562bb6f73ee70d2f4c75e40abaec",
+  "source_sha256": "2437478df971f939e56e7ee3d73b3872f7ee8c60c8c99ae54dd5d63743bcfe23",
+  "native_rgba_sha256": "d2a9e4ac843a385cc00677c2ba4f878e52dcf2cc5e6c1aa46257d6eba47881ea",
   "daylight_pigment": true
 }

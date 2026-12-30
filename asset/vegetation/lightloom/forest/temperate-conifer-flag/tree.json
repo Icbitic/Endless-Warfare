@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-flag",
   "native_size": [
-    24,
-    29
+    32,
+    36
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    13,
-    29
+    22,
+    36
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-flag/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-flag/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "00c8de302ced217f2c2db12374e15e35986e44eaea719cc3ffc2d8e08126f0c9",
-  "native_rgba_sha256": "53b73e42d9d2901ef108faa1b039d06e4c359b59f357f4ca039980c01f506369",
+  "source_sha256": "e47827ef60cb04dc990907a81d5ce9d090c160865dc7c9f0be1dd92f5ed77b82",
+  "native_rgba_sha256": "3a8c061380c6f026ac348536fe7ea230a782cf54c2f8746b22613ad3c4a71e72",
   "daylight_pigment": true
 }

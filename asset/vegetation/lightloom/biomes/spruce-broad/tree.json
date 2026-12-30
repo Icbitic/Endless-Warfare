@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:spruce-broad",
   "native_size": [
-    48,
+    34,
     34
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    23,
+    17,
     34
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-broad/art.png",
@@ -30,7 +30,7 @@
       -48
     ]
   },
-  "source_sha256": "2f5602e19345bd288288d484308f82af00e1b7f64d8cf6b5c77bae2e88d2ce5d",
-  "native_rgba_sha256": "47dd735d0b7c893c06bbd0a0b3faeac95132c0c26b01fed9ef3252bcf34541cd",
+  "source_sha256": "2b2cc24e1960c205168a772390eaf7a63c7926d1f1d2eb5f6e225644ead5283b",
+  "native_rgba_sha256": "35f20542c689b90ba3dccc15e3c4f7672ff2965e1bb5d794644f236f1462e927",
   "daylight_pigment": true
 }

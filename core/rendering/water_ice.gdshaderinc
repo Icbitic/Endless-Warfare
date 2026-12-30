@@ -69,31 +69,37 @@ float water_ice_pack_span(vec2 anchor) {
 	return abs(delta) > ICE_PACK_BOUND ? sign(delta)*8.0 : 0.0;
 }
 
-float water_ice_open_sea_grid(vec2 point) {
-	vec2 pixel = weather_texel_centre(point);
-	vec2 anchor = floor((pixel-vec2(4.0))/8.0)*8.0+vec2(4.0);
-	float pack = water_ice_pack_span(anchor);
-	if (pack != 0.0) { return pack; }
+float water_ice_pack_edge(vec2 anchor, vec2 pixel) {
 	vec4 frozen = vec4(water_ice_pack_node(anchor),water_ice_pack_node(anchor+vec2(8.0,0.0)),
 		water_ice_pack_node(anchor+vec2(0.0,8.0)),water_ice_pack_node(anchor+vec2(8.0)));
 	return water_ice_corner_distance((pixel-anchor)/8.0,frozen);
 }
 
+float water_ice_open_sea_grid(vec2 point) {
+	vec2 pixel = weather_texel_centre(point);
+	vec2 anchor = floor((pixel-vec2(4.0))/8.0)*8.0+vec2(4.0);
+	float pack = water_ice_pack_span(anchor);
+	if (pack != 0.0) { return pack; }
+	return water_ice_pack_edge(anchor,pixel);
+}
+
+// Keep the signed freeze margin until the final pixel. If we discard it
+// here, every shallow shoal turns into the same rounded square as the sea freezes.
+const float ICE_TRANSITION = 0.16;
+
+float water_freeze_level(vec2 point, float depth) {
+	if (geographic_climate && climate_sea_ice > 0.00001 && water_ice_pack_node(point) > 0.5) { return 1.0; }
+	if (depth >= 12.0) { return -1.0; }
+	// Far from the boundary even the strongest local drift cannot bring
+	// this node inside the transition band. Skip all four noise reads.
+	float base = weather_ice - smoothstep(0.5,11.0,depth) * 0.67;
+	if (base <= 0.14-ICE_TRANSITION) { return -1.0; }
+	if (base >= 0.58+ICE_TRANSITION) { return 1.0; }
+	return clamp(water_ice_margin(point,depth) / ICE_TRANSITION,-1.0,1.0);
+}
+
 float water_frozen_at_depth(vec2 point, float depth) {
-	if (geographic_climate && climate_sea_ice > 0.00001) {
-		// Polar sea ice floats above deep water too. Sheltered/shallow water
-		// freezes first; pack ice spreads across the open ocean in sustained cold.
-		float pack = water_ice_pack_node(point);
-		if (depth >= 12.0 || pack > 0.5) { return pack; }
-	}
-	if (depth >= 12.0) { return 0.0; }
-	// Growth lies in [0,1]. Classify uniform shallow/deep nodes directly,
-	// without evaluating their four world-noise fields or retaining a second
-	// set of depth vectors in the calling surface shader.
-	float base = smoothstep(0.5,11.0,depth)*0.67;
-	if (weather_ice < 0.14+base-0.00001) { return 0.0; }
-	if (weather_ice >= 0.58+base+0.00001) { return 1.0; }
-	return step(0.0,water_ice_margin(point,depth));
+	return step(0.0,water_freeze_level(point,depth));
 }
 
 float water_ice_depth(vec4 field, bool overview) {
@@ -117,14 +123,26 @@ float water_ice_grid(sampler2D field, vec2 uv, vec2 point, float texel_native, b
 		water_ice_depth(texture(field,origin+vec2(step_uv.x,0.0)),overview),
 		water_ice_depth(texture(field,origin+vec2(0.0,step_uv.y)),overview),
 		water_ice_depth(texture(field,origin+step_uv),overview));
-	// Shallows can freeze even with open sea around them.
-	if (pack < 0.0 && all(greaterThanEqual(depth,vec4(12.0)))) { return pack; }
-	vec4 frozen = vec4(
-		water_frozen_at_depth(anchor,depth.x),
-		water_frozen_at_depth(anchor+vec2(8.0,0.0),depth.y),
-		water_frozen_at_depth(anchor+vec2(0.0,8.0),depth.z),
-		water_frozen_at_depth(anchor+vec2(8.0),depth.w));
-	return water_ice_corner_distance((pixel-anchor)/8.0,frozen);
+	vec2 p = (pixel-anchor)/8.0;
+	if (all(greaterThanEqual(depth,vec4(12.0)))) {
+		if (pack < 0.0) { return pack; }
+		return water_ice_pack_edge(anchor,pixel);
+	}
+	// Interpolate before thresholding. Edge locations follow the depth of
+	// both neighbours. Shared node values keep the two sides of a join equal.
+	vec4 level = vec4(
+		water_freeze_level(anchor,depth.x),
+		water_freeze_level(anchor+vec2(8.0,0.0),depth.y),
+		water_freeze_level(anchor+vec2(0.0,8.0),depth.z),
+		water_freeze_level(anchor+vec2(8.0),depth.w));
+	if (all(greaterThanEqual(level,vec4(0.0)))) { return 8.0; }
+	if (all(lessThan(level,vec4(0.0)))) { return -8.0; }
+	vec2 sides = mix(level.xy,level.zw,p.y);
+	vec2 ends = mix(level.xz,level.yw,p.x);
+	// The gradient converts the signed value back to a distance, so
+	// the exposed lip stays a single pixel on shallow and steep slopes.
+	vec2 slope = vec2(sides.y-sides.x,ends.y-ends.x);
+	return 8.0 * mix(sides.x,sides.y,p.x) / max(length(slope),0.001);
 }
 
 vec3 water_ice_paint(vec3 water, vec2 point, float edge, float detail, vec2 toward_sun, out float snow) {
@@ -135,7 +153,9 @@ vec3 water_ice_paint(vec3 water, vec2 point, float edge, float detail, vec2 towa
 	// it. Retain the land painting's drift shapes and the live sun response.
 	float ice_showing = mix(0.38,0.24,smoothstep(0.45,1.0,weather_snow_cover));
 	vec3 snow_ink = mix(snow_surface.rgb,vec3(0.58,0.74,0.80),ice_showing);
-	// Opaque settled snow completely replaces clear-ice tones and frost.
+	// The snow stops just shy of the wet, exposed lip.
+	float rim = 1.0-step(0.5,edge);
+	snow_ink = mix(snow_ink,vec3(0.48,0.68,0.74),rim * 0.56 * detail);
 	if (snow >= 1.0) { return snow_ink; }
 	float cloud = weather_field(pixel / 64.0 + vec2(43.0),1024.0);
 	float tone = floor(cloud * 4.0) / 3.0;
@@ -143,7 +163,6 @@ vec3 water_ice_paint(vec3 water, vec2 point, float edge, float detail, vec2 towa
 	ink = mix(water,ink,0.90);
 	// A subdued pale rim and occasional swept frost marks describe a thin
 	// sheet. They stay still and have no tessellated plate or floor pattern.
-	float rim = 1.0-step(0.5,edge);
 	ink = mix(ink,vec3(0.70,0.81,0.83),rim * 0.32);
 	vec2 brush = vec2(pixel.x + pixel.y * 0.5,pixel.y * 4.0);
 	float stroke = step(0.78,weather_field(brush / 32.0 + vec2(83.0,41.0),1024.0));

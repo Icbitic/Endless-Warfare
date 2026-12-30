@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:acacia-tiered",
   "native_size": [
-    42,
+    48,
     32
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    19,
+    22,
     32
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-tiered/art.png",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "96df3f82775481cd0d5064c8b2a025194e8ca977c6da200c72f2e8ff4beff592",
-  "native_rgba_sha256": "e8075a0d385eb623ccf4774f7d8dba01d9e1cf737ffc31c6a837ee90a669153e",
+  "source_sha256": "9e46bb27b2cf0190d605c94bd7d7f677deb504d566dcfe5e105d0b9ac37c5a74",
+  "native_rgba_sha256": "e307c330f3a44985df6e02f6b0ec7b4df37cbb86f9d28b5a08cc52cfc4a44384",
   "daylight_pigment": true
 }

@@ -86,11 +86,13 @@ static func build(bounds: Rect2i, stride: int, objects: Dictionary, visuals: Til
 				var mate = Art.other_half(id)
 				if mate != Vector2i.ZERO and objects.get(slot + Vector3i(mate.x, mate.y, 0), 0) != (id ^ 1): continue
 				rooms[point] = id - Art.INTERIOR
-				if not fittings.has(id):
-					var part = id - Art.INTERIOR
-					var piece = Rect2(part%16 * 16, part/16 * 16, 16, 16)
-					fittings[id] = _pigment(visuals.interiors.art, piece, density, WorldTypes.CELL_PIXELS)
-				colour.blend_rect(fittings[id], Rect2i(0,0,density,density), target)
+				var part = id - Art.INTERIOR
+				var district = part >= Art.Part.HALL
+				var key = id + (finish << 8) if district else id
+				if not fittings.has(key):
+					var piece = Atlas.district_tile(part, finish - Art.FIRST_REGIONAL) if district else Rect2i(part%16 * 16, part/16 * 16, 16, 16)
+					fittings[key] = _pigment(Atlas.regional if district else visuals.interiors.art, Rect2(piece), density, WorldTypes.CELL_PIXELS)
+				colour.blend_rect(fittings[key], Rect2i(0,0,density,density), target)
 	_fixtures(colour, objects, bounds, density, visuals.mesh_objects, cancelled, seed_value, geography)
 	if not cancelled.call(): _lighting(roofs,bounds,density,objects,rooms)
 	return [colour,roofs]
@@ -129,9 +131,13 @@ static func _paint(stamp: Image, layer: int, tile: int, style: int) -> Image:
 	var tint: Color
 	match layer:
 		WorldTypes.Layer.FLOOR:
-			var origin := Vector2i(style % 3, style / 3) * 32
-			tint = Atlas.floors.get_pixelv(origin + Vector2i(1,2))
-		WorldTypes.Layer.WALL: tint = Atlas.joinery.get_pixel(1, style)
+			if style >= Art.Finish.FIELDSTONE:
+				tint = Atlas.regional.get_pixel(12 * 16 + 4, (style - Art.Finish.FIELDSTONE) * 16 + 3)
+			else:
+				var origin := Vector2i(style % 3, style / 3) * 32
+				tint = Atlas.floors.get_pixelv(origin + Vector2i(1,2))
+		WorldTypes.Layer.WALL:
+			tint = Atlas.regional.get_pixel(8, (style - Art.Finish.FIELDSTONE) * 16 + 7) if style >= Art.Finish.FIELDSTONE else Atlas.joinery.get_pixel(1, style)
 		WorldTypes.Layer.PATH:
 			if tile not in [WorldTypes.Tile.DIRT_ROAD, WorldTypes.Tile.STONE_ROAD]: return stamp
 			tint = Atlas.joinery.get_pixel(12, int(tile == WorldTypes.Tile.STONE_ROAD))

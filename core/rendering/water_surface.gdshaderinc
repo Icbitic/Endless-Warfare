@@ -8,6 +8,7 @@ uniform bool water_wave_debug = false;
 uniform bool water_coast_debug = false;
 uniform bool water_bed_debug = false;
 uniform float water_seed = 0.0;
+uniform vec3 thermal_pool = vec3(0.0);
 #include "res://core/rendering/weather_surface.gdshaderinc"
 uniform sampler2D water_field : filter_linear, repeat_disable;
 uniform sampler2D water_coast : filter_linear, repeat_disable;
@@ -24,6 +25,33 @@ vec2 water_field_uv(vec2 local_point) {
 
 float water_clock() {
 	return environmental_animation ? mod(animation_time < 0.0 ? TIME : animation_time, 240.0) : 0.0;
+}
+
+// A small bubble breaks, then a broken ring widens and dies. Fixed native
+// pixel centres keep each arc in the same place through pan and zoom.
+float vent_ring(vec2 delta, float phase) {
+	vec2 pixel = delta * vec2(1.0, 1.8);
+	float distance_px = length(pixel);
+	float wave = abs(distance_px - 1.0 - 13.0 * phase);
+	float arc = smoothstep(0.25,0.8,abs(pixel.y) / max(distance_px,1.0));
+	return (1.0-smoothstep(0.4,1.2,wave)) * arc * (1.0-smoothstep(0.05,0.54,phase));
+}
+
+// Each intake makes two short wakes in the first wet cell. Use the
+// categorical texel, never the direction interpolated across a bank.
+float intake_wake(vec2 field_uv, float t) {
+	vec2 cell = field_uv * 34.0;
+	int code = int(round(texelFetch(water_field, ivec2(cell), 0).a * 255.0));
+	if (code == 0) { return 0.0; }
+	vec2 p = (fract(cell) - 0.5) * 16.0;
+	// Left, up, right, down from the gate.
+	if ((code & 1) == 0) { p = p.yx; }
+	p.x *= code <= 2 ? -1.0 : 1.0;
+	float travel = p.x + p.y * p.y * 0.115;
+	float phase = fract(t * (137.0/240.0) - travel / 10.0);
+	float foam = 1.0 - smoothstep(0.03, 0.11, abs(phase - 0.5));
+	float edge = 1.0 - smoothstep(2.0, 4.5, abs(p.y + step(0.0,p.x) - 0.5));
+	return foam * edge * (1.0 - smoothstep(0.5,7.5,p.x));
 }
 
 vec3 water_surface(vec2 point, vec2 field_uv, vec2 shore_bend, vec3 ground, float receiver, float sand, float rim_depth, float spring, vec3 toward_sun,
@@ -122,6 +150,22 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec2 shore_bend, vec3 ground, floa
 		color = water_ice_paint(color,point,ice_edge,1.0,toward_sun.xz,snow);
 		reflection_amount = mix(0.055,0.075,pond) * (1.0 - snow);
 		return color;
+	}
+	if (thermal_pool.z > 0.5 && pond > 0.5 && spring == 0.0 && !water_debug) {
+		vec2 d = (field_uv * 34.0 - 1.0 - thermal_pool.xy) * 16.0;
+		float pool = 1.0 - smoothstep(73.0, 95.0, length(d));
+		// Aurora turquoise over the deep bowl, pale mineral shelf at its edge.
+		vec3 dye = mix(vec3(171.,227.,197.), vec3(63.,191.,191.), smoothstep(1.0, 6.0, shore)) / 255.0;
+		color = mix(color, dye, pool * 0.54);
+		if (water_detail > 0.0) {
+			float ring = vent_ring(d - vec2(17.,-9.), fract(t * (103.0/240.0) + 0.06));
+			ring += vent_ring(d + vec2(22.,12.), fract(t * (79.0/240.0) + 0.61));
+			color = mix(color, vec3(199.,241.,241.) / 255.0, ring * 0.74 * water_detail);
+		}
+	}
+	if (field.a > 0.0 && water_detail > 0.0 && weather_ice < 0.30 && !water_debug) {
+		float ripple = intake_wake(field_uv, t) * (1.0 - smoothstep(0.08, 0.30, weather_ice));
+		color = mix(color, vec3(199.,241.,241.) / 255.0, 0.61 * water_detail * ripple);
 	}
 	if (pond > 0.5 && shore < 5.0) {
 		// Still water catches the narrow shadow at the foot of a bank.

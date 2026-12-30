@@ -343,7 +343,7 @@ func texture_field(borders: TerrainTransitionMasks) -> Dictionary:
 	for colour: Color in PALETTE:
 		pigments.append(Vector3(colour.r, colour.g, colour.b))
 	return {"values": data, "size": Vector2i(side, side + FIELD_SIZE), "counts": counts, "slope_cells": slopes,
-		"transition_family": "TerrainTransitionMasks", "palette": pigments}
+		"transition_family": "TerrainTransitionMasks", "palette": pigments, "thermal_pool": Vector3.ZERO}
 
 func _build_trails() -> void:
 	var area = Rect2i(origin - Vector2i.ONE * 24, Vector2i.ONE * 80)

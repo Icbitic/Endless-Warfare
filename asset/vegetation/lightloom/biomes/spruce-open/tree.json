@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:spruce-open",
   "native_size": [
-    36,
+    30,
     54
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    17,
+    15,
     54
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-open/art.png",
@@ -30,7 +30,7 @@
       -56
     ]
   },
-  "source_sha256": "db3cf6fc542c6fa5c68e239edc1b15224cf6fc5a4503c3637df2a4fe6f130630",
-  "native_rgba_sha256": "4defab25f51e6d50adb87cabba0fef8dc541b58a573f62101218e15d59c4023d",
+  "source_sha256": "c035863cdb734d2aa0b7116333afa49310bd913696971cba4a159d4bfc10d381",
+  "native_rgba_sha256": "f48562a609e2a348d093fbbed76854eedf2ac25b26717904517ea9effcfcb149",
   "daylight_pigment": true
 }

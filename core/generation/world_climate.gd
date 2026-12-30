@@ -65,6 +65,27 @@ static func seasonal_temperature(climate: Dictionary, days: float) -> float:
 	var season = sin(TAU*(days/WorldGeography.YEAR_DAYS-0.08))
 	return climate.temperature+season*signf(climate.latitude)*climate.season_amplitude
 
+# The rain belt follows the sun with a shorter lag than sea temperature.
+# Its two passages over the equator give way to a single wet season
+# further north or south. Winter fronts dominate outside the tropics.
+static func _weather(climate: Dictionary, sun: Dictionary, days: float, front: float, temperature: float) -> String:
+	var latitude: float = climate.latitude
+	var tropical := 1.0 - smoothstep(14.0, 35.0, absf(latitude))
+	var north := sin(TAU * (days / WorldGeography.YEAR_DAYS - 0.035))
+	var belt := 1.0 - smoothstep(2.0, 24.0, absf(latitude - 14.0 * north))
+	var afternoon := cos((sun.solar_hour - 16.0) * TAU / 24.0)
+	var summer := north * signf(latitude)
+	var humidity: float = climate.moisture
+	var storm := front + (humidity - 0.55) * 0.72
+	storm += lerpf(-0.10 * summer, (belt - 0.49) * 0.42 + afternoon * 0.125, tropical)
+	if storm > 0.34:
+		if temperature < 0.5: return "snowy"
+		return "light_rain" if storm < 0.58 else "rain"
+	# Low cloud at daybreak thins after sunrise. Dry or frozen air stays clear.
+	if sun.solar_hour < 10.0 and absf(sun.elevation) < 14.0 and humidity > 0.62 and temperature > -2.0 and front < -0.25:
+		return "foggy"
+	return "cloudy" if storm > -0.13 else "clear"
+
 static func sample(cell: Vector2, seed_value: int, days: float) -> Dictionary:
 	var result = normals(cell,seed_value)
 	var sun = WorldGeography.solar(cell,days)
@@ -83,9 +104,10 @@ static func sample(cell: Vector2, seed_value: int, days: float) -> Dictionary:
 		snow += maxf(1.0-past,0.0)
 	var ice = smoothstep(10.0,160.0,cold)
 	var cover = smoothstep(8.0,120.0,snow)*lerpf(0.55,1.0,result.moisture)
-	var wet = front > lerpf(0.75,0.15,result.moisture)
-	var weather = ("snowy" if temperature < 0.5 else "rain") if wet else ("cloudy" if front > -0.2 else "clear")
-	if not wet and result.moisture > 0.66 and sun.solar_hour < 8.0 and front < -0.4: weather = "foggy"
+	# Offset a second band of smaller squalls from the broad travelling fronts.
+	# Integral longitude frequencies keep both fields continuous at the seam.
+	var squalls := sin(days * TAU / 1.63 + 31.0 * longitude_angle + cell.y / 3830.0 + seed_value)
+	var weather := _weather(result, sun, days, front * 0.84 + squalls * 0.23, temperature)
 	result.merge({"temperature_now":temperature,"snow_cover":cover,"ice":ice,
 		"sea_ice":ice*smoothstep(48.0,70.0,absf(result.latitude)),"weather":weather,"solar":sun,"days":days})
 	return result
@@ -98,35 +120,6 @@ const SUBTROPICAL_MATURE = 0.15
 
 static func _emergent(roll: float, palm: float, mature: float) -> bool:
 	return roll >= palm and roll < palm + mature
-
-# Spacing only needs the large-crown decision. Leave the choice of small
-# silhouette and its neighbourhood pattern to the renderer.
-# The native stand pass needs only these two roll limits per latitude
-# and whether rainfall can veto a large crown. Use integer half-open
-# intervals to preserve the exact species decision at either endpoint.
-static func crown_bands(first_y: int, rows: int) -> PackedInt32Array:
-	var result = PackedInt32Array()
-	result.resize(rows * 3)
-	for i in range(rows):
-		var region = region_at(WorldGeography.latitude(first_y + i))
-		if region > Region.SUBTROPICAL: continue
-		var equator = region == Region.EQUATORIAL
-		var palm = EQUATORIAL_PALMS if equator else SUBTROPICAL_PALMS
-		var mature = EQUATORIAL_MATURE if equator else SUBTROPICAL_MATURE
-		result[i * 3] = ceili(palm * 2147483648.0)
-		result[i * 3 + 1] = ceili((palm + mature) * 2147483648.0)
-		result[i * 3 + 2] = int(not equator)
-	return result
-
-static func tropical_emergent(cell: Vector2i, seed_value: int) -> bool:
-	cell.x = WorldGeography.wrap_x(cell.x)
-	var roll = WorldTypes.coordinate_hash(cell.x, cell.y, seed_value + SPECIES_SALT) / 2147483648.0
-	match region_at(WorldGeography.latitude(cell.y)):
-		Region.EQUATORIAL:
-			return _emergent(roll, EQUATORIAL_PALMS, EQUATORIAL_MATURE)
-		Region.SUBTROPICAL:
-			return _emergent(roll, SUBTROPICAL_PALMS, SUBTROPICAL_MATURE) and moisture_at(Vector2(cell), seed_value) >= DRY_WOODLAND_MOISTURE
-	return false
 
 static func _rainforest_tree(cell: Vector2i, seed_value: int, roll: float, palm: float, mature: float, small: float) -> String:
 	# The large crowns reserve space during generation. Keep their exact
@@ -175,9 +168,6 @@ static func tree_preset(species_name: String) -> String:
 	# Naturally generated polar islands are treeless. Give an explicitly
 	# planted or legacy TREE cell the same physical representation in all views.
 	return "biome:spruce-young" if species_name.is_empty() else "biome:"+species_name
-
-static func mangrove_site(world: WorldData, cell: Vector2i) -> bool:
-	return _marine_shelter(world.chunks,cell)
 
 static func _ground_tile(chunks: Dictionary, cell: Vector2i) -> int:
 	var coords = WorldData.chunk_at(cell)

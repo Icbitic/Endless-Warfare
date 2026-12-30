@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-breadfruit",
   "native_size": [
-    38,
-    34
+    46,
+    44
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    19,
-    33
+    24,
+    44
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-breadfruit/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-breadfruit/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "e116709b8c6e4b791af4cfa85a5f05ce1713dc186b90e4fcb11d656f1adfe37a",
-  "native_rgba_sha256": "39ab50918610a79f402c50796ca6036eeb446989b2210fea2e10dc625b6582e2",
+  "source_sha256": "fd7e740bc0cb589e795183c89af6dff3f8e33d24001afb5d477a1a97d0c19e39",
+  "native_rgba_sha256": "e7ffcef3c86c464067816e9f8c9cea3d34f5d90aa3e7d38eb2d436538b7e689b",
   "daylight_pigment": true
 }

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-reaching",
   "native_size": [
-    48,
-    58
+    56,
+    55
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    33,
-    58
+    16,
+    55
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-reaching/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-reaching/geometry.json",
@@ -30,7 +30,7 @@
       -60
     ]
   },
-  "source_sha256": "a5a712db9a236be5b7a018267548d4e10cbb728bd167bfea83287abe4830d400",
-  "native_rgba_sha256": "4560ed50b6ce1806ecbcd530b6dbb73b166862302b4b519861584f86b0dbdf6a",
+  "source_sha256": "ee6a5686fdb3adc986514c4f6081afbf89e97facd0f4990ea49e41d52909f0c8",
+  "native_rgba_sha256": "21a3ea42c719fa47d61a772a989e17a013b8f36f1a0761143e74d2aca469af74",
   "daylight_pigment": true
 }

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-split",
   "native_size": [
-    40,
-    50
+    42,
+    47
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    18,
-    50
+    21,
+    47
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-split/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-split/geometry.json",
@@ -30,7 +30,7 @@
       -52
     ]
   },
-  "source_sha256": "5c223bf5808f6547f4fd30d956ceab5e755123a10cd86a54c587498479f39ca0",
-  "native_rgba_sha256": "e5c4f1f83a40fc2668ce78ce8b76cc4f44354c167b35b129c7ba0a0317923802",
+  "source_sha256": "53d2445bd5487023216963cff3b9964de90e119c2cea1682b32e9de59175a772",
+  "native_rgba_sha256": "7ce8cde3f7588e93bd8ebc9d533998ea780eebaf61c665ab3595040b544863cd",
   "daylight_pigment": true
 }

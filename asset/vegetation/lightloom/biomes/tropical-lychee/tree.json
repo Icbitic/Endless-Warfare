@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-lychee",
   "native_size": [
-    58,
-    61
+    60,
+    65
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    27,
-    61
+    29,
+    65
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-lychee/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-lychee/geometry.json",
@@ -30,7 +30,7 @@
       -64
     ]
   },
-  "source_sha256": "4c5af3d07ca587486ba45712eca10b696405e99ccf52a89dec4e7e7d7ac62ce1",
-  "native_rgba_sha256": "bdf2aa45fdb80958c3e12bb8e02f3dd4f8f0b9035c7e4353aa1c603df9aa52d4",
+  "source_sha256": "38093e981ca6acd6453cba624ebd0910d2addcae2be6a40dc996e082c5945ae8",
+  "native_rgba_sha256": "e103d07c4d11ebbc50976e50d5b6c76103cde4cbeb3af0a2bc379b85a4a3dbfe",
   "daylight_pigment": true
 }

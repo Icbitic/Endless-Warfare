@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-dome",
   "native_size": [
-    42,
-    50
+    44,
+    45
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    20,
-    50
+    22,
+    45
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-dome/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-dome/geometry.json",
@@ -30,7 +30,7 @@
       -52
     ]
   },
-  "source_sha256": "263a082be8fdd814c38820e1e682849690039e13583b99dc8e1baeabdc23e13f",
-  "native_rgba_sha256": "35193a1453ff24b6a2ff670321f90b49d00e096aca054351bc208ac37cb87eac",
+  "source_sha256": "a333d71a7980078aec2631efdae3ae45d4e9fc386245c42b4e474315cf1771b5",
+  "native_rgba_sha256": "3076a51f71a149ac225b1f883460c2a1a2befd27d00a077da80113bcf92628a7",
   "daylight_pigment": true
 }

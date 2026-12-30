@@ -3,7 +3,7 @@ extends RefCounted
 
 # Instances consume shared asset profiles. Compound solids, silhouettes and
 # shrub silhouettes keep the existing chunk batches; no per-object scene nodes.
-static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int) -> Dictionary:
+static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int, windows: Dictionary = {}) -> Dictionary:
 	var casters = [PackedFloat32Array(), PackedFloat32Array()]
 	var sprites = [PackedFloat32Array(), PackedFloat32Array()]
 	var bushes = PackedFloat32Array()
@@ -30,6 +30,11 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 				var profile = visuals.shadow_profile(tile)
 				if not profile.casts_shadow():
 					continue
+				if not windows.is_empty() and (layer == WorldTypes.Layer.WALL or layer == WorldTypes.Layer.ROOF):
+					var face: int = windows.get(coords * FoliageChunkBuilder.SIZE + cell, -1)
+					if face >= 0:
+						if layer == WorldTypes.Layer.ROOF: continue
+						profile = visuals.interiors.window_frames[face]
 				var mask = _connection_mask(tile, layer, index, cells, visuals) if profile.connected or profile.sprite_height > 0.0 else 0
 				var bush = visuals.spatial_bush(tile)
 				profile.append_solids(bush_solids if bush else casters[0], translation, mask)
@@ -62,12 +67,11 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 static func _append_sprite(sprites: Array, root: Vector2, source: Rect2, height: float, visuals: TileVisuals, position: Vector2i) -> void:
 	var animation = visuals.animation_region(source, position)
 	var region: Rect2 = animation.region
-	var center = Vector3(root.x, 0.08, root.y * FoliageChunkBuilder.GROUND_SCALE)
-	if animation.kind == EnvironmentAnimationAtlas.Kind.STILL:
-		# Trim empty texture margins, keeping the lowest opaque row grounded.
-		var margin = visuals.sprite_bottom_margin(source)
-		center.y = -height * margin / source.size.y - ShadowCasterProfile.CONTACT_OVERLAP
-		center.z -= margin / WorldTypes.PIXELS_PER_UNIT * FoliageChunkBuilder.GROUND_SCALE
+	# The planted crop pose, like every other card, has an unpainted
+	# margin. Start the projection at its actual lowest opaque row.
+	var margin = visuals.sprite_bottom_margin(region)
+	var center = Vector3(root.x, -height * margin / region.size.y - ShadowCasterProfile.CONTACT_OVERLAP,
+		(root.y - margin / WorldTypes.PIXELS_PER_UNIT) * FoliageChunkBuilder.GROUND_SCALE)
 	var width = region.size.x / WorldTypes.PIXELS_PER_UNIT
 	var scale_value = Vector3(width, height, width * FoliageChunkBuilder.GROUND_SCALE)
 	var bounds = Vector4(region.position.x / visuals.texture_size.x, region.position.y / visuals.texture_size.y, region.size.x / visuals.texture_size.x, region.size.y / visuals.texture_size.y)

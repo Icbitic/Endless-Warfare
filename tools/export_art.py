@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 from cluster import ROOT, godot
+from art.tree_receivers import refit
 
 REGISTRY = 'tools/art/slices.json'
 RECEIPT = 'art/exports.json'
@@ -25,6 +26,7 @@ MESH_SOURCES = (
     'tools/art/prepare.gd', 'tools/art/mesh_resources.gd', 'tools/art/crown_lod.gd',
     'core/world/world_types.gd', 'core/generation/world_climate.gd', 'core/world/settlement_art.gd',
     'core/rendering/mesh_object_catalog.gd', 'core/rendering/native_pixel_geometry.gd',
+    'core/rendering/sprite_shadow.gd',
     'core/rendering/lightloom_tree_geometry.gd', 'core/rendering/woodland_prop_geometry.gd',
     'core/rendering/ellipsoid_shadow_geometry.gd', 'core/rendering/woodland_prop_batch.gd',
     'core/rendering/contact_occlusion.gd', 'core/rendering/canopy_neighbours.gd',
@@ -203,13 +205,14 @@ def aseprite_bin():
     return os.environ.get('ASEPRITE_BIN') or shutil.which('aseprite') or '/Applications/Aseprite.app/Contents/MacOS/aseprite'
 
 
-def aseprite(temp, registry, keys):
+def aseprite(temp, registry, keys, masks=None):
     executable = aseprite_bin()
     families = [dict(key=k, **registry['families'][k]) for k in keys]
     targets = {s['png'] for f in families for s in f['slices'].values()}
     for dest in targets:
         (temp / dest).parent.mkdir(parents=True, exist_ok=True)
-    request = {'families': families, 'atlases': registry['atlases']}
+    request = {'families': families, 'atlases': registry['atlases'],
+               'masks': {path: True for path in masks or ()}}
     (temp / 'request.json').write_text(json.dumps(request))
     subprocess.run([executable, '-b', '--script-param', f'root={ROOT}', '--script-param',
                     f'temp={temp}', '--script', 'tools/art/export.lua'], cwd=ROOT, check=True)
@@ -219,8 +222,25 @@ def aseprite(temp, registry, keys):
     return changes
 
 
-def bind(temp, changes, meshes):
-    """Retain fitted volume data. Update only links to the new PNG bytes."""
+def tree_masks(folder, registry, keys):
+    """Use slice IDs, never directory order, to bind optional native masks."""
+    if folder is None:
+        return {}
+    masks = {}
+    for key in keys:
+        if not key.startswith('trees/'):
+            continue
+        for name, spec in registry['families'][key]['slices'].items():
+            path = folder / (name + '.bin')
+            if path.is_file():
+                masks[spec['png']] = path.read_bytes()
+    require(masks, f'No masks for the selected tree slices in {folder}')
+    return masks
+
+
+def bind(temp, changes, meshes, masks=None):
+    """Palette edits keep the fit. A new silhouette can supply its own materials."""
+    masks = masks or {}
     files = list(changes)
 
     def hashes(path, **values):
@@ -232,8 +252,8 @@ def bind(temp, changes, meshes):
         (temp / path).write_text(text)
         files.append(path)
 
-    for png in changes:
-        digest = sha(temp / png)
+    for png in sorted(set(changes) | masks.keys()):
+        digest = sha(temp / png) if png in changes else sha(png)
         if png == 'asset/terrain/meadow.png':
             hashes('asset/terrain/meadow-coordinates.json', source_sha256=digest)
         if png not in meshes:
@@ -241,8 +261,17 @@ def bind(temp, changes, meshes):
         manifest, geometry = meshes[png]
         raw = (temp / (png + '.rgba')).read_bytes()
         require(set(raw[3::4]) <= {0, 255}, f'Use opaque or transparent pixels in {png}')
-        hashes(geometry, source_sha256=digest)
-        if manifest.endswith('/tree.json'):
+        if png in masks:
+            fitted = refit(read(geometry), masks[png], raw)
+            fitted['source_sha256'] = digest
+            text = json.dumps(fitted, indent=2, allow_nan=False) + '\n'
+            if text != (ROOT / geometry).read_text():
+                (temp / geometry).write_text(text)
+                files.append(geometry)
+        else:
+            require(not masks or not manifest.endswith('/tree.json'), f'Missing mask for changed tree: {png}')
+            hashes(geometry, source_sha256=digest)
+        if manifest.endswith('/tree.json') and png in changes:
             hashes(manifest, source_sha256=digest, native_rgba_sha256=hashlib.sha256(raw).hexdigest())
     return files
 
@@ -337,6 +366,8 @@ def verify(previous, current, drawings, inputs, registry_hash, *, published_only
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('families', nargs='*', help='E.g. trees/tropical. Default: all.')
+    parser.add_argument('--tree-masks', type=Path, metavar='DIR',
+                        help='Register redrawn trees from native <slice ID>.bin material masks')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--check', action='store_true', help='Check saved outputs without Aseprite or Godot')
     modes.add_argument('--check-published', action='store_true',
@@ -347,6 +378,8 @@ def main():
         args.check = True
     if args.families and (args.check or args.verify):
         parser.error('Checks cover the whole collection. Omit family names.')
+    if args.tree_masks and args.check:
+        parser.error('Use --verify to check tree masks against paint.')
     if hasattr(os, 'nice'):
         os.nice(10)
     with export_lock(read_only=args.check or args.verify):
@@ -365,6 +398,7 @@ def export(args):
                   or registry['families'])
     for key in keys:
         require(key in registry['families'], f'Unknown family: {key}')
+    masks = tree_masks(args.tree_masks, registry, keys)
     index = catalogue(registry)
     if args.check or args.verify:
         require((ROOT / CATALOGUE).is_file() and (ROOT / CATALOGUE).read_text() == index,
@@ -385,11 +419,14 @@ def export(args):
     with tempfile.TemporaryDirectory(prefix='aseprite-', dir=base) as folder:
         temp = Path(folder)
         (temp / '.gdignore').touch()
-        changes = aseprite(temp, registry, keys)
+        changes = aseprite(temp, registry, keys, masks)
         if args.verify:
             for path, digest in current.items():
                 require(sha(path) == digest, f'{path} changed during verification. Please retry.')
             require(not changes, f'Export differs: {changes[:8]}')
+            if masks:
+                pending = bind(temp, changes, meshes, masks)
+                require(not pending, f'Tree registration differs: {pending[:8]}')
             print(f'Verified {len(keys)} families against {len(drawings)} PNGs.')
             return
         masters = previous.get('masters', {}).copy() if args.families else {}
@@ -397,7 +434,7 @@ def export(args):
             path = master(key)
             require(current[path] == sha(path), f'{path} changed during export. Please retry.')
             masters[path] = current[path]
-        files = bind(temp, changes, meshes)
+        files = bind(temp, changes, meshes, masks)
         updated = publish(temp, files, inputs, previous, masters, drawings, registry_hash, index)
         print(f'Families: {len(keys)}. Changed PNGs: {len(changes)}. Updated resources: {len(updated)}.')
         for name in list(changes)[:10] + updated:

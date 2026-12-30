@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-knee",
   "native_size": [
-    18,
-    23
+    16,
+    22
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    7,
-    23
+    10,
+    22
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-knee/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-knee/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "1f6ee019fcbc2b55e8f4eb1ec080ccfa21012f11f81a952eed009e786a530699",
-  "native_rgba_sha256": "df8b6ac33b86c7018bb876f1e395ebdc186f06c9c6b28823e3b8ab43c54de75d",
+  "source_sha256": "7286f2ef752b633a3da3b1e6d99a8407cfd3c7462c6fb64e0171981a4238981c",
+  "native_rgba_sha256": "ed6e1588711d8bedd0b5f56543a6f6573585f8d45b8d47e7f38a58659f4da2ec",
   "daylight_pigment": true
 }

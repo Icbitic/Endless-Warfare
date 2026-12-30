@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:mangrove-stilts",
   "native_size": [
-    46,
+    40,
     41
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    21,
+    20,
     41
   ],
   "art": "res://asset/vegetation/lightloom/biomes/mangrove-stilts/art.png",
@@ -30,7 +30,7 @@
       -48
     ]
   },
-  "source_sha256": "2cfecdf2a898e0c033eebb7502e949d645fc2a641e4d112cbde46642be4e3fa8",
-  "native_rgba_sha256": "8f1fa74c8a0d756e327142bcd53b6c01ce70d530e96de21c79ceaf93b5c22742",
+  "source_sha256": "2cb472063199e515e65d5171cafa44bf60828ca0d71b38c84f288b9db05b138c",
+  "native_rgba_sha256": "9af8890092f820cf6adab9f5f94e11f26a77107de8ba131d09ba68d9fb0866bb",
   "daylight_pigment": true
 }

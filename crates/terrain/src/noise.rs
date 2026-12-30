@@ -25,7 +25,8 @@ impl Noise {
     }
 }
 fn lattice<const SPAN: i32>(p: IVec2, seed: i32) -> f64 {
-    let period = 786432 / SPAN;
+    // Old save bathymetry keeps its original period.
+    let period = crate::region::CIRCUMFERENCE / 2 / SPAN;
     let node = |x: i32, y: i32| {
         (hash((x + period / 2).rem_euclid(period) - period / 2, y, seed) & 65535) as f64 / 65535.
     };

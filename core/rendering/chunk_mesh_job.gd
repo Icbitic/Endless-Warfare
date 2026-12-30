@@ -6,6 +6,15 @@ const SettlementDetails = preload("res://core/rendering/settlement_details.gd")
 const SIZE = WorldTypes.CHUNK_SIZE
 const STRIDE = SIZE + 2
 const FENCE_SIDES = [[Vector2i.UP, 2], [Vector2i.LEFT, 8], [Vector2i.RIGHT, 32], [Vector2i.DOWN, 128]]
+
+# Godot 4.8 can race while specializing a dynamic operator on first use.
+# Keep each pass single-writer while allowing adjacent chunks to run
+# different passes in parallel. The renderer never waits on these locks.
+static var _tile_stage := Mutex.new()
+static var _growth_stage := Mutex.new()
+static var _field_stage := Mutex.new()
+static var _object_stage := Mutex.new()
+
 var coords: Vector2i
 var epoch: int
 var version: int
@@ -51,20 +60,61 @@ func _abort() -> bool:
 
 func build() -> void:
 	if _abort(): return
-	var origin = coords * SIZE
+	var origin := coords * SIZE
+	_tile_stage.lock()
+	var settlement := SettlementDetails.new(snapshot, coords)
+	var grass_masks := _build_tiles(origin, settlement)
+	_tile_stage.unlock()
+	if _abort(): return
+
+	_growth_stage.lock()
+	var habitat := IslandGround.new(snapshot, coords, visuals.mesh_objects.leaf_litter_level)
+	habitat.beds = settlement.furrows
+	habitat.place_aprons(settlement.furniture)
+	var details := WoodlandDetails.build(snapshot, coords, visuals, habitat)
+	details = settlement.include_fixtures(details, habitat if visuals.mesh_objects.details_enabled and visuals.mesh_objects.island_details_enabled else null)
+	_growth_stage.unlock()
+	if _abort(): return
+
+	_field_stage.lock()
+	var layout := MeshObjectBuilder.Layout.new(visuals, snapshot, coords, snapshot.world_seed)
+	habitat.place_scuffs(details, layout)
+	var roofs := WeatherShelter.footprints(snapshot, coords, visuals)
+	settlement.locate_windows(habitat)
+	island_ground = habitat.texture_field(visuals.ground_transitions, roofs.is_empty() and settlement.windows.is_empty())
+	WeatherShelter.stamp(island_ground, roofs)
+	settlement.stamp_lights(island_ground, habitat)
+	WeatherShelter.falling_weather(island_ground)
+	var crown_neighbours := visuals.mesh_objects.canopy_neighbours.build(snapshot, coords, visuals, details, layout)
+	_field_stage.unlock()
+	if _abort(): return
+
+	_object_stage.lock()
+	foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed, water.profiles,
+		crown_neighbours, details, _foliage_shore(habitat._springs), snapshot.climate_enabled,
+		snapshot.climate_offset, snapshot, layout, grass_masks, settlement.windows)
+	if not is_cancelled():
+		settlement.append_shadows(foliage, visuals, origin)
+		foliage.receiver = LightloomReceiverCache.prepare_chunk(foliage.meshes, foliage.mesh_reflections, visuals.mesh_objects.batches)
+		contact = ContactOcclusion.build(snapshot, coords, visuals, details, layout, settlement.interiors)
+		_prepare_upload()
+	_object_stage.unlock()
+	snapshot = null
+
+func _build_tiles(origin: Vector2i, settlement: SettlementDetails) -> Array:
 	# Flatten immutable chunk snapshots including a one-cell neighbor halo.
 	for layer in range(WorldTypes.LAYER_COUNT):
 		cells.append(_flatten_layer(origin, layer))
-	if _abort(): return
+	if is_cancelled(): return []
 	water_bounds = _reflection_coverage()
 	water = WaterSurfaceBuilder.build(snapshot, coords, _kernel)
 	var ground_builder = _ground_builder
 	ground_builder.configure(visuals.texture_size)
 	var plant_builder = _plant_builder
 	plant_builder.configure(visuals.texture_size)
-	var settlement = SettlementDetails.new(snapshot, coords)
-	var grass_masks = _build_terrain(ground_builder, origin)
-	if _abort(): return
+	settlement.stamp_outlets(snapshot, origin, water.surface)
+	var grass_masks := _build_terrain(ground_builder, origin)
+	if is_cancelled(): return []
 	for layer in range(WorldTypes.Layer.PATH, WorldTypes.Layer.PLANT):
 		if not cells[layer].has(WorldTypes.Tile.BRIDGE) and cells[layer].count(-1) == cells[layer].size():
 			continue
@@ -84,7 +134,9 @@ func build() -> void:
 				var tile = cells[layer][index]
 				if not visuals.has_tile(tile) or visuals.is_bridge(tile) or not visuals.mesh_preset(tile).is_empty():
 					continue
-				if layer == WorldTypes.Layer.FLOOR and visuals.floor_overlays.has_tile(tile):
+				# The full-width field soil comes from the same material
+				# pass as the market gardens, including its outer banks.
+				if layer == WorldTypes.Layer.FLOOR and (visuals.floor_overlays.has_tile(tile) or settlement.furrows.has(pos)):
 					continue
 				if visuals.tile_connects(tile):
 					var bit = 0
@@ -106,7 +158,7 @@ func build() -> void:
 				var texture_region = visuals.tile_region(tile, layer, mask, pos)
 				var kind = 7 if layer == 4 else (6 if layer == 3 else (10 if layer == 2 else (9 if layer == 1 else 11)))
 				var finish = _finish_at(pos) if layer == WorldTypes.Layer.WALL else 0
-				var paint = Vector4(mask if finish or lining else 0, lining, finish, kind)
+				var paint = Vector4(mask if layer == WorldTypes.Layer.WALL else 0, lining, finish, kind)
 				if layer == WorldTypes.Layer.PATH and tile in [WorldTypes.Tile.DIRT_ROAD, WorldTypes.Tile.STONE_ROAD] and _finish_at(pos):
 					var lane = SettlementAtlas.lane_tile(mask, pos)
 					var axes = SettlementAtlas.street_axes(snapshot, pos, mask)
@@ -116,35 +168,16 @@ func build() -> void:
 				ground_builder.quad(Rect2(x * 8, y * 8, 8, 8), texture_region, paint)
 		if layer == WorldTypes.Layer.PATH and _bridge_halo:
 			_build_bridges(ground_builder, origin)
-	if _abort(): return
+	if is_cancelled(): return []
 	_build_plants(plant_builder, origin)
 	var ground_source = ground_builder.finish()
 	var plant_source = plant_builder.finish()
-	if _abort(): return
+	if is_cancelled(): return []
 	ground = FoliageChunkBuilder.ground_arrays(ground_source, _kernel)
 	plants = FoliageChunkBuilder.plant_arrays(plant_source, _kernel)
 	reflections = FoliageChunkBuilder.reflection_arrays(ground_source, _kernel)
-	if _abort(): return
-	var habitat = IslandGround.new(snapshot, coords, visuals.mesh_objects.leaf_litter_level)
-	habitat.place_aprons(settlement.furniture)
-	var details = WoodlandDetails.build(snapshot, coords, visuals, habitat)
-	details = settlement.include_fixtures(details, habitat if visuals.mesh_objects.details_enabled and visuals.mesh_objects.island_details_enabled else null)
-	var layout = MeshObjectBuilder.Layout.new(visuals, snapshot, coords, snapshot.world_seed)
-	habitat.place_scuffs(details, layout)
-	var roofs = WeatherShelter.footprints(snapshot, coords, visuals)
-	island_ground = habitat.texture_field(visuals.ground_transitions, roofs.is_empty())
-	WeatherShelter.stamp(island_ground, roofs)
-	settlement.stamp_lights(island_ground, habitat)
-	WeatherShelter.falling_weather(island_ground)
-	var crown_neighbours = visuals.mesh_objects.canopy_neighbours.build(snapshot, coords, visuals, details, layout)
-	if _abort(): return
-	foliage = FoliageChunkBuilder.build(cells, coords, visuals, snapshot.world_seed, water.profiles, crown_neighbours, details, water.surface,snapshot.climate_enabled,snapshot.climate_offset, snapshot, layout, grass_masks)
-	if _abort(): return
-	settlement.append_shadows(foliage, visuals, origin)
-	foliage.receiver = LightloomReceiverCache.prepare_chunk(foliage.meshes, foliage.mesh_reflections, visuals.mesh_objects.batches)
-	contact = ContactOcclusion.build(snapshot, coords, visuals, details, layout, settlement.interiors)
-	_prepare_upload()
-	snapshot = null
+	if is_cancelled(): return []
+	return grass_masks
 
 # Charge the packed buffers on the worker. A sparse chunk can use just a
 # handful of catalogue parts. Reuse the same list for its GPU upload.
@@ -177,6 +210,29 @@ static func _payload_bytes(value: Variant) -> int:
 			for item in (value.values() if value is Dictionary else value): count += _payload_bytes(item)
 			return count
 	return 0
+
+# A spring can be smaller than one water tile. Include its native footprint
+# in the mirror and grass clearance, never in the terrain or depth texture.
+func _foliage_shore(springs: Array[Dictionary]) -> PackedByteArray:
+	if springs.is_empty(): return water.surface
+	var shore := water.surface.duplicate()
+	const CELL = WorldTypes.CELL_SIZE
+	const REACH = WaterSurfaceBuilder.REACH * CELL
+	for spring in springs:
+		var pixels: Rect2i = spring.bounds
+		var pool := Rect2(Vector2(pixels.position) / WorldTypes.PIXELS_PER_UNIT, Vector2(pixels.size) / WorldTypes.PIXELS_PER_UNIT)
+		var visible := pool.intersection(Rect2(0, 0, SIZE * CELL, SIZE * CELL))
+		if visible.has_area():
+			water_bounds = water_bounds.merge(visible) if water_bounds.has_area() else visible
+		# Nearby roots can reflect across a chunk boundary. Keep the closest
+		# conservative distance in the same signed channel as the coastline.
+		for y in range(SIZE):
+			for x in range(SIZE):
+				var p := (Vector2(x, y) + Vector2(0.5, 0.5)) * CELL
+				var distance := p.distance_to(p.clamp(pool.position, pool.end))
+				var at := ((y + 1) * STRIDE + x + 1) * 4 + 1
+				shore[at] = maxi(shore[at], ceili(127.5 * (1.0 - distance / REACH)))
+	return shore
 
 func _reflection_coverage() -> Rect2:
 	var terrain = cells[WorldTypes.Layer.TERRAIN]
@@ -302,7 +358,14 @@ func _build_bridges(builder: ChunkMeshBuffer, origin: Vector2i) -> void:
 			var rect = Rect2(Vector2(x, y) * WorldTypes.CELL_SIZE, region.size / WorldTypes.PIXELS_PER_UNIT)
 			var clipped = rect.intersection(bounds)
 			if clipped.has_area():
-				builder.quad(clipped, Rect2(region.position + (clipped.position - rect.position) * WorldTypes.PIXELS_PER_UNIT, clipped.size * WorldTypes.PIXELS_PER_UNIT), Vector4(0, 0, 0, 12))
+				var height := visuals.shadow_profile(tile).bounds(0).end.y
+				var source := Rect2(region.position + (clipped.position - rect.position) * WorldTypes.PIXELS_PER_UNIT, clipped.size * WorldTypes.PIXELS_PER_UNIT)
+				# Across the planks. An overhang clipped into the next
+				# chunk contains posts only, with no surface to collect snow.
+				var across := Vector2.DOWN if region.size.y > region.size.x else Vector2.RIGHT
+				if clipped.position.y > rect.position.y:
+					across = Vector2.ZERO
+				builder.quad(clipped, source, Vector4(across.x, across.y, height, 12))
 
 func _build_terrain(builder: ChunkMeshBuffer, origin: Vector2i) -> Array:
 	# Batch the original four-corner stencil, clipped halves and atlas phase.
@@ -343,7 +406,7 @@ func _floor_wear(tile: int, pos: Vector2i, index: int, occupied: PackedByteArray
 	if phase & 1: edges = (edges & 9) | (edges & 2) << 1 | (edges & 4) >> 1
 	if phase & 2: edges = (edges & 6) | (edges & 1) << 3 | (edges & 8) >> 3
 	if phase & 4: edges = (edges & 5) << 1 | (edges & 10) >> 1
-	return (edges << 3) | (crack << 7) | (phase << 9)
+	return (edges << 8) | (crack << 12) | (phase << 14)
 
 func _build_floors(builder: ChunkMeshBuffer, origin: Vector2i, interiors: Dictionary = {}) -> void:
 	var floors = cells[WorldTypes.Layer.FLOOR]

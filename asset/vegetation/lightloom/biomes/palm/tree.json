@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:palm",
   "native_size": [
-    34,
-    32
+    36,
+    42
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     17,
-    32
+    42
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "a687548d180cb59b1da5019f5a5cd5d8493e449848ec95f52a86539237cb35db",
-  "native_rgba_sha256": "6a0c88a9575104556fe7c008a33c094ce38bbe74db1cccfb7f183d609121d3d3",
+  "source_sha256": "1a090d3d57fecbdbf45c5702f0e08199d1031eea5aca1a2523c5eac37e9637ee",
+  "native_rgba_sha256": "e7ac5362045524af99e2e77ce3007ee3cda84a8ff98f8f17667da9aeda3bc48c",
   "daylight_pigment": true
 }

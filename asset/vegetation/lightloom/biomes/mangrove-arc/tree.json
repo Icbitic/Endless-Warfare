@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:mangrove-arc",
   "native_size": [
-    28,
-    21
+    22,
+    15
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    13,
-    21
+    14,
+    15
   ],
   "art": "res://asset/vegetation/lightloom/biomes/mangrove-arc/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/mangrove-arc/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "b5c1153c0eb8ddd95d14cef0274a50993a57d4f1d69734c9f302ac9aebf0e34c",
-  "native_rgba_sha256": "2fa036d1800bb3a14a742a9669be2e63a5db436128b826ac5e1b0fbbdd0a8199",
+  "source_sha256": "8dab9289c5af19fcebf5ccbdbc247d7e916612636d8826426b82cab8496555e3",
+  "native_rgba_sha256": "81d913fb0655ae75b35b456186702943fc9d23e7f6d6f251b5706b119e263e93",
   "daylight_pigment": true
 }

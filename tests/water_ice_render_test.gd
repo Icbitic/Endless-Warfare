@@ -1,4 +1,5 @@
 extends SceneTree
+const RenderFixture = preload("res://tests/support/render_fixture.gd")
 
 var failures = 0
 var checks: Array[Dictionary] = []
@@ -53,12 +54,11 @@ func raised_bank_changes(water: Image, snowy: Image) -> Dictionary:
 	# This straight raised meadow bank has no sand, soil or objects. Its five
 	# authored earth colours independently identify vertical pixels in the final
 	# native render; horizontal exposed beds are tested separately above.
-	var face_colours = [Color8(139,127,92),Color8(120,105,86),Color8(88,77,63),Color8(57,50,41),Color8(102,98,80)]
 	var result = {"face_pixels":0,"snow_changes":0,"frosted":0}
 	var shades = {}
 	for y in range(60*8,63*8):
 		for x in range(3*8,30*8):
-			if water.get_pixel(x,y) not in face_colours: continue
+			if water.get_pixel(x,y) not in RenderFixture.BANK_COLOURS: continue
 			result.face_pixels += 1
 			var face = snowy.get_pixel(x,y)
 			result.snow_changes += int(water.get_pixel(x,y) != face)
@@ -141,12 +141,16 @@ void fragment() {
 	COLOR = vec4(ice,abs(ice-wrapped),ocean,1.0);
 }
 """,Vector2i(256,256),{"ramp":ImageTexture.create_from_image(ramp),"deep":ImageTexture.create_from_image(deep)},"ice-field-data")
-	var result = {"samples":256*256,"phase_mismatches":0,"non_binary":0,"deep_frozen":0,"frozen":0}
+	var result = {"samples":256*256,"phase_mismatches":0,"non_binary":0,"deep_frozen":0,"frozen":0,"edge_rows":{}}
 	for x in range(256):
 		for y in range(256):
 			var ink = data.get_pixel(x,y)
 			result.phase_mismatches += int(ink.g > 0.0)
 			result.non_binary += int(ink.r != 0.0 and ink.r != 1.0)
+			# A gentle bottom ramp should cross every row within a cell.
+			# Thresholding the four nodes before interpolation pins the edge
+			# to the middle of the ramp and makes near-shore ice look tiled.
+			if y > 0 and ink.r != data.get_pixel(x,y-1).r: result.edge_rows[y%8] = true
 			result.deep_frozen += int(ink.b > 0.0)
 			result.frozen += int(ink.r > 0.5)
 	return result
@@ -336,6 +340,7 @@ func _run() -> void:
 	check(ice_field.phase_mismatches == 0 and ice_field.non_binary == 0 and ice_field.deep_frozen == 0,
 		"ice is crisp, excludes deep water and closes exactly across the floating-origin phase")
 	check(ice_field.frozen > 100 and ice_field.frozen < ice_field.samples-100,"cell freeze field contains substantial frozen and open regions")
+	check(ice_field.edge_rows.size() == 8,"shallow ice follows the seabed gradient between cell centres")
 	var span = await ice_span_samples()
 	check(span.bounds == 0 and span.errors == 0 and span.frozen > 100 and span.frozen < 65436,
 		"open sea and all rounded ice rims agree with the full four-corner field at partial freeze")

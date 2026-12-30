@@ -19,7 +19,7 @@ impl State {
     pub async fn welcome(&self, player: &str) -> Result<Value> {
         let (page, mut home) = self.db.home(player).await?;
         if home.is_none() {
-            for region in page * 16..224 {
+            for region in page * 16..self.generation.group_count() {
                 let candidates = self.generation.homes(region).await?;
                 home = self.db.claim(player, region, candidates).await?;
                 if home.is_some() {
@@ -28,7 +28,9 @@ impl State {
             }
         }
         let home = home.ok_or(Failure::new("not_found", "No available islands"))?;
-        Ok(json!({"type":"welcome","player":player,"manifest":self.manifest,"home":home}))
+        Ok(
+            json!({"type":"welcome","player":player,"manifest":self.manifest,"home":home,"geography":self.generation.geography_id()}),
+        )
     }
     async fn route(&self, id: &str, mut q: Value) -> Result<Value> {
         for _ in 0..3 {

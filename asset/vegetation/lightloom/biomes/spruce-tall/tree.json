@@ -3,15 +3,15 @@
   "id": "biome:spruce-tall",
   "native_size": [
     32,
-    58
+    54
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    15,
-    58
+    16,
+    54
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-tall/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-tall/geometry.json",
@@ -30,7 +30,7 @@
       -60
     ]
   },
-  "source_sha256": "6b930205ec5dcb041d0f757cbeb674ce0693b69f5455ef0eb5e71328c6c66d2a",
-  "native_rgba_sha256": "5ae200e42f23192e6bff4e6356ddb185742c0ed98de783cf513f185d4b8bab17",
+  "source_sha256": "f74adfaad7a99439c75e8e9e54427317ca8c410bba5a0b90e070637943ab44ca",
+  "native_rgba_sha256": "cb78563d4d7fc4565d23a251bf9dbb3292dd3805af8424913b7d6cbdb74c62ab",
   "daylight_pigment": true
 }

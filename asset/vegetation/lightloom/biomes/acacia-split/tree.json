@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:acacia-split",
   "native_size": [
-    44,
-    33
+    48,
+    28
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    18,
-    33
+    25,
+    28
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-split/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia-split/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "a1163eb4735db7e441ba563b3cfb0d775f9802c9e09eebb97e514bec6fcfa7e7",
-  "native_rgba_sha256": "20795f3e4e1d8935ef45e0bd55733222f49a288a388b2bb06ed03400e07d62d1",
+  "source_sha256": "851ce51703a6b350aa36938a285d3f06bf2cfd40009eb23a498760c4141fea23",
+  "native_rgba_sha256": "9438e239c0a95452abb819a370d838d0f346be83b5c896062e89c7bef0068298",
   "daylight_pigment": true
 }

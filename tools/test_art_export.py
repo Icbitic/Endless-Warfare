@@ -39,6 +39,37 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(art.inventory(self.registry), {'asset/palm.png': self.spec})
         self.assertIn('["palm","asset/palm.png",12,17,6,17,', art.catalogue(self.registry))
 
+    def test_tree_masks_follow_id_and_only_replace_receiver_data(self):
+        root = art.ROOT
+        mask = bytes([0, 1, 1, 0, 1, 1, 1, 1, 0, 2, 2, 0, 0, 2, 2, 0])
+        png = self.spec['png']
+        (root / 'asset').mkdir()
+        (root / png).write_bytes(b'unmodified paint')
+        fitting = 'asset/geometry.json'
+        original = dict(tree_id='palm', native_size=[4, 4], root=[2, 4], camera_pitch_degrees=55)
+        (root / fitting).write_text(json.dumps(original))
+        temp = root / 'stage'
+        (temp / 'asset').mkdir(parents=True)
+        rgba = b''.join(bytes((100, 80, 60, 255 if tag else 0)) for tag in mask)
+        (temp / (png + '.rgba')).write_bytes(rgba)
+        with self.assertRaisesRegex(ValueError, 'No masks'):
+            art.tree_masks(root, self.registry, ['trees/palm'])
+        (root / 'palm.bin').write_bytes(mask)
+        masks = art.tree_masks(root, self.registry, ['trees/palm'])
+        meshes = {png: ('asset/tree.json', fitting)}
+        self.assertEqual(art.bind(temp, [], meshes, masks), [fitting])
+        fitted = art.read(temp / fitting)
+        self.assertEqual(art.read(fitting), original)
+        self.assertEqual(fitted['receiver_material'], list(mask))
+        self.assertEqual([bool(z) for z in fitted['receiver_heights']], list(map(bool, mask)))
+        self.assertEqual(sum(p['role'] == 'crown' for p in fitted['primitives']), 3)
+        self.assertEqual(fitted['source_sha256'], art.sha(png))
+        (temp / fitting).replace(root / fitting)
+        self.assertEqual(art.bind(temp, [], meshes, masks), [])
+        for bad in [mask[1:], bytes([3]) + mask[1:], mask[::-1], mask.replace(b'\2', b'\1')]:
+            with self.assertRaisesRegex(ValueError, 'palm'):
+                art.bind(temp, [], meshes, {png: bad})
+
     def test_invalid_registration(self):
         for change, reason in [
                 ({'size': [13, 17]}, 'Odd tree'), ({'size': [0, 2]}, 'Bad size'),

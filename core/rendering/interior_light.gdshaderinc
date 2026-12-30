@@ -212,10 +212,14 @@ bool sash_bar(int column) { return column == 7 || column == 8; }
 
 // A two-pane sash seen from above. Keep the outer wall rails continuous.
 // The glass borrows its night colour from the inside face of this wall.
-vec4 sash_glass(ivec2 lookup, ivec2 p, ivec4 apertures, vec3 ink, vec2 sun, inout vec3 radiance) {
+vec4 sash_glass(ivec2 lookup, ivec2 p, ivec4 apertures, int row, vec3 ink, vec2 sun, inout vec3 radiance) {
 	bool vertical = apertures.g + apertures.b > 0;
 	if (vertical) { p = p.yx; }
 	if (p.x < 1 || p.x > 14 || p.y < 4 || p.y > 11) { return vec4(0.0); }
+	if (row >= 0) {
+		vec4 frame = regional_tile(row, 3, p);
+		if (frame.a > 0.5) { return vec4(palette_source(frame.rgb), 0.0); }
+	}
 	if (p.y == 11) { return vec4(ink * 1.52,0.0); }
 	if (p.y == 4 || p.y == 10 || p.x == 1 || p.x == 14) { return vec4(ink * 0.43,0.0); }
 	if (sash_bar(p.x)) { return vec4(ink * (p.x == 7 ? 1.10 : 0.55),0.0); }
@@ -230,32 +234,6 @@ vec4 sash_glass(ivec2 lookup, ivec2 p, ivec4 apertures, vec3 ink, vec2 sun, inou
 	// directional pass apply the real light level, colour and shadow.
 	float incident = max(0.0,dot(-sign(face),sun));
 	return vec4(sky * tone, 2.4 * incident * world_twilight.w);
-}
-
-// Trace from the floor or raised furniture to the inner plane of each
-// sun-facing wall. Test where the ray passes both the sill and centre bar.
-float sash_beam(ivec2 texel, int code, vec3 point, vec3 normal, vec3 sun, bool vertical) {
-	if (code == 0) { return 0.0; }
-	vec2 dir = vec2(sun.x,sun.z / 1.2207746);
-	vec2 axis = vertical ? dir : dir.yx;
-	vec2 p = vertical ? point.xz : point.zx;
-	vec2 window = vec2(float(code >> 4)*sign(axis.x), float((code & 15) - 8));
-	float travel = (abs(window.x) - 0.30 - sign(axis.x)*p.x) / max(abs(axis.x),0.01);
-	float z = point.y + travel*sun.y;
-	float u = p.y + travel*axis.y - window.y;
-	// Trace one ray from the centre of the native receiver pixel. The
-	// sill, jambs and bar completely block direct light. Diffuse room
-	// light remains continuous and independent of this visibility test.
-	int column = int(floor(u * 16.0 + 8.0));
-	if (travel < 0.0 || z < 0.36 || z >= 1.16 || column < 2 || column > 13 || sash_bar(column)) {
-		return 0.0;
-	}
-	float beam = smoothstep(0.10,0.48,abs(axis.x)) * (1.0 - smoothstep(4.0,7.0,travel));
-	if (point.y == 0.0 && beam > 0.0) {
-		vec3 ray = vec3(dir.x,sun.y,dir.y) * travel;
-		beam *= 1.0 - 0.75*furniture_shade(texel,ray,ivec2(vertical ? window : window.yx));
-	}
-	return beam * (0.63+0.37*max(dot(normal,sun),0.0));
 }
 
 // Each channel gives the displacement from this cell to a window. The
@@ -282,32 +260,33 @@ vec2 window_fill(ivec4 openings, vec3 point, vec3 sun) {
 	return vec2(flux / (1.0 + flux),bounce);
 }
 
-float room_daylight(vec2 local, vec3 normal, float rise, vec3 sun, bool wall, float precipitation, inout vec3 pigment, inout vec3 radiance, out bool sash) {
+vec3 room_daylight(vec2 local, vec3 normal, float rise, vec3 sun, bool wall, int row, float precipitation, inout vec3 pigment, inout vec3 radiance, out bool sash) {
 	sash = false;
-	if (island_ground_compact()) { return 0.0; }
+	if (island_ground_compact()) { return vec3(0.0); }
 	ivec2 texel = ivec2(floor(local * 2.0));
 	ivec2 lookup = texel / 16 + ivec2(ISLAND_GROUND_SIZE, ISLAND_GROUND_PIXELS);
 	ivec4 openings = ivec4(round(texelFetch(island_ground_field,lookup+ivec2(3*ISLAND_GROUND_SIZE,0),0)*255.0));
-	if (all(equal(openings,ivec4(0)))) { return 0.0; }
+	if (all(equal(openings,ivec4(0)))) { return vec3(0.0); }
 	float transmission = 1.05 - 0.86*smoothstep(0.15,0.88,precipitation);
 	ivec2 cell = texel & ivec2(15);
 	if (wall) {
-		vec4 glass = sash_glass(lookup,cell,openings,pigment,sun.xz,radiance);
+		vec4 glass = sash_glass(lookup,cell,openings,row,pigment,sun.xz,radiance);
 		sash = glass.r > 0.0;
 		if (sash) { pigment = glass.rgb; }
-		return glass.a * transmission;
+		return vec3(glass.a * transmission, 0.0, 0.0);
 	}
+	float cover = island_ground_shelter(local);
+	if (cover == 0.0) { return vec3(0.0); }
 	vec2 uv = (vec2(cell)-7.5)/16.0;
 	vec3 point = vec3(uv.x,rise * 0.1089654,uv.y + rise / 16.0);
 	vec2 fill = window_fill(openings,point,sun);
 	float sky = painted_light(fill.x);
 	radiance += sky_light(pigment * vec3(0.83,0.96,1.06)) *
 		sky * world_ambient_strength * mix(0.92,0.09,world_twilight.w);
-	// Sun and moon share the directional light. Its energy and colour
-	// already include elevation, phase and weather at this location.
-	float beam_x = sash_beam(texel,sun.x < 0.0 ? openings.g : openings.b,point,normal,sun,true);
-	float beam_z = sash_beam(texel,sun.z < 0.0 ? openings.r : openings.a,point,normal,sun,false);
-	// A covered interior trades some direct light for the diffuse fill.
+	// Under a roof substitute the transmitted light for outdoor direct
+	// sun. Keep the original beam response on both floor and fittings.
+	// Frame, furniture and exterior occluders all use the shadow map.
 	float warm = 0.145 * fill.y * (1.0 - world_twilight.w);
-	return (max(beam_x,beam_z) + warm)*transmission - 0.265;
+	float direct = 0.63 + 0.37 * max(dot(normal,sun),0.0);
+	return vec3(warm * transmission - 0.265, direct * transmission, 1.0) * cover;
 }

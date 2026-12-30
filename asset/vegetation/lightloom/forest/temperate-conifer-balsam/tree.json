@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-balsam",
   "native_size": [
-    26,
-    32
+    30,
+    37
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    12,
-    32
+    15,
+    37
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-balsam/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-balsam/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "0644cb739c931b9959a57f3635530509ffdbfad82526ef5b93f9fc759ee4e419",
-  "native_rgba_sha256": "92ff966c592cbe45195b4ff1d5a8da5cb53c66a96e5df7e0e57a92f2f79147a8",
+  "source_sha256": "4c3876b60f8951eb24bdd6f4459ae21c17196d5357c65427feff6efb70c3a0ad",
+  "native_rgba_sha256": "3d293489ad95311af2496998216113179ff0d0694f0a23dd6f36366cb36fadbd",
   "daylight_pigment": true
 }

@@ -31,7 +31,6 @@ var _last_canvas = Transform2D()
 var _last_size = Vector2.ZERO
 var _last_origin = Vector2i(2147483647,2147483647)
 var _last_light = Vector3(-1,-1,-1)
-var _trim_pending = false
 var _weather_view = Rect2()
 var _mist_in_range = true
 var _sky = Vector4(1.0,1.0,1.0,0.0)
@@ -81,10 +80,6 @@ func blend_to(preset: String, target: Dictionary, seconds: float) -> void:
 	_target = target.duplicate()
 	duration = maxf(seconds,0.0)
 	elapsed = 0.0
-	_trim_pending = true
-	if _renderer:
-		# One capacity increase before blending, never a rebuild every frame.
-		_renderer.set_presentation_parameter("cloud_cover_reserve", minf(1.0,_renderer.cloud_coverage + maxf(values.cloud + values.softness * 0.5,_target.cloud + _target.softness * 0.5)))
 	if duration == 0.0:
 		values = _target.duplicate()
 		revision += 1
@@ -159,9 +154,6 @@ func apply() -> void:
 		precipitation.material.set_shader_parameter("wind_strength",_renderer.wind_strength * float(values.wind))
 	haze.visible = float(values.fog) > 0.00001
 	_haze_material.set_shader_parameter("haze_amount",values.fog)
-	if _trim_pending and elapsed >= duration:
-		_trim_pending = false
-		_renderer.set_presentation_parameter("cloud_trim_pool",true)
 
 func invalidate() -> void:
 	_applied = -1

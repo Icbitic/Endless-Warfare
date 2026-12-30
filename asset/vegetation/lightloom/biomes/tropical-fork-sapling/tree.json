@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-fork-sapling",
   "native_size": [
-    22,
-    18
+    18,
+    17
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    10,
-    18
+    8,
+    17
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-fork-sapling/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-fork-sapling/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "24521c67a313423de377b8f42927657feb7d7a69bf59259b637fba26265fab90",
-  "native_rgba_sha256": "6c10d2a3e8b28aa7bb9c6f6a043ca5a02d6df7c6877c2d2452ce58a60cb7e735",
+  "source_sha256": "6f73d2a89b317cb16faba1e8fe23f7d0c5576658f9f2969b167ac30d3f0f5d3c",
+  "native_rgba_sha256": "dc81a3536ba6f58d2ee010b02b155bb72ff59827bf90b4c26952b1cc8b1282b0",
   "daylight_pigment": true
 }

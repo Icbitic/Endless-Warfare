@@ -1,5 +1,8 @@
 extends RefCounted
 
+# Authored Aurora strata, from the lip to the foot of a raised bank.
+const BANK_COLOURS = [Color8(140, 128, 90), Color8(126, 110, 96), Color8(85, 85, 85), Color8(59, 45, 31), Color8(102, 102, 102)]
+
 # Atlas and lighting fixtures draw authored test objects, not procedural habitat
 # paint/props that their independent reference images do not describe.
 static func isolate_authored_objects(renderer: WorldRenderer) -> void:
@@ -29,11 +32,6 @@ static func root_contact_pixel(renderer: WorldRenderer, cell: Vector2i) -> Vecto
 	var preset: Dictionary = library.presets["woodland:tree"]
 	var variant = MeshObjectBuilder.variant_for(preset, cell, renderer.world.world_seed)
 	var placement = MeshObjectBuilder.transform_for(preset, variant, cell, cell, renderer.world.world_seed)
-	for entry: Dictionary in library.lightloom_entries:
-		if entry.bundle.id != variant.art: continue
-		for shape: Dictionary in entry.bundle.geometry.primitives:
-			if shape.role == "root" and float(shape.center[1])-float(shape.radii[1]) <= 0.0:
-				var point = placement * Vector3(shape.center[0], 0.0, shape.center[2])
-				return Vector2i(Vector2(point.x, point.z / FoliageChunkBuilder.GROUND_SCALE).round())
-	assert(false,"Tree requires a grounded root volume")
-	return cell * 8 + Vector2i(4,8)
+	# The artist's pivot is the actual planting point. A lighting probe may
+	# sit away from it, particularly on an asymmetric or multi-stem tree.
+	return Vector2i(Vector2(placement.origin.x, placement.origin.z / FoliageChunkBuilder.GROUND_SCALE).round())

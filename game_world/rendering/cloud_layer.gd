@@ -44,9 +44,6 @@ var presentation_active = true
 var _coverage = 0.42
 var _active_instance_filter = true
 var _cover_softness = 0.0
-var _coverage_reserve = 0.0
-var _coverage_ceiling = 0.42
-var pool_builds = 0
 
 func period() -> float:
 	# Scale spacing with body size to retain long sunny intervals. The small
@@ -143,15 +140,12 @@ func bind_seed(seed_value: int) -> void:
 	_seed = seed_value
 	_bound = true
 	clear()
-	pool_builds += 1
-	_coverage_ceiling = minf(1.0,maxf(_coverage + _cover_softness * 0.5,_coverage_reserve))
 	var field_scale = _scale / BASE_SCALE
 	material.set_shader_parameter("cloud_period", period())
 	var buffers: Array[PackedFloat32Array] = []
 	for family in range(CloudMeshBuilder.FAMILIES):
 		buffers.append(PackedFloat32Array())
 	var band_phase = float(FoliageChunkBuilder._hash(0, 0, seed_value ^ 0x42414e44) & 65535) / 65535.0 * TAU
-	var coverage_gpu = PackedFloat32Array([_coverage_ceiling])[0]
 	for y in range(BASE_PERIOD / _spacing):
 		for x in range(BASE_PERIOD / _spacing):
 			var key = FoliageChunkBuilder._hash(x, y, seed_value ^ 0x434c4f55)
@@ -161,9 +155,6 @@ func bind_seed(seed_value: int) -> void:
 			# periodic planning field meets exactly across every repeated sky tile.
 			var weather = _weather(Vector2(x, y) / 2.0, seed_value)
 			var chance = lerpf(scatter, weather, 0.60)
-			# These roots previously submitted every puff vertex only to collapse
-			# it to zero in the shader. Match the GPU's float threshold exactly.
-			if _active_instance_filter and (coverage_gpu <= 0.0 or PackedFloat32Array([chance])[0] > coverage_gpu): continue
 			var spacing_gain = float(_spacing) / SPACING
 			var px = (x + 0.5) * _spacing + (float((key >> 16) & 31) / 31.0 - 0.5) * 112.0 * spacing_gain
 			var py = (y + 0.5) * _spacing + (float((key >> 21) & 31) / 31.0 - 0.5) * 96.0 * spacing_gain + sin(x * TAU / (BASE_PERIOD / _spacing) + band_phase) * 28.0
@@ -224,6 +215,9 @@ func _select_visible_roots(clock: float) -> void:
 	var drift = _direction * flow
 	var crosswind = Vector2(-_direction.y, _direction.x) * (_scale * 0.0520833)
 	var sway = flow * TAU / (_scale * 4.375)
+	# Weather only changes which roots are submitted. Keep the seeded
+	# geometry and pose indices stable even when crossing many fronts.
+	var ceiling = _coverage + 0.5 * _cover_softness
 	var footprint_bounds: Dictionary[Vector2i, Rect2] = {}
 	for key in fields:
 		footprint_bounds[key] = Rect2(sky_bounds.position - Vector2(key) * field_period, sky_bounds.size)
@@ -233,6 +227,10 @@ func _select_visible_roots(clock: float) -> void:
 		centres.resize(data.size() / INSTANCE_FLOATS)
 		for index in range(centres.size()):
 			var offset = index * INSTANCE_FLOATS + 16
+			# Keep borderline values for the shader's float32 coverage test.
+			if _active_instance_filter and data[offset + 3] > ceiling + 0.000001:
+				centres[index] = Vector2.INF
+				continue
 			var start = Vector2(data[offset], data[offset + 1])
 			var variety = data[offset + 2]
 			var phase = variety * TAU
@@ -284,21 +282,15 @@ func set_parameter(key: String, value: Variant) -> void:
 	elif key == "cloud_cached_deformation":
 		_cached_pose_enabled = bool(value)
 		if pose_cache: pose_cache.set_enabled(_cached_pose_enabled)
-	elif key == "cloud_active_instance_filter" and _active_instance_filter != bool(value):
+	elif key == "cloud_active_instance_filter":
 		_active_instance_filter = bool(value)
-		if _bound: bind_seed(_seed)
-	elif key == "cloud_coverage" and _coverage != float(value):
+		_culled_clock = INF
+	elif key == "cloud_coverage":
 		_coverage = float(value)
-		if _bound and _active_instance_filter and _coverage + _cover_softness * 0.5 > _coverage_ceiling + 0.000001: bind_seed(_seed)
+		_culled_clock = INF
 	elif key == "cloud_cover_softness":
 		_cover_softness = maxf(0.0,float(value))
-		if _bound and _active_instance_filter and _coverage + _cover_softness * 0.5 > _coverage_ceiling + 0.000001: bind_seed(_seed)
-	elif key == "cloud_cover_reserve":
-		_coverage_reserve = clampf(float(value),0.0,1.0)
-		if _bound and _active_instance_filter and _coverage_reserve > _coverage_ceiling + 0.000001: bind_seed(_seed)
-	elif key == "cloud_trim_pool" and bool(value):
-		_coverage_reserve = minf(1.0,_coverage + _cover_softness * 0.5)
-		if _bound and _active_instance_filter and _coverage_ceiling > _coverage_reserve + 0.000001: bind_seed(_seed)
+		_culled_clock = INF
 	if key in ["animation_time", "environmental_animation", "cloud_coverage", "cloud_cover_softness", "cloud_scale", "cloud_speed", "cloud_direction", "cloud_altitude"] and material:
 		material.set_shader_parameter(key, value)
 	if key == "cloud_shadows":

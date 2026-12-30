@@ -10,12 +10,16 @@ uniform bool regional_chart = false;
 uniform bool wrapped_band = false;
 uniform bool ocean_basins = false;
 uniform sampler2D map_contours : filter_linear, repeat_disable;
+uniform bool has_survey = false;
+uniform sampler2D coast_index : filter_nearest, repeat_disable;
+uniform sampler2D coast_tiles : filter_linear, repeat_disable;
+uniform sampler2D coast_coverage : filter_linear_mipmap, repeat_disable;
 uniform sampler2D other_contours : filter_linear, repeat_disable;
 uniform vec4 other_chart = vec4(0.0,0.0,1.0,1.0);
 uniform float shore_mix = 0.0;
 uniform sampler2D world_basin : filter_linear, repeat_enable;
-const float WORLD_CIRCUMFERENCE = 786432.0;
-const float WORLD_HALF_HEIGHT = 98304.0;
+const float WORLD_CIRCUMFERENCE = 1572864.0;
+const float WORLD_HALF_HEIGHT = 196608.0;
 
 float annual_moisture(float lat,float lon,float phase) {
 	return clamp(0.61+cos(lat*PI/30.0)*0.19+sin(lon*5.0+phase+lat*0.04)*0.16,0.12,0.98);
@@ -52,21 +56,26 @@ vec3 chart_margin(vec2 cell) {
 	return mix(ink,vec3(0.80,0.77,0.56),max(0.48*rule,step(3.0,distance_px)*tick));
 }
 
-// A light copper-green wash over cream chart stock. Soundings and the
+// Prussian blue and verdigris over cream chart stock. Soundings and the
 // narrow depth contours are tied to the sea floor, including at the date line.
 vec3 chart_sea(vec2 globe, float metres, float lat) {
 	float level = sqrt(max(metres,0.0)/2100.0);
-	float contour = level*5.0;
+	float contour = level*4.0;
 	float delta = fwidth(contour);
-	float line = 1.0-smoothstep(0.0,max(0.003,delta*1.0),abs(fract(contour+0.5)-0.5));
-	line *= smoothstep(0.002,0.013,delta)*(1.0-smoothstep(0.12,0.36,delta));
-	float stepped = (floor(contour)+smoothstep(0.41,0.59,fract(contour)))/5.0;
-	float depth = mix(level,stepped,0.42*(1.0-smoothstep(0.12,0.36,delta)));
-	vec3 deep = vec3(0.39,0.61,0.65);
-	vec3 shelf = mix(vec3(0.65,0.79,0.72),vec3(0.67,0.78,0.75),smoothstep(24.0,70.0,abs(lat)));
-	vec3 wash = mix(shelf,deep,smoothstep(0.17,1.05,depth));
-	wash += vec3(0.103,0.071,0.038)*(1.0-smoothstep(28.0,86.0,metres));
-	return wash-vec3(0.108,0.085,0.056)*line;
+	float line = 1.0-smoothstep(0.0,max(0.002,delta*1.16),abs(fract(contour+0.5)-0.5));
+	line *= smoothstep(0.001,0.01,delta)*(1.0-smoothstep(0.09,0.28,delta));
+	line *= mix(0.28,1.0,smoothstep(0.004,0.025,cell_pixels))*(1.0-smoothstep(0.55,0.97,level));
+	vec3 shelf = mix(vec3(0.67,0.795,0.726),vec3(0.68,0.791,0.79),smoothstep(24.0,70.0,abs(lat)));
+	vec3 middle = vec3(0.415,0.651,0.667);
+	vec3 deep = vec3(0.219,0.434,0.527);
+	vec3 wash = mix(shelf,middle,smoothstep(0.06,0.58,level));
+	wash = mix(wash,deep,smoothstep(0.42,1.01,level));
+	// Individual sand banks belong on the pilot sheet. On a folded
+	// chart the same banks read as a uniform tint over the shelf.
+	float local = smoothstep(0.004,0.044,cell_pixels);
+	wash += vec3(0.087,0.062,0.038)*(1.0-smoothstep(18.0,78.0,metres))*local;
+	wash = mix(mix(deep,middle,0.67),wash,mix(0.52,1.0,local));
+	return wash-vec3(0.127,0.102,0.080)*line;
 }
 
 // Wide translucent washes and the finer tooth of the page are independent
@@ -75,7 +84,9 @@ vec3 chart_stock(vec2 cell,vec3 pigment) {
 	vec2 p = cell/8192.0;
 	float broad = texture(water_noise,p+0.43).g;
 	float small = texture(water_noise,cell/512.0+0.74).g;
-	float stain = (broad-0.5)*0.045+(small-0.5)*0.021*smoothstep(0.03,0.09,cell_pixels);
+	float stain = (broad-0.5)*0.034*smoothstep(0.011,0.034,cell_pixels);
+	stain += (small-0.5)*0.021*smoothstep(0.08,0.27,cell_pixels);
+	stain += (texture(water_noise,cell/65536.0+0.15).g-0.5)*0.027;
 	float grain = texture(water_noise,cell*vec2(0.0234375,0.046875)).g-0.5;
 	stain += grain*0.042*smoothstep(0.35,0.82,cell_pixels);
 	return pigment + vec3(1.08,1.03,0.83)*stain;
@@ -87,26 +98,107 @@ float chart_rule(vec2 cell, float spacing) {
 	vec2 gap = abs(mod(cell+spacing*0.5,spacing)-spacing*0.5)*cell_pixels;
 	float d = min(gap.x,gap.y);
 	float crossmark = 1.0-smoothstep(3.8,5.2,max(gap.x,gap.y));
-	return weight*(1.0-smoothstep(0.0,0.91,d))*(0.105+0.51*crossmark);
+	return weight*(1.0-smoothstep(0.0,0.91,d))*(0.135+0.58*crossmark);
 }
 
-// Flat ink washes follow the island's coast and habitat. There is no
-// mountain symbol or shaded peak on a walkable stretch of ground.
-vec3 chart_terrain(vec2 cell, vec4 field, vec3 meadow, float forest, float phase, float shore) {
-	float fine = smoothstep(0.05,0.23,cell_pixels);
+// Surveyed elevation bands and stand density. Average neighbouring plots
+// before applying ink so isolated tree samples don't turn into green dots.
+vec3 chart_terrain(vec2 cell, vec2 uv, vec4 field, vec3 meadow, float forest, float phase, float shore, float snow) {
+	float fine = smoothstep(0.055,0.24,cell_pixels);
 	float folds = texture(water_noise,cell/1024.0+phase).g-0.5;
 	float glades = (texture(water_noise,cell/256.0-phase).g-0.5)*fine;
-	float woods = regional_chart ? (0.22+field.r*0.25+folds*0.81+glades*0.38)*forest : field.r;
-	float level = regional_chart ? 0.30 : 0.115;
-	float canopy = smoothstep(level-0.024,level+0.024,woods);
-	float deep = smoothstep(level+0.15,level+0.21,woods);
-	vec3 paper = vec3(0.959,0.875,0.694);
-	vec3 pasture = mix(paper,meadow,0.20+0.16*smoothstep(-0.09,0.03,folds));
-	vec3 grove = mix(vec3(0.57,0.64,0.43),meadow*vec3(0.65,0.79,0.67),0.27+0.64*deep);
-	vec3 ground = mix(pasture,grove,canopy*0.91);
+	float height = regional_chart ? field.r*170.0 : max(0.0,(field.a-0.5)*512.0);
+	float slope = 0.0;
+	float woods = (0.45+0.44*clamp(height/158.0,0.0,1.0)+folds*0.72+glades*0.20)*forest*forest;
+	if (regional_chart && cell_stride <= 64.0) {
+		// The red channel is the mean dry height in metres / 170.
+		// Use the same north-west light on both sides of a zoom change.
+		vec2 texel = 1.0/vec2(textureSize(fields,0));
+		float cross_slope = texture(fields,uv+vec2(texel.x,0.0)).r - texture(fields,uv-vec2(texel.x,0.0)).r;
+		cross_slope += texture(fields,uv+vec2(0.0,texel.y)).r - texture(fields,uv-vec2(0.0,texel.y)).r;
+		slope = clamp(cross_slope*210.0/cell_stride,-1.0,1.0)*(1.0-smoothstep(16000.0,40000.0,map_span));
+	} else if (!regional_chart) {
+		// Sample one connected neighbourhood. Wide axial taps made
+		// four copies of each isolated grove around the actual trees.
+		vec2 step_uv = 0.76/vec2(textureSize(fields,0));
+		vec4 nw = texture(fields,uv-step_uv);
+		vec4 se = texture(fields,uv+step_uv);
+		vec4 plots = nw+se+texture(fields,uv+vec2(step_uv.x,-step_uv.y))
+			+texture(fields,uv+vec2(-step_uv.x,step_uv.y));
+		height = mix(height,max(0.0,(plots.a-2.0)*128.0),0.54);
+		slope = clamp((se.a-nw.a)*36.0/cell_stride,-1.0,1.0);
+		// Broad sheets only know the growing climate. As the island
+		// resolves, replace that wash with the surveyed plant cover.
+		float trees = field.r*0.24+plots.r*0.19;
+		float stand = smoothstep(0.028,0.34,trees);
+		float regional = smoothstep(1050.0,4300.0,map_span);
+		woods = mix(woods*(0.68+0.36*stand)+stand*0.09,woods,regional);
+	}
+	float canopy = smoothstep(0.24,0.47,woods);
+	float deep = smoothstep(0.59,0.77,woods);
+	vec3 paper = vec3(0.965,0.871,0.674);
+	vec3 pasture = mix(paper,meadow,0.21+0.27*smoothstep(-0.09,0.12,folds));
+	vec3 grove = mix(vec3(0.62,0.7,0.46),meadow*vec3(0.53,0.68,0.61),0.22+0.59*deep);
+	vec3 ground = mix(pasture,grove,canopy*0.90);
 	float sand = regional_chart ? 0.0 : smoothstep(0.24,0.50,field.b);
-	ground = mix(ground,paper,max(1.0-smoothstep(2.0,5.0,shore),sand*0.84));
+	// Fine copperplate hatching on the steep, lee side of actual ridges.
+	float contour = height/37.0;
+	float band = abs(fract(contour+0.5)-0.5);
+	float edge = 1.0-smoothstep(0.0,clamp(fwidth(contour),0.003,0.13),band);
+	float hatch = smoothstep(0.25,0.83,sin((mod(cell.x,8.0)-0.67*cell.y+folds*2.0)*TAU/8.0))*smoothstep(0.33,0.66,cell_pixels);
+	float slope_ink = smoothstep(0.22,0.89,-slope)*hatch*fine;
+	float upland = smoothstep(7.0,39.0,height);
+	float beach = max(1.0-smoothstep(1.5,5.0,shore),sand*0.84);
+	ground = mix(ground,paper,beach);
+	if (!regional_chart && !backdrop_only && map_span < 4300.0) {
+		// Follow the same floor, stone and wall coverage as the native
+		// overview. Individual footprints emerge beneath the town sign.
+		vec2 grid = vec2(textureSize(structures,0));
+		vec2 pos = uv*grid-0.5;
+		vec2 block = floor(pos)+smoothstep(0.21,0.79,fract(pos));
+		vec3 district = texture(structures,(block+0.5)/grid).rgb;
+		float local = 1.0-smoothstep(2200.0,4300.0,map_span);
+		float road = smoothstep(0.06,0.51,district.b);
+		float roofs = smoothstep(0.11,0.54,district.g+district.r);
+		if (textureSize(architecture,0).x > 1) {
+			vec2 site = uv*architecture_uv.xy+architecture_uv.zw;
+			float near = smoothstep(0.43,0.98,cell_pixels);
+			road = mix(road,texture(architecture,site).a,near);
+			roofs = mix(roofs,texture(roof_coverage,site).r,near);
+		}
+		ground = mix(ground,vec3(0.91,0.71,0.43),0.84*local*road);
+		ground = mix(ground,vec3(0.57,0.34,0.22),0.83*local*roofs);
+	}
+	// Snow changes the paper colour but preserves the surveyed relief.
+	ground = mix(ground,vec3(0.79,0.85,0.87),snow);
+	upland *= 1.0-beach;
+	ground += vec3(0.076,0.069,0.042)*slope*upland;
+	ground -= vec3(0.068,0.060,0.045)*(edge*fine*0.8+slope_ink)*upland;
 	return ground+vec3(0.4,0.5,0.35)*glades*0.11;
+}
+// Each atlas tile contains 64 regional samples with one shared sample
+// on every edge. Slot (0,0) represents the entire unbroken ocean.
+float surveyed_coast(vec2 globe) {
+	// Elevations are vertex-centred, textures sample texel centres.
+	vec2 tile = (globe+0.5)*vec2(textureSize(coast_index,0))+0.5/32.0;
+	tile.x = mod(tile.x,float(textureSize(coast_index,0).x));
+	vec3 slot = round(texture(coast_index,(floor(tile)+0.5)/vec2(textureSize(coast_index,0))).rgb*255.0);
+	vec2 uv = (slot.xy*34.0+1.0+fract(tile)*32.0)/vec2(textureSize(coast_tiles,0));
+	return (texture(coast_tiles,uv)[int(slot.z)]-0.5)*12.0;
+}
+
+// The vertices are 16 m apart. Once a display pixel spans more than
+// one vertex, integrate the pen over its footprint on the coast alone.
+float coast_distance(vec2 globe, float scale) {
+	float center = surveyed_coast(globe)*scale;
+	float weight = smoothstep(0.10,0.24,scale)*(1.0-smoothstep(0.60,1.02,scale));
+	if (weight > 0.0 && abs(center) < min(1.6,5.95*scale)) {
+		vec2 d = 0.26 / (cell_pixels*vec2(WORLD_CIRCUMFERENCE,2.0*WORLD_HALF_HEIGHT));
+		float mean = surveyed_coast(globe+d)+surveyed_coast(globe-d)
+			+surveyed_coast(globe+vec2(d.x,-d.y))+surveyed_coast(globe+vec2(-d.x,d.y));
+		center = mix(center,mean*scale*0.25,weight);
+	}
+	return center;
 }
 
 vec3 world_map_climate(vec2 cell, vec4 field, vec3 water, vec2 native_point, vec2 uv) {
@@ -124,15 +216,24 @@ vec3 world_map_climate(vec2 cell, vec4 field, vec3 water, vec2 native_point, vec
 	// sea level. Register both surveys in cells before drawing one stroke.
 	float scale = cell_stride*cell_pixels;
 	float shore = (texture(map_contours,uv).r-0.5)*12.0*scale;
+	bool surveyed = regional_chart && has_survey;
+	if (surveyed) {
+		scale = 16.0*cell_pixels;
+		shore = coast_distance(globe,scale);
+	}
 	if (shore_mix > 0.0) {
 		vec2 relative = cell-other_chart.xy;
 		float stride = other_chart.z/float(textureSize(other_contours,0).x);
 		if (other_chart.z > WORLD_CIRCUMFERENCE) {
+			if (has_survey) { stride = 256.0; }
 			relative.x = mod(relative.x-stride,WORLD_CIRCUMFERENCE)+stride;
 		}
 		vec2 other_uv = relative/other_chart.zw;
 		float distance_px = (texture(other_contours,other_uv).r-0.5)*12.0*stride*cell_pixels;
-		if (all(greaterThanEqual(other_uv,vec2(0.0))) && all(lessThanEqual(other_uv,vec2(1.0)))) {
+		if (has_survey && stride >= 16.0) {
+			distance_px = coast_distance(globe,16.0*cell_pixels);
+		}
+		if ((!surveyed || stride < 16.0) && all(greaterThanEqual(other_uv,vec2(0.0))) && all(lessThanEqual(other_uv,vec2(1.0)))) {
 			shore = mix(shore,distance_px,shore_mix);
 		}
 	}
@@ -140,51 +241,75 @@ vec3 world_map_climate(vec2 cell, vec4 field, vec3 water, vec2 native_point, vec
 	// so the pen has the same screen width at every sample spacing.
 	float slope = length(vec2(dFdx(shore),dFdy(shore)));
 	shore /= clamp(slope,0.65,1.5);
-	if (backdrop_only || textureSize(map_contours,0).x == 1) { shore = field.a > 0.5 ? 10.0 : -10.0; }
+	if (backdrop_only || (!surveyed && textureSize(map_contours,0).x == 1)) { shore = field.a > 0.5 ? 10.0 : -10.0; }
 	float land = smoothstep(-0.46,0.46,shore);
+	float distant = 0.0;
+	float islet = 0.0;
 	float floe;
 	if (regional_chart) {
+		// Use the same wide-area soundings on both sides of the world
+		// handoff. Their UVs belong to the globe, never a moving patch.
+		float global_wash = smoothstep(16000.0,40000.0,map_span);
+		vec4 integrated = field;
+		if (surveyed && (global_wash > 0.0 || cell_pixels < 0.018)) {
+			vec2 size = vec2(textureSize(coast_coverage,0));
+			vec2 pos = vec2(fract(globe.x+0.5),globe.y+0.5);
+			float lod = max(0.0,log2(1.0/(256.0*cell_pixels)));
+			integrated = textureLod(coast_coverage,(pos*(size-2.0)+1.0)/size,lod);
+			field = mix(field,integrated,global_wash);
+		}
 		vec4 grain = texture(water_noise,globe*vec2(4.0,1.0)+phase);
 		float chips = texture(water_noise,globe*vec2(12.0,3.0)-phase).g;
 		floe = clamp(0.54*grain.g + 0.26*chips + 0.20*grain.r,0.0,1.0);
 		// Survey depth is independent of the measured dry fraction.
-		float deep = max(0.0,-texture(world_basin,globe+0.5).r);
+		float deep = texture(world_basin,globe+0.5).r*2560.0;
 		float sounding = sqrt(deep/2560.0)*(1.0-field.b)+field.g;
 		water = chart_sea(globe,sounding*sounding*2560.0,lat);
-		float distant = 1.0-smoothstep(0.005,0.045,cell_pixels);
-		land = mix(land,1.0-pow(1.0-field.a,4.0),distant);
+		distant = surveyed ? 1.0-smoothstep(0.004,0.018,cell_pixels) : 1.0-smoothstep(0.005,0.045,cell_pixels);
+		float area = integrated.a;
+		// At less than a pixel across, print a compact mark using the
+		// measured fraction of land in the pixel. The shoulder of this
+		// same curve carries the ink, including at the world scale.
+		float fraction = 1.0-pow(1.0-area,mix(7.0,3.3,smoothstep(0.002,0.01,cell_pixels)));
+		islet = smoothstep(0.0,0.14,fraction)*(1.0-smoothstep(0.12,0.55,fraction));
+		land = mix(land,fraction,distant);
 	} else {
 		floe = water_ice_pack_field(native_point);
 	}
-	vec3 ground = vec3(0.0);
-	if (land > 0.0) {
-		ground = chart_terrain(cell,field,meadow,forest,phase,shore);
-	}
-	// Minute and degree subdivisions of the cylindrical chart.
-	float degree = WORLD_CIRCUMFERENCE/360.0;
-	float rules = chart_rule(cell,degree*0.25)+chart_rule(cell,degree)
-		+chart_rule(cell,degree*5.0)+chart_rule(cell,degree*15.0)+chart_rule(cell,degree*60.0);
-	water = mix(water,vec3(0.28,0.28,0.20),rules*0.88);
 	// Eight days of ocean thermal storage. The map uses the mean seasonal
 	// temperature; the native surface integrates the same interval explicitly.
 	float amplitude = mix(1.5,12.0,abs(lat)/90.0);
 	float seasonal = temperature+sin(TAU*((world_solar_days-3.75)/96.0-0.08))*sign(lat)*amplitude;
 	float snow = (1.0-smoothstep(-7.0,0.0,seasonal))*mix(0.55,1.0,moisture);
 	if (!climate_auto_weather) { snow = weather_snow_cover; }
-	ground = mix(ground,vec3(0.79,0.85,0.87),snow);
+	vec3 ground = vec3(0.0);
+	if (land > 0.0) {
+		ground = chart_terrain(cell,uv,field,meadow,forest,phase,shore,snow);
+	}
+	// Minute and degree subdivisions of the cylindrical chart.
+	float degree = WORLD_CIRCUMFERENCE/360.0;
+	float rules = chart_rule(cell,degree*0.25)+chart_rule(cell,degree)
+		+chart_rule(cell,degree*5.0)+chart_rule(cell,degree*15.0)+chart_rule(cell,degree*60.0);
 	float pack = (1.0-smoothstep(-12.0,-2.0,seasonal))*smoothstep(48.0,70.0,abs(lat));
 	if (!climate_auto_weather) { pack = weather_ice; }
 	float edge = pack - (0.18+floe*0.73);
+	float frozen = smoothstep(-0.06,0.06,edge);
 	vec3 ice = mix(vec3(0.58,0.73,0.78),vec3(0.80,0.87,0.90),snow);
 	if (regional_chart) {
 		ice = mix(vec3(0.53,0.73,0.80),vec3(0.88,0.93,0.91),smoothstep(0.02,0.14,edge));
 		ice -= vec3(0.11,0.06,0.04)*smoothstep(0.54,0.64,floe);
+		// Let soundings show through the pale ice wash. When an island
+		// is too small for a shoreline, use its measured area as ink.
+		ice = mix(water,ice,0.84);
+		float small = 1.0-smoothstep(0.004,0.052,cell_pixels);
+		ground = mix(ground,vec3(0.143,0.242,0.254),frozen*(0.16*(1.0-smoothstep(0.12,0.29,cell_pixels))+0.61*small));
 		water = mix(water,vec3(0.35,0.62,0.71),smoothstep(-0.15,0.0,edge)*0.65);
 	}
-	water = mix(water,ice,smoothstep(-0.06,0.06,edge));
+	water = mix(water,ice,frozen);
+	water = mix(water,vec3(0.124,0.239,0.255),rules*mix(0.83,0.39,frozen));
 	// A continuous pen stroke at actual sea level. Keep the finer water
 	// engraving broken and partial, like short hatches on a printed chart.
-	float detail = smoothstep(0.012,0.08,cell_pixels)*smoothstep(0.22,0.68,scale);
+	float detail = smoothstep(0.004,0.020,cell_pixels);
 	vec3 ink = vec3(0.19,0.22,0.182);
 	vec3 ivory = vec3(0.98,0.919,0.746);
 	float nib = texture(water_noise,cell/256.0+phase).g;
@@ -196,8 +321,9 @@ vec3 world_map_climate(vec2 cell, vec4 field, vec3 water, vec2 native_point, vec
 	float ripple = 1.0-smoothstep(0.02,0.79,abs(shore+1.62+1.24*nib));
 	water = mix(water,ink,detail*washes*ripple*(0.18+0.26*bank));
 	vec3 pigment = mix(water,ground,land);
-	float pen = 1.0-smoothstep(edge_width-0.48,edge_width+0.49,abs(shore+0.035));
-	pigment = mix(pigment,ink,pen*detail);
+	float width = edge_width*mix(0.46,1.0,smoothstep(0.018,0.11,cell_pixels));
+	float pen = 1.0-smoothstep(width-0.48,width+0.49,abs(shore+0.035));
+	pigment = mix(pigment,ink,max(pen*detail,0.47*islet*distant));
 	pigment = chart_stock(cell,pigment);
 	if (!geographic_climate) { return surface_radiance(pigment); }
 	// Evaluate illumination at this longitude. The camera's sun, cloud and

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:acacia-sapling",
   "native_size": [
-    20,
-    18
+    24,
+    17
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    9,
-    18
+    12,
+    17
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-sapling/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia-sapling/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "17a670bff12a80af3e124c8c8718cb8b1a118d6c25ae3bf79e4f6f1047a23522",
-  "native_rgba_sha256": "553900ef85be88a6631266657fde713eab2b464f6f736061e0d4e04e3b08399b",
+  "source_sha256": "e718581343eb4b9eead2ce84625ee4dad5702e1e8a9a98f8f48f8764ff280e9d",
+  "native_rgba_sha256": "2677ac06fef3a7c50e849792024db3223417beb8956f9e82c31941719d031d6c",
   "daylight_pigment": true
 }

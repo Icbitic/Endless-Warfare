@@ -2,15 +2,17 @@
 //! Large scales integrate the retained regional grid; smaller scales reuse
 //! the same composed islands, including inland water and planted trees.
 use super::*;
-use crate::noise::{background, smooth};
+use crate::noise::smooth;
 
-const HALF: i32 = 393216;
-const POLE: i32 = 98304;
+const HALF: i32 = CIRCUMFERENCE / 2;
+const POLE: i32 = HALF_HEIGHT;
 const N: i32 = 128;
 const BASIN: i32 = 0;
 const SITES: i32 = -1;
 const EXHIBIT: i32 = -2;
 const ISLANDS: i32 = -3;
+const NAMES: i32 = -4;
+const TOWNS: i32 = -5;
 const PLACES: [(&str, i32, i32); 10] = [
     ("indigo_yard", 18, 8),
     ("fruit_press", 18, 25),
@@ -32,7 +34,7 @@ pub struct Page {
 impl Page {
     pub fn new(step: i32, [x, y]: [i32; 2]) -> Option<Self> {
         let span = match step {
-            BASIN if [x, y] == [0, 0] => {
+            BASIN | NAMES if [x, y] == [0, 0] => {
                 return Some(Self {
                     step,
                     origin: IVec2::ZERO,
@@ -46,6 +48,7 @@ impl Page {
             }
             ISLANDS => 8192,
             SITES => 2048,
+            TOWNS => 4096,
             1 | 4 | 8 | 16 | 32 | 64 | 128 => N * step,
             256 | 512 => N * step,
             1024 => 64 * step,
@@ -61,15 +64,67 @@ impl Page {
     }
 }
 
+pub(super) struct Marker {
+    center: IVec2,
+    kind: u8,
+    area: u16,
+    sign: crate::sites::Sign,
+    name: [u8; 16],
+}
+
+impl Marker {
+    fn survey(region: &Region, island: &Island, sites: &[crate::sites::Site]) -> Vec<Self> {
+        let mut signs: Vec<_> = sites
+            .iter()
+            .map(|s| Self {
+                center: s.origin + s.size / 2,
+                kind: match s.kind {
+                    "camp" => 0,
+                    "ruin" => 1,
+                    "outpost" => 2,
+                    _ => 3,
+                },
+                area: u16::try_from(s.size.x * s.size.y).expect("site area"),
+                sign: s.sign(),
+                name: [0; 16],
+            })
+            .collect();
+        // Name the largest permanent district once, before clipping a town
+        // to a page. The local and regional sheets then agree at seams.
+        if let Some((i, main)) = signs
+            .iter_mut()
+            .enumerate()
+            .filter(|(_, s)| s.kind > 0)
+            .max_by_key(|(_, s)| (s.kind, s.area, -s.center.x, -s.center.y))
+        {
+            main.name = names::settlement(region, island, &sites[i]);
+        }
+        signs
+    }
+
+    fn write(&self, p: IVec2, data: &mut Vec<u8>) {
+        // Positions are page-relative and neither page exceeds 4096 cells.
+        data.extend((p.x as u16).to_le_bytes());
+        data.extend((p.y as u16).to_le_bytes());
+        data.extend(self.area.to_le_bytes());
+        data.extend([self.kind, self.sign as u8]);
+        data.extend(self.name);
+    }
+}
+
 struct Patch {
     origin: IVec2,
     size: IVec2,
     bins: Vec<[u8; 6]>,
+    coasts: Vec<(IVec2, [u8; 256])>,
 }
 pub(super) struct Atlas([Patch; 3]);
 impl Atlas {
     pub(super) fn bytes(&self) -> usize {
-        self.0.iter().map(|p| p.bins.len() * 6).sum()
+        self.0
+            .iter()
+            .map(|p| p.bins.len() * 6 + std::mem::size_of_val(p.coasts.as_slice()))
+            .sum()
     }
 }
 
@@ -78,14 +133,56 @@ fn div(p: IVec2, step: i32) -> IVec2 {
 }
 impl Patch {
     fn survey(r: &Region, step: i32) -> Self {
-        let origin = div(r.center - IVec2::splat(REACH), step);
-        let end = div(r.center + IVec2::splat(REACH - 1), step) + IVec2::ONE;
+        let origin = div(r.center - IVec2::splat(r.reach), step);
+        let end = div(r.center + IVec2::splat(r.reach - 1), step) + IVec2::ONE;
         let size = end - origin;
         let bins = (0..(size.x * size.y) as usize)
             .map(|i| reduce(r, origin + xy(i, size.x), step))
             .collect();
-        Self { origin, size, bins }
+        let coasts = if step == 256 {
+            shoreline(r)
+        } else {
+            Vec::new()
+        };
+        Self {
+            origin,
+            size,
+            bins,
+            coasts,
+        }
     }
+}
+
+// Keep the actual 16-cell vertices, including skerries smaller than a
+// single sounding. Only edges crossing sea level need magnitudes (half a
+// metre per unit). Constant interior land and sea compress to short runs.
+fn shoreline(r: &Region) -> Vec<(IVec2, [u8; 256])> {
+    let mut blocks = std::collections::BTreeMap::new();
+    let mut store = |i, value| {
+        let p = r.origin / STEP + xy(i, r.side);
+        let base = div(p, 16);
+        let tile = blocks.entry((base.x, base.y)).or_insert([0; 256]);
+        tile[index(p - base * 16, 16)] = value;
+    };
+    let magnitude = |z: f32| (z.abs() * 2.).min(127.) as u8;
+    for (i, &z) in r.heights.iter().enumerate() {
+        if z <= 0. {
+            continue;
+        }
+        let mut value = 255;
+        for j in neighbors(i, r.side) {
+            let water = r.heights[j];
+            if water <= 0. {
+                value = 128 + magnitude(z);
+                store(j, 127 - magnitude(water));
+            }
+        }
+        store(i, value);
+    }
+    blocks
+        .into_iter()
+        .map(|((x, y), v)| (ivec2(x, y), v))
+        .collect()
 }
 
 // Vertex-centred 16 m samples contribute half at a shared edge, a
@@ -117,7 +214,7 @@ fn reduce(r: &Region, bin: IVec2, step: i32) -> [u8; 6] {
     let d = (bin * step + IVec2::splat(step / 2) - r.center)
         .as_dvec2()
         .length()
-        / REACH as f64;
+        / r.reach as f64;
     let weight = if dry > 0. {
         1.
     } else {
@@ -139,18 +236,6 @@ fn reduce(r: &Region, bin: IVec2, step: i32) -> [u8; 6] {
     ]
 }
 
-fn regions(seed: i64, start: IVec2, span: i32) -> impl Iterator<Item = IVec2> {
-    let lo = address(start) - IVec2::ONE;
-    let hi = address(start + IVec2::splat(span)) + IVec2::ONE;
-    (lo.y..=hi.y)
-        .flat_map(move |y| (lo.x..=hi.x).map(move |x| ivec2(x, y)))
-        .filter(move |&a| {
-            plan(a, seed).is_some_and(|(p, _)| {
-                (p - start).min_element() >= -REACH && (p - start).max_element() < span + REACH
-            })
-        })
-}
-
 fn height(z: f32) -> i16 {
     let m = (z * 16.).round() as i16;
     if z > 0. { m.max(1) } else { m.min(-1) }
@@ -160,13 +245,10 @@ impl World {
     pub fn page(&self, page: Page) -> Vec<u8> {
         let Page { origin, step } = page;
         match step {
-            BASIN => (0..768 * 192)
-                .flat_map(|i| {
-                    let p = xy(i, 768) * 1024 - ivec2(HALF, POLE) + IVec2::splat(512);
-                    (background(p, self.seed as i32) as f32).to_le_bytes()
-                })
-                .collect(),
-            SITES => self.markers(origin),
+            BASIN => self.seabed.soundings(),
+            NAMES => names::page(&self.layout),
+            SITES => self.markers(origin, 2048, false),
+            TOWNS => self.markers(origin, 4096, true),
             EXHIBIT => self.exhibit(origin.x as usize),
             ISLANDS => self.islands(origin),
             1 => self.detail(origin),
@@ -179,7 +261,8 @@ impl World {
         let side = if step == 1024 { 64 } else { N };
         let start = origin / step;
         let mut data = vec![[0; 6]; (side * side) as usize];
-        for addr in regions(self.seed, origin, side * step) {
+        let mut coasts = Vec::new();
+        for addr in self.layout.query(origin, side * step, 0) {
             let atlas;
             let (base, end, patch, region);
             if step >= 256 {
@@ -188,14 +271,21 @@ impl World {
                     Atlas([256, 512, 1024].map(|s| Patch::survey(&r, s)))
                 });
                 let p = &atlas.0[(step / 256).ilog2() as usize];
+                for (cell, heights) in &p.coasts {
+                    let local = *cell - start;
+                    if inside(local, side) {
+                        coasts.extend_from_slice(&(index(local, side) as u16).to_le_bytes());
+                        coasts.extend_from_slice(heights);
+                    }
+                }
                 base = p.origin;
                 end = base + p.size;
                 patch = Some(p);
                 region = None;
             } else {
                 let Some(r) = self.region(addr) else { continue };
-                base = div(r.center - IVec2::splat(REACH), step);
-                end = div(r.center + IVec2::splat(REACH - 1), step) + IVec2::ONE;
+                base = div(r.center - IVec2::splat(r.reach), step);
+                end = div(r.center + IVec2::splat(r.reach - 1), step) + IVec2::ONE;
                 region = Some(r);
                 patch = None;
             }
@@ -215,7 +305,9 @@ impl World {
                 }
             }
         }
-        data.into_flattened()
+        let mut bytes = data.into_flattened();
+        bytes.append(&mut coasts);
+        bytes
     }
 
     // Chunk-major detail for exact tree roots, architecture and material IDs.
@@ -240,12 +332,12 @@ impl World {
 
     fn islands(&self, origin: IVec2) -> Vec<u8> {
         let mut data = Vec::new();
-        for a in regions(self.seed, origin, 8192) {
+        for a in self.layout.query(origin, 8192, 0) {
             let Some(r) = self.region(a) else { continue };
             for i in &r.islands {
                 let p = i.home - origin;
                 if inside(p, 8192) && i.domain > 0 {
-                    for v in [p.x, p.y, (a.x + 16).rem_euclid(32) - 16, a.y, i.code - 1] {
+                    for v in [p.x, p.y, identity(a).x, a.y, i.code - 1] {
                         data.extend(v.to_le_bytes())
                     }
                 }
@@ -258,6 +350,7 @@ impl World {
         let (name, seed, latitude) = PLACES[id];
         let center = ivec2(0, -(latitude * POLE + 45) / 90);
         let island = Island {
+            traditions: [0; 2],
             home: center,
             origin: center - IVec2::splat(64),
             side: 128,
@@ -275,7 +368,13 @@ impl World {
             })
             .collect();
         let sea: Vec<_> = h.iter().map(|&z| u8::from(z <= 0.)).collect();
-        let paint = Paint::build(seed as i64, &island, &h, &sea, true, Some(name));
+        let paint = Paint::build(
+            seed as i64,
+            &island,
+            &h,
+            &sea,
+            crate::decoration::Pass::Exhibit(name),
+        );
         let mut data = Vec::new();
         for v in paint.sites[0].size.to_array() {
             data.extend(v.to_le_bytes())
@@ -294,33 +393,40 @@ impl World {
         data
     }
 
-    fn markers(&self, origin: IVec2) -> Vec<u8> {
+    fn markers(&self, origin: IVec2, span: i32, permanent: bool) -> Vec<u8> {
         let mut data = Vec::new();
-        for a in regions(self.seed, origin, 2048) {
+        for a in self.layout.query(origin, span, 0) {
             let Some(r) = self.region(a) else { continue };
             for island in &r.islands {
                 let delta = island.origin - origin;
-                if delta.max_element() >= 2048 || delta.min_element() <= -island.side {
+                if delta.max_element() >= span || delta.min_element() <= -island.side {
+                    continue;
+                }
+                // A saved settlement keeps the original siting rules.
+                let saved = self.saved_version(r.key, island).is_some();
+                if !saved && !crate::sites::may_have_sites(island, permanent) {
                     continue;
                 }
                 let key = (r.center, island.code);
-                let f = self
-                    .features
-                    .get(key, || Landscape::new(self.seed, &r, island, 1., 1., 12));
-                for s in Paint::survey(self.seed, island, &f.heights, &f.ocean) {
-                    let p = delta + s.origin + s.size / 2;
-                    if !inside(p, 2048) {
+                // Page edges frequently bisect an island. Retain the signs
+                // across scales and pages, without pinning the landscape.
+                let signs = self.signs.get(key, || {
+                    let f = self
+                        .features
+                        .get(key, || Landscape::new(&r, island, 1., 1., 12));
+                    if saved {
+                        Marker::survey(&r, island, &self.paint(&r, island, &f).sites)
+                    } else {
+                        let sites = Paint::survey(self.seed, island, &f.heights, &f.ocean);
+                        Marker::survey(&r, island, &sites)
+                    }
+                });
+                for s in signs.iter() {
+                    let p = delta + s.center;
+                    if (permanent && s.kind == 0) || !inside(p, span) {
                         continue;
                     }
-                    let kind = match s.kind {
-                        "camp" => 0,
-                        "ruin" => 1,
-                        "outpost" => 2,
-                        _ => 3,
-                    };
-                    for v in [p.x, p.y, kind, s.size.x * s.size.y] {
-                        data.extend(v.to_le_bytes())
-                    }
+                    s.write(p, &mut data);
                 }
             }
         }
@@ -329,8 +435,13 @@ impl World {
 
     fn island_page(&self, origin: IVec2, step: i32) -> Vec<u8> {
         let mut bins = vec![[0u8; 8]; (N * N) as usize];
-        let region = self.near((origin + IVec2::splat(N * step / 2)) / 32, N * step);
-        let mut surface = Surface::new(self.seed, region.as_deref());
+        // The whole page fits within the protected belt of at most one field.
+        let center = origin + IVec2::splat(N * step / 2);
+        let region = self
+            .layout
+            .covering(center, (N * step * 71 + 99) / 100)
+            .and_then(|key| self.region(key));
+        let mut surface = Surface::new(&self.seabed, region.as_deref());
         for (i, bin) in bins.iter_mut().enumerate() {
             let p = origin + xy(i, N) * step + IVec2::splat(step / 2);
             bin[..2].copy_from_slice(&height(surface.sample(p, 1.).0.min(-1.)).to_le_bytes());
@@ -344,10 +455,9 @@ impl World {
                 let key = (r.center, island.code);
                 let f = self
                     .features
-                    .get(key, || Landscape::new(self.seed, &r, island, 1., 1., 12));
-                let paint = self
-                    .decoration
-                    .get(key, || Paint::new(self.seed, island, &f.heights, &f.ocean));
+                    .get(key, || Landscape::new(&r, island, 1., 1., 12));
+                let paint = self.paint(&r, island, &f);
+                let heights = paint.heights(&f.heights);
                 let lo = delta.max(IVec2::ZERO);
                 let hi = (delta + IVec2::splat(island.side)).min(IVec2::splat(N * step));
                 for y in lo.y..hi.y {
@@ -355,14 +465,14 @@ impl World {
                         let p = ivec2(x, y);
                         let j = index(p - delta, island.side);
                         let bin = &mut bins[index(p / step, N)];
-                        let z = f.heights[j];
+                        let z = heights[j];
                         if p % step == IVec2::splat(step / 2) {
                             let old = i16::from_le_bytes([bin[0], bin[1]]);
                             if f.ocean[j] == 0 || old < 0 && height(z) > old {
                                 bin[..2].copy_from_slice(&height(z).to_le_bytes());
                             }
                         }
-                        if f.ocean[j] != 0 {
+                        if f.ocean[j] != 0 && paint.cells[j][1] != DECK {
                             continue;
                         }
                         let c = paint.cells[j];

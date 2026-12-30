@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-windswept",
   "native_size": [
-    32,
-    44
+    34,
+    37
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    15,
-    44
+    19,
+    37
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-windswept/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-windswept/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "1e847540dab71a8ab2accf598fbd0b057bbefb27a3dba77adc2d714d7faf314f",
-  "native_rgba_sha256": "cf03cffdc750fdbf8849b68726c5fdc0b61e1ffd5c8e7cb534968f2addcb3b0f",
+  "source_sha256": "cbb96acb1e4674d8abb0fdaa9d769e3f26719a71b346bbece1df034bacbd90fd",
+  "native_rgba_sha256": "ba7e21b9975a69e3f68874b4b5e20fa1bfc8ab9f4ff9170ee75fa02a5e3491c1",
   "daylight_pigment": true
 }

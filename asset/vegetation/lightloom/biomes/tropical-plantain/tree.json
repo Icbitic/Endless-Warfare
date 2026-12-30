@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:tropical-plantain",
   "native_size": [
-    40,
-    36
+    38,
+    37
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     19,
-    36
+    37
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-plantain/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-plantain/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "5ed016ef93cc2db9ab5ca9886ff293f86ea01e33881cba1e07b20ba77c25732e",
-  "native_rgba_sha256": "16b42d5c7a75ee9f41ead98013fee5074079fddd673c5fc3768c6856519cb349",
+  "source_sha256": "d1871fef2098436a9d52ec129c6aaec87dfc6fcfc18303487f55157a3af0bb61",
+  "native_rgba_sha256": "83987d14355843c493c08918267bda9faf84efcd1d99d5e2f4457e7a2e89a89c",
   "daylight_pigment": true
 }

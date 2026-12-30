@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-crook",
   "native_size": [
-    26,
-    29
+    30,
+    37
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    12,
-    29
+    14,
+    37
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-crook/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-crook/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "1e94e73d7b93114509873b03c102e752e3d6b510eb5cf2120b25ccad832ae902",
-  "native_rgba_sha256": "a5ba607ac127f0d31407bd799585f5bbb5c1c531f4159c51e073f60714c623fd",
+  "source_sha256": "c5ab5e9b9bbe13e22e1ab41047cd9a0eb2b49f50bc70d9b5f5b0fa65908ead21",
+  "native_rgba_sha256": "5c36d4d7da5f722d0ecde8cb5d29aa70a50891323cf04219f40251dc0d0762da",
   "daylight_pigment": true
 }

@@ -14,6 +14,8 @@ import struct
 import subprocess
 import tempfile
 import time
+
+import macos_render
 from cluster import PROTOCOL, Cluster, ROOT, free_port, godot, pg_binary
 
 
@@ -115,7 +117,7 @@ def database_outage(cluster, a, b, admin, domain, command):
           'the failed command retries exactly once after database and host recovery')
 
 
-def exercise(cluster, visual=False):
+def exercise(cluster, visual=False, fps=None):
     admin = Peer(cluster.port, {'type': 'admin', 'secret': cluster.secret}, ca=cluster.tls_ca)
     tokens = [secrets.token_hex(32), secrets.token_hex(32)]
     with ThreadPoolExecutor(max_workers=1) as joining:
@@ -235,11 +237,14 @@ def exercise(cluster, visual=False):
     check(a.welcome['home'] == homes[0] and admin.admin('snapshot', domain=domain_a)['state']['edits'][f'{pos[0]}:{pos[1]}:2'] == 5, 'gateway restart retains claims and committed construction')
     a.close()
     admin.close()
-    client_args = [godot(), '--path', str(ROOT)]
-    if not visual:
-        client_args.append('--headless')
+    client_args = [godot(), '--path', str(ROOT), '--minimized' if visual else '--headless']
+    if fps is not None:
+        client_args += ['--max-fps', str(fps), '--disable-vsync']
     client_args += ['--resolution', '1280x800', '--script', 'tests/cluster_client_test.gd', '--', str(cluster.port), str(cluster.tls_ca or ''), str(cluster.directory / 'client.png')]
-    client = subprocess.run(client_args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+    if visual and macos_render.is_bundle(client_args[0]):
+        client = macos_render.run(ROOT, client_args, 180)
+    else:
+        client = subprocess.run(client_args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
     (cluster.directory / 'client.log').write_text(client.stdout)
     check(client.returncode == 0 and 'CLIENT_RESULT: PASS' in client.stdout and 'SCRIPT ERROR:' not in client.stdout and '\nERROR:' not in client.stdout, 'production Godot client streams, edits, evicts, and reconnects: '+client.stdout[-3000:])
     # Unit + native worker stress uses this actual PostgreSQL instance.
@@ -253,12 +258,15 @@ def main():
     parser.add_argument('--directory', type=Path)
     parser.add_argument('--tls', action='store_true')
     parser.add_argument('--visual', action='store_true')
+    parser.add_argument('--fps', type=int, help='disable vsync and set the visual client frame limit')
     args = parser.parse_args()
+    if args.fps is not None and (not args.visual or args.fps <= 0):
+        parser.error('--fps needs --visual and a positive frame limit')
     # Only an explicitly supplied database should outlive the test.
     storage = nullcontext(args.directory) if args.directory else tempfile.TemporaryDirectory(prefix='EW-cluster-')
     with storage as directory:
         with Cluster(Path(directory), 3, free_port(), workers=2, tls=args.tls) as cluster:
-            exercise(cluster, args.visual)
+            exercise(cluster, args.visual, args.fps)
 
 
 if __name__ == '__main__':

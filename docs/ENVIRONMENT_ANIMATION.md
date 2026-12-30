@@ -41,7 +41,9 @@ The fronts that move fabric travel in world coordinates. Six fronts over
 48 seconds vary the length of each lull and the strength of the next gust.
 `woodland_motion.gdshaderinc` drives the same hem in instanced and batched
 props. Its displacement falls to zero at the line and both posts. Both corners
-along each shared edge use the same displacement. Settled snow quiets cloth.
+along each shared edge use the same displacement. Heavy rain reduces the travel of
+wet cloth by up to 42% and settled snow reduces it by up to 60%. The
+same factors apply to flags, without moving their poles or shadows.
 
 Grass responds only to explicit contact points. No wind or current displaces
 vegetation. The landscape overview also keeps its grass shadow fringe fixed.

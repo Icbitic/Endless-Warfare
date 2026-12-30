@@ -56,6 +56,14 @@ func _listen() -> void:
 	check(Listener.gains(indoors, rain, 0.0, 1.0).hearth == 0.0, "fires fade before the map")
 	check(shore.leaves > 0.0 and shore.wash > 0.5, "wind in trees and waves meet at shoreline")
 	check(Listener.gains(coast,rain,1.0,0.0).wash == 0.0, "continuous ice stops the surf")
+	for x in range(6): world.set_cell(x,-1,L.PATH,T.BRIDGE)
+	var pier := Listener.surroundings(world,spot)
+	var in_wind := Listener.gains(pier,rain,0.0,0.0)
+	check(in_wind.timber > 0 and in_wind.timber < 0.1 and in_wind.wash == shore.wash, "the pier creaks quietly above the surf")
+	check(pier.balance.timber > 0 and Listener.surroundings(world,Vector2i(6,-1)).balance.timber < 0, "timber pans across the pier and chunk edge")
+	check(Listener.gains(pier,rain,0,0,0).timber == 0 and Listener.gains(pier,rain,0,1).timber == 0, "the pier falls silent in calm air and on the chart")
+	for x in range(6): world.set_cell(x,-1,L.PATH,-1)
+	check(Listener.surroundings(world,spot).local.timber == 0, "removing the planks restores the original soundscape")
 	water.water_bodies.resize(water.terrain.size())
 	water.water_bodies.fill(WorldTypes.WaterBody.POND)
 	var shallows := Listener.surroundings(world,spot)
@@ -70,6 +78,85 @@ func _listen() -> void:
 	check(Listener.gains(near, rain, 0.0, 0.0).meadow > 0.0, "meadow wind at sparse groves")
 	var far := Listener.gains(coast,rain,0.0,1.0)
 	check(far.wash == 0.0 and far.pond == 0.0 and far.meadow == 0.0 and far.leaves == 0.0 and far.rain == 0.0 and far.wind > 0.0, "only air carries to the atlas")
+
+func _gardens() -> void:
+	var world := WorldData.new(0)
+	world.generation_info.streaming = {}
+	var piece := WorldChunkData.new()
+	piece.terrain.fill(T.LAND)
+	world.install_chunk(Vector2i.ZERO, piece)
+	for x in range(10, 23, 3):
+		for y in range(10, 23, 3):
+			piece.set_cell(Vector2i(x, y), L.FLOOR, T.TILLED_SOIL)
+			piece.decorate(y * WorldTypes.CHUNK_SIZE + x, Art.Finish.NONE, Art.exterior_id("taro"))
+	var plot := Listener.surroundings(world, Vector2i(16, 16))
+	var breeze: Dictionary = preload("res://game_world/rendering/world_weather.gd").PRESETS.clear.duplicate()
+	breeze.wind = 0.9
+	var dry := Listener.gains(plot, breeze, 0, 0, 1, {"moisture": 0.2, "temperature_now": 18.0})
+	var wet := Listener.gains(plot, breeze, 0, 0, 1, {"moisture": 0.9, "temperature_now": 18.0})
+	var cold := Listener.gains(plot, breeze, 0, 0, 1, {"moisture": 0.2, "temperature_now": -3.0})
+	check(plot.site == Listener.Site.ORCHARD and plot.crops > 0, "market gardens register as planted ground")
+	check(dry.meadow > wet.meadow and wet.meadow > cold.meadow, "damp or frozen beds rustle less")
+
+func _rain() -> void:
+	var world := WorldData.new(0)
+	world.generation_info.streaming = {}
+	var piece := WorldChunkData.new()
+	piece.terrain.fill(T.LAND)
+	world.install_chunk(Vector2i.ZERO, piece)
+	var presets: Dictionary = preload("res://game_world/rendering/world_weather.gd").PRESETS
+	var place := Vector2i(31, 10)
+	piece.decorate(10 * WorldTypes.CHUNK_SIZE + 31, Art.Finish.NONE, Art.exterior_id("sluice"))
+	check(Listener.surroundings(world,place).local.sluice == 0 and world.chunks.size() == 1, "missing neighbors do not supply water")
+	for x in range(24,31):
+		for y in range(5,15):
+			piece.set_cell(Vector2i(x, y), L.PLANT, T.TREE)
+	var grove := Listener.surroundings(world, place)
+	var dry := Listener.gains(grove, presets.rain, 0, 0, 1, {"moisture":0.22})
+	var wet := Listener.gains(grove, presets.rain, 0, 0, 1, {"moisture":0.97})
+	check(dry.runoff > 0 and wet.runoff > dry.runoff and wet.rain < dry.rain, "a humid canopy changes the rain mix")
+	var melt: Dictionary = presets.clear.duplicate()
+	melt.snow_cover = 0.74
+	check(Listener.gains(grove, melt, 0, 0, 1, {"temperature_now":-1.0}).runoff == 0, "frozen branches stay quiet")
+	check(Listener.gains(grove, melt, 0, 0, 1, {"temperature_now":3.0}).runoff > 0, "spring thaw without rainfall")
+	for x in range(24,31):
+		for y in range(5,15):
+			piece.set_cell(Vector2i(x, y), L.PLANT, -1)
+			piece.set_cell(Vector2i(x, y), L.PATH, T.STONE_ROAD)
+	var court := Listener.surroundings(world, place)
+	var paving := Listener.gains(court, presets.rain, 0, 0)
+	check(paving.paving > 0 and paving.runoff == 0 and wet.paving == 0, "paved courts sound different")
+	check(Listener.gains(court, presets.clear, 0, 0).paving == 0 and Listener.gains(court, presets.rain, 0, 1).paving == 0, "no paving on clear day or chart")
+
+func _courtyards() -> void:
+	var world := WorldData.new(0)
+	world.generation_info.streaming = {}
+	for key in [Vector2i.LEFT, Vector2i.ZERO]:
+		var chunk := WorldChunkData.new()
+		chunk.terrain.fill(T.LAND)
+		world.install_chunk(key, chunk)
+	var rain: Dictionary = preload("res://game_world/rendering/world_weather.gd").PRESETS.rain
+	var place := Vector2i(1, 12)
+	var street := Listener.surroundings(world, place)
+	for y in range(8, 16):
+		world.set_cell(-1, y, L.WALL, T.WALL)
+		world.set_cell(-1, y, L.ROOF, T.ROOF_PANEL)
+	var court := Listener.surroundings(world, place)
+	var upwind := Listener.surroundings(world, Vector2i(-3, 12))
+	var outside := Listener.gains(street, rain, 0, 0)
+	var sheltered := Listener.gains(court, rain, 0, 0)
+	check(court.lee > 0.5 and upwind.lee == 0.0, "only the downwind side of a wall shelters a court")
+	check(court.roof == 0 and sheltered.wind < outside.wind and sheltered.wind > 0, "wind subsides on the sheltered side across a chunk edge")
+	check(sheltered.runoff > outside.runoff and sheltered.rain < outside.rain and sheltered.eaves == 0, "hear drips beside a roof without being inside")
+	check(Listener.gains(court, rain, 0, 1) == Listener.gains(street, rain, 0, 1), "local shelter leaves the chart wind unchanged")
+	world.set_cell(-1, 11, L.WALL, -1)
+	var gap := Listener.surroundings(world, place)
+	check(gap.lee > 0 and gap.lee < court.lee, "an open passage admits part of the wind")
+	for y in range(8, 16):
+		world.set_cell(-1, y, L.ROOF, -1)
+	var broken := Listener.surroundings(world, place)
+	check(broken.lee == gap.lee and broken.eave == 0, "a roofless ruin breaks wind without runoff")
+	check(world.chunks.size() == 2, "wind and eaves never load surrounding terrain")
 
 func _springs() -> void:
 	var world := WorldData.new(0)
@@ -205,6 +292,9 @@ func _key(code: Key) -> void:
 
 func _run() -> void:
 	_listen()
+	_gardens()
+	_rain()
+	_courtyards()
 	_springs()
 	_camps()
 	_hearth_rooms()
@@ -233,13 +323,20 @@ func _run() -> void:
 	game.camera.set_process(false)
 	game.map.renderer.set_weather("rain",0.0)
 	check(audio._music.bus == &"Master" and audio._beds.rain.bus == &"Master", "music and weather keep their stereo image")
-	for key in ["wash", "pond", "hearth", "spring", "canvas"]:
+	for key in ["wash", "pond", "hearth", "spring", "canvas"] + Listener.LOCAL_SOUNDS:
 		check(audio._beds[key].bus == StringName(key) and audio._panners.has(key), "local sound bus for " + key)
 	audio._gap = 0
 	await process_frame
 	await process_frame
 	for stream in audio.PLACE.values():
 		check(stream.loop and stream.get_length() > 15, "ambience loops")
+	var used := {}
+	for key in BuiltinContent.REGIONAL_MUSIC:
+		check(audio.REGIONAL.has(key), "tradition has a score for " + key)
+		used[key] = true
+	check(used.size() == audio.REGIONAL.size(), "all regional scores can be heard")
+	for song in audio.REGIONAL.values():
+		check(not song.stream.loop and song.stream.get_length() > 60, "regional score ends naturally")
 	for stream in audio.MUSIC.values():
 		check(not stream.loop and stream.get_length() > 60, "instrumental has a natural end")
 	for stream in audio.TOUCH.values():
@@ -274,7 +371,16 @@ func _run() -> void:
 	var room: WorldChunkData = world.chunks[Vector2i.ZERO]
 	var doorway := Vector2i(31, 30)
 	var at := doorway.y * WorldTypes.CHUNK_SIZE + doorway.x
+	var east: WorldChunkData = world.chunks[Vector2i.RIGHT]
+	east.tradition = 1
+	var arrived := Listener.surroundings(world, Vector2i(32, 30))
+	check(arrived.music == BuiltinContent.REGIONAL_MUSIC[0], "unbuilt land has its archipelago's music")
 	room.set_cell(doorway, L.FLOOR, T.CLEAN_FLOOR)
+	var guest: int = BuiltinContent.REGIONAL_MUSIC.find("lagoon")
+	room.decorate(at, Art.FIRST_REGIONAL + guest, Art.INTERIOR + Art.Part.DOOR)
+	var shop := Listener.surroundings(world, Vector2i(32, 30))
+	check(shop.music == "lagoon" and shop.site == Listener.Site.VILLAGE, "a trading house across a chunk seam has its own music")
+	east.tradition = 0
 	for part in [Art.Part.DOOR, Art.Part.SIDE_DOOR]:
 		room.decorate(at, Art.Finish.TIMBER, Art.INTERIOR + part)
 		audio._nearby = Listener.surroundings(world, Vector2i(32, 30))
@@ -293,6 +399,40 @@ func _run() -> void:
 	audio._nearby = Listener.surroundings(world, Vector2i(32, 30))
 	check(audio._next_song() == "Clover in the Courtyard", "outdoor ruins use the same theme")
 	check(Listener.surroundings(world, Vector2i(42,30)).site == Listener.Site.OPEN, "a distant arch leaves the local score alone")
+	for name in ["apple-tree", "pear-tree", "sluice", "guardian", "adit", "hot-spring"]:
+		room.decorate(at, Art.Finish.NONE, Art.exterior_id(name))
+		audio._nearby = Listener.surroundings(world, Vector2i(32, 30))
+		var expected := "Orchard Steps" if name in ["apple-tree", "pear-tree", "sluice"] else "Sounding Stone"
+		check(audio._next_song() == expected, "local music for " + name)
+	for part in [Art.Part.HALL, Art.Part.WORKSHOP, Art.Part.REMAINS]:
+		room.set_cell(doorway, L.FLOOR, T.CLEAN_FLOOR)
+		room.decorate(at, Art.FIRST_REGIONAL, Art.INTERIOR + part)
+		var site := Listener.Site.RUIN if part == Art.Part.REMAINS else Listener.Site.VILLAGE
+		check(Listener.surroundings(world, Vector2i(32, 30)).site == site, "public building and its remains")
+	room.set_cell(doorway, L.FLOOR, -1)
+	for name in Listener.SOURCES:
+		var key: String = Listener.SOURCES[name]
+		room.decorate(at, Art.Finish.NONE, Art.exterior_id(name))
+		if key == "sluice":
+			check(Listener.surroundings(world, doorway).local.sluice == 0, "dry waterworks stay silent")
+			east.set_cell(Vector2i(0,30), L.TERRAIN, T.WATER)
+		var local := Listener.surroundings(world, Vector2i(32, 30))
+		var weather: Dictionary = preload("res://game_world/rendering/world_weather.gd").PRESETS.clear.duplicate()
+		weather.wind = 0.8
+		check(local.balance[key] < 0 and Listener.gains(local, weather, 0.0, 0.0)[key] > 0, "source pans across seam at " + name)
+		check(Listener.gains(local, weather, 0.0, 1.0)[key] == 0, "chart mutes " + name)
+		check(Listener.surroundings(world, doorway + Vector2i.RIGHT * 11).local[key] == 0, "bounded sound for " + name)
+		if key == "sluice":
+			weather.ice = 0.30
+			check(Listener.gains(local, weather, 0.0, 0.0).sluice == 0, "ice stops the waterworks")
+			east.set_cell(Vector2i(0,30), L.TERRAIN, T.LAND)
+		if key == "cloth":
+			room.set_cell(doorway,L.ROOF,T.ROOF_PANEL)
+			check(Listener.surroundings(world, doorway).local.cloth == 0, "sheltered cloth stays quiet")
+			room.set_cell(doorway,L.ROOF,-1)
+		if key in ["timber", "chime", "cloth"]:
+			weather.wind = 0
+			check(Listener.gains(local, weather, 0.0, 0.0)[key] == 0, "still air silences " + name)
 	room.decorate(at, Art.Finish.NONE, Art.exterior_id("trail-tent"))
 	audio._nearby = Listener.surroundings(world, Vector2i(32, 30))
 	check(audio._next_song() == "Folded Maps", "daylight at camp favours Folded Maps")
@@ -337,6 +477,23 @@ func _run() -> void:
 		played.append(audio.now_playing)
 	audio._start_song()
 	check(audio.now_playing != played.back(), "no immediate repeat across sets")
+	audio._nearby = shop
+	var left: int = audio._playlist.size()
+	audio._start_song()
+	check(audio.now_playing == "When the Lagoon Rests" and audio._playlist.size() == left, "local score supplements the set")
+	var underway = audio._music.get_stream_playback()
+	audio._nearby = arrived
+	check(audio._music.get_stream_playback() == underway, "crossing into another region does not cut a track")
+	audio._start_song()
+	check(audio.now_playing == "Painted Rushes", "arriving in a new region changes the next piece")
+	audio._nearby = shop
+	audio._start_song()
+	check(audio.now_playing in audio.MUSIC and audio._playlist.size() == left - 1, "travelling back does not replay a regional score")
+	audio._heard.clear()
+	game.map.renderer.set_weather("snowy",0.0)
+	audio._start_song()
+	check(audio.now_playing in audio.MUSIC, "weather can still lead the regional music")
+	game.map.renderer.set_weather("clear",0.0)
 	game.session.command_finished.emit("0", {"ok":false})
 	check(not audio._effects.place.playing, "rejected action silent")
 	game.session.command_finished.emit("1", {"ok":true})

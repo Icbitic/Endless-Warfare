@@ -19,6 +19,7 @@ var detail_kinds: PackedStringArray = []
 var grass_mesh = GrassMeshBuilder.make_mesh()
 var shrub_mesh = ShrubMeshBuilder.make_mesh()
 var prop_batch = WoodlandPropBatch.new()
+var _analytic_sources := {}
 
 func _init() -> void:
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PATH))
@@ -37,12 +38,17 @@ func _init() -> void:
 	_install_details(plan.biome_details)
 	_install_details(plan.settlement_details, "fixture:")
 	prop_batch.finish()
+	# Atlas positions are known only after all native sizes have been packed.
+	for index in _analytic_sources:
+		var part := batches[index]
+		var source: Dictionary = _analytic_sources[index]
+		part.impostor_arrays = ShadowGeometry.compile(source.lobes, prop_batch.sources[source.variant], part.mesh.get_aabb().end.y)
 	if prop_batch.material: materials.append(prop_batch.material)
 	for part in batches:
 		part.static_caster = part.material == named_materials.volume_shadow and part.shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and part.mesh.get_surface_count() == 1
-		# Keep the fitted crown alongside the static casters. First use on a
+		# Keep the painted tree volume alongside the static casters. First use on a
 		# distant island must never force a readback of the GPU's mesh.
-		if part.static_caster or (part.role == "shadow" and part.has("impostor_arrays")):
+		if part.static_caster or part.role == "shadow":
 			part.caster_arrays = part.mesh.surface_get_arrays(0)
 		# Reflected silhouette on the fixed 55-degree camera, in mesh units.
 		var extent = Vector2.ZERO
@@ -108,8 +114,10 @@ func _install_trees(key: String, entries: Array, definition: Dictionary, spacing
 	var middle: Array[int] = []
 	var tall: Array[int] = []
 	var layered := key in ["biome:tropical-subcanopy", "biome:palm"]
-	var lower_limit := 24 if key == "biome:palm" else 31
-	var upper_limit := 38 if key == "biome:palm" else 43
+	# Four different drawings are needed in every 2×2 stand, diagonals
+	# included. The native palm heights split at 27/29 and 40/42 pixels.
+	var lower_limit := 27 if key == "biome:palm" else 31
+	var upper_limit := 42 if key == "biome:palm" else 43
 	var yard_height = 32 if key == "woodland:tree" else 24
 	var hill_height = 38 if key == "woodland:tree" else 34
 	for entry in entries:
@@ -117,13 +125,11 @@ func _install_trees(key: String, entries: Array, definition: Dictionary, spacing
 		var material: ShaderMaterial = bundle.material
 		materials.append(material)
 		var parts = PackedInt32Array()
-		for role in ["leaves", "shadow", "trunk_shadow"]:
+		for role in ["leaves", "shadow"]:
 			parts.append(batches.size())
 			batches.append({"mesh": bundle.visible if role == "leaves" else bundle[role],
-				"role": role, "material": material if role == "leaves" else (bundle.crown_caster if role == "shadow" else named_materials.volume_shadow),
+				"role": role, "material": material if role == "leaves" else bundle.crown_caster,
 				"shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if role == "leaves" else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY})
-			if role != "leaves":
-				batches[-1].impostor_arrays = ShadowGeometry.compile(bundle,role,true)
 		var spawn = {"name": bundle.id, "art": bundle.id, "family": "lightloom",
 			"scale": Vector2.ONE, "parts": parts, "contact": bundle.contact,
 			"ambient": bundle.ambient, "neighbour": bundle.neighbour}
@@ -195,17 +201,17 @@ func _install_details(path: String, family: String = "detail:") -> void:
 		if authored:
 			detail_lightloom_entries.append({"bundle":bundle})
 		var parts = PackedInt32Array()
-		for role in (["leaves", "shadow", "trunk_shadow"] if authored else ["bark", "shadow"]):
+		for role in (["leaves", "shadow"] if authored else ["bark", "shadow"]):
 			if role == "shadow" and not bundle.get("casts_shadow", true): continue
 			var visible: bool = role in ["leaves", "bark"]
 			parts.append(batches.size())
 			batches.append({"mesh": bundle.visible if visible else bundle[role], "role": role,
-				"material": material if visible else (shadow_material if shadow_material and role == "shadow" else named_materials.volume_shadow),
+				"material": material if visible else (shadow_material if shadow_material else named_materials.volume_shadow),
 				"water_reflection":bundle.get("water_reflection",true) if visible else false,
 				"shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if visible else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY})
 			if not authored and visible: batches[-1].prop_variant = prop_variant
-			if not visible and not bundle.get("upright", false):
-				batches[-1].impostor_arrays = ShadowGeometry.compile(bundle,role,authored)
+			if not visible and not shadow_material and not bundle.get("upright", false):
+				_analytic_sources[batches.size() - 1] = {"variant": prop_variant, "lobes": bundle.lobes}
 		var spawn = {"name": bundle.id, "art": bundle.id, "family": family + entry.kind,
 			"scale": Vector2.ONE, "parts": parts, "contact": bundle.contact,
 			"ambient": bundle.ambient, "neighbour": bundle.neighbour}

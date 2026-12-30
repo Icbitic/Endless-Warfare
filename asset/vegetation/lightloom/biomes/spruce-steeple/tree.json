@@ -3,7 +3,7 @@
   "id": "biome:spruce-steeple",
   "native_size": [
     26,
-    51
+    55
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     13,
-    51
+    55
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-steeple/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-steeple/geometry.json",
@@ -30,7 +30,7 @@
       -52
     ]
   },
-  "source_sha256": "e5c92b31db8fea381158edd84a4adcf11aaf6bc9313108b1f1035d7c79bfc1b2",
-  "native_rgba_sha256": "0ba994fc9699fd70a68541f325b585704107c4f95901a17ba11d457f28d94e10",
+  "source_sha256": "95c658d0a2590249b3f390605f9fa83cb72a6868dee757bd9ff49620543ddfa2",
+  "native_rgba_sha256": "b2a60755eb57b41168fe293c7bb318cbfcb54baeff6e8b22bbfd0efe12714ac3",
   "daylight_pigment": true
 }

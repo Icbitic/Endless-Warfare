@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:acacia",
   "native_size": [
-    40,
-    29
+    50,
+    27
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    19,
-    29
+    25,
+    27
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "e72308b68cc0fb91206c119bc9f0fac16ac1fc933f8356eb7cebf41a247de2ac",
-  "native_rgba_sha256": "4cbf33d8e64b18fd40b8537a8d72561c8e06ee28cfb86379c356fc12ef52a03d",
+  "source_sha256": "d36b740920f1d10b9fc3950b9f01f6684debb544726926adf707d00559c70b47",
+  "native_rgba_sha256": "2da8d1e72c12fc4fd8c0f2da7d00eafa5140126b304675474716ac38763b7c5c",
   "daylight_pigment": true
 }

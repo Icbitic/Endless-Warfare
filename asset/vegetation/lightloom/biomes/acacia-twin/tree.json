@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:acacia-twin",
   "native_size": [
-    38,
-    28
+    42,
+    29
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    15,
-    28
+    21,
+    29
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-twin/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia-twin/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "685956b69f46a68f71ab89076469f20acda7f9c46ed8eae7793be71b9dab568b",
-  "native_rgba_sha256": "4b5960fbdbca702a22224395a36edabc25ceaab643936627ef3746631e2009f2",
+  "source_sha256": "39f7acc68f62d2a829935d044fcf468d06269c4d57cca956ac061b493c103461",
+  "native_rgba_sha256": "b9c70f2dc64f487eb7a3a5585cf85b333e73f8591d7f900670ad464abc248bf4",
   "daylight_pigment": true
 }

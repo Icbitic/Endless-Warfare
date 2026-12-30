@@ -1,5 +1,9 @@
 CREATE TABLE IF NOT EXISTS storage_version(version integer PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS worlds (id text PRIMARY KEY, manifest jsonb NOT NULL, claim_page bigint NOT NULL DEFAULT 0);
+-- Frozen on upgrade. Only generation 56 used the smaller world.
+CREATE TABLE IF NOT EXISTS original_islands (
+ world text REFERENCES worlds(id), island text, PRIMARY KEY(world,island));
+ALTER TABLE original_islands ADD COLUMN IF NOT EXISTS generator integer NOT NULL DEFAULT 56;
 CREATE TABLE IF NOT EXISTS hosts (
  world text REFERENCES worlds(id), id text, boot text NOT NULL, endpoint jsonb NOT NULL,
  expires timestamptz NOT NULL, PRIMARY KEY(world,id));

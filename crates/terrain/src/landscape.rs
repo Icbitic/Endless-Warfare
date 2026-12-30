@@ -18,14 +18,13 @@ pub fn stage(seed: i32, n: i32) -> i32 {
 
 impl Landscape {
     pub fn new(
-        seed: i64,
         region: &Region,
         island: &Island,
         complexity: f64,
         density: f64,
         clear: i32,
     ) -> Self {
-        let mut sampler = Surface::new(seed, Some(region));
+        let mut sampler = Surface::new(&region.seabed, Some(region));
         let s = island.side;
 
         let mut heights = vec![0.; (s * s) as usize];

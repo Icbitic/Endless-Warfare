@@ -3,15 +3,15 @@
   "id": "biome:spruce-twin-peak",
   "native_size": [
     28,
-    34
+    36
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    13,
-    34
+    14,
+    36
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-twin-peak/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-twin-peak/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "08f9b0793148a5bbb25eeddee70e59d15c2bb02feb1bc540c9918020dab58478",
-  "native_rgba_sha256": "61a1169609739cb570000b7bae6ac63e70d3fbc0dcc9cacfbeb271ba3887b725",
+  "source_sha256": "5010a38d166cc7cfda23fbb130de6f07f585ec52208687d539c954e6dee63c59",
+  "native_rgba_sha256": "d915339374e87af8e8451fb747cbad55b86293bdfca46c29686e6ad883505a8a",
   "daylight_pigment": true
 }

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-tassel",
   "native_size": [
-    28,
-    32
+    32,
+    35
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    15,
-    32
+    16,
+    35
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-tassel/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-tassel/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "75733c186d5cccfed4e19a9624cd12e2a22e1e6c40be1496159cf11ab2455fb4",
-  "native_rgba_sha256": "adc16e8bdf3f5c89e2c2b23ed7264bbc6c45000f1845f4332264cdfb1a32834b",
+  "source_sha256": "353f39809bef56d2516d20fcd3ca52da721102842ae0be07ed6a27004d2a23a5",
+  "native_rgba_sha256": "0157de3877a56e8ccb0f30e81a80586198fcfd9a46b025f6338ee4c2ba520f9a",
   "daylight_pigment": true
 }

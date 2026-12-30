@@ -38,14 +38,15 @@ end
 local changes = {}
 local function flush(path)
   local item = pages[path]
-  if not item.before or not item.before:isEqual(item.after) then
+  local changed = not item.before or not item.before:isEqual(item.after)
+  if changed then
     item.after:saveAs(temp .. "/" .. path)
-    if path:match("/art%.png$") then
-      local raw = assert(io.open(temp .. "/" .. path .. ".rgba", "wb"))
-      raw:write(item.after.bytes)
-      raw:close()
-    end
     table.insert(changes, path)
+  end
+  if path:match("/art%.png$") and (changed or request.masks[path]) then
+    local raw = assert(io.open(temp .. "/" .. path .. ".rgba", "wb"))
+    raw:write(item.after.bytes)
+    raw:close()
   end
   pages[path] = nil
 end

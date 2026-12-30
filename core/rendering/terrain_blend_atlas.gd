@@ -98,6 +98,13 @@ static func _compile_profiles(base: Image, materials: Dictionary, shores: Array,
 	var columns = base.get_width() / side
 	var water = base.get_pixelv(Vector2i(shores[0][0].position))
 	var grass = base.get_pixelv(GRASS_KEY)
+	# Read the five strata from the straight south bank. Recolouring a
+	# swatch in Aseprite must not change the cliff mask or the wash strip.
+	var bank = base.get_region(Rect2i(shores[3][0]))
+	var lip = bank.get_pixel(0, 4)
+	var upper = bank.get_pixel(2, 4)
+	var lower = bank.get_pixel(0, 5)
+	var ranks = {lip: 0.25, upper: 0.5, lower: 0.75, bank.get_pixel(0, 6): 0.9, bank.get_pixel(0, 7): 0.95}
 	var mud_rect: Rect2 = mud[15 | (15 << 4)][0]
 	var soil = base.get_pixelv(Vector2i(mud_rect.position))
 	var rim_width = maxf(1.0, side * 0.25)
@@ -121,7 +128,8 @@ static func _compile_profiles(base: Image, materials: Dictionary, shores: Array,
 						for variant in range(options.size()):
 							var region: Rect2 = options[variant]
 							receivers[region] = empty
-							bank_faces[region] = _bank_faces(base.get_region(Rect2i(shores[land][variant % shores[land].size()])))
+							var stencil = base.get_region(Rect2i(shores[land][variant % shores[land].size()]))
+							bank_faces[region] = _bank_faces(stencil, ranks)
 						continue
 					lookup[id] = []
 					for variant in range(options.size() if Surface.SAND in ground else mini(2, options.size())):
@@ -156,7 +164,7 @@ static func _compile_profiles(base: Image, materials: Dictionary, shores: Array,
 								# The original corner silhouette is immutable. Layer ranks
 								# lower the bank in whole pixels and taper its end cap.
 								var source = face.get_pixel(x, y)
-								var rank = _face_rank(source)
+								var rank: float = ranks.get(source, -1.0)
 								if rank >= 0.0:
 									if rank >= 1.0 - steep * 0.9:
 										image.set_pixel(x, y, source)
@@ -175,7 +183,8 @@ static func _compile_profiles(base: Image, materials: Dictionary, shores: Array,
 									var inset = sqrt(float(rim[y * side + x])) / width
 									if inset > 1.0: continue
 									var outer = inset <= 0.5
-									image.set_pixel(x, y, (Color8(120, 105, 86) if outer else Color8(139, 127, 92)) if material == Surface.GRASS else (Color8(88, 77, 63) if outer else soil))
+									var exposed = (upper if outer else lip) if material == Surface.GRASS else (lower if outer else soil)
+									image.set_pixel(x, y, exposed)
 									mask[y * side + x] = (Receiver.EARTH if material == Surface.GRASS else Receiver.MUD) * 85
 									# Low receivers use the otherwise empty face byte.
 									faces[y * side + x] = roundi(inset * 16.0)
@@ -220,14 +229,14 @@ static func _mark_lip(tile: Image, water: Color, profile: PackedByteArray, wash:
 				if wash[i] or profile[i] == 1 or tile.get_pixelv(at) == water: break
 				profile[i] = maxi(profile[i], (4 - step) * 16)
 
-static func _bank_faces(face: Image) -> PackedByteArray:
+static func _bank_faces(face: Image, ranks: Dictionary) -> PackedByteArray:
 	# Derive orientation from the original bank stencil, not the final mud or
 	# sand pigment. A flat brown material must never be mistaken for a cliff.
 	var side = face.get_width()
 	var result = PackedByteArray()
 	result.resize(side * side)
 	for y in range(side):
-		for x in range(side): result[y * side + x] = int(_face_rank(face.get_pixel(x,y)) >= 0.0)
+		for x in range(side): result[y * side + x] = int(ranks.has(face.get_pixel(x, y)))
 	return result
 
 static func _rim_distances(face: Image, water: Color) -> PackedByteArray:
@@ -248,14 +257,6 @@ static func _rim_distances(face: Image, water: Color) -> PackedByteArray:
 			for source in sources:
 				result[y * side + x] = mini(result[y * side + x], Vector2i(x, y).distance_squared_to(source))
 	return result
-
-static func _face_rank(color: Color) -> float:
-	if color == Color8(139, 127, 92): return 0.25
-	if color == Color8(120, 105, 86): return 0.5
-	if color == Color8(88, 77, 63): return 0.75
-	if color == Color8(57, 50, 41): return 0.9
-	if color == Color8(102, 98, 80): return 0.95 # Muted earth at the water-facing foot.
-	return -1.0
 
 static func _material_tile(materials: Array, borders: TerrainTransitionMasks, variant: int) -> PackedByteArray:
 	# Grass is the painted backing when present. Otherwise use a participating

@@ -28,19 +28,16 @@ func capture(time: float, debug: int = 0) -> Image:
 	result.convert(Image.FORMAT_RGBA8)
 	return result
 
-func check_caster_faces(shadow: Image, projection := Vector2i.ZERO) -> void:
+func check_caster_faces(shadow: Image) -> void:
 	var sun_facing = {}
-	var wood = {}
 	var foliage = renderer._foliage_pass
 	for index in foliage._shadow_views:
 		var caster: MultiMeshInstance3D = foliage._shadow_views[index]
 		if not caster.visible: continue
 		var batch = caster.multimesh
 		var part = foliage.mesh_objects.batches[index]
-		if caster.material_override == foliage.mesh_objects.prop_batch.shadow_material:
-			check(part.role == "trunk_shadow", "near crowns keep their sculpted contours")
-			wood[caster] = [batch.mesh, part]
-			continue
+		check(part.role == "shadow" and caster.material_override == part.material and not part.has("impostor_arrays"),
+			"one source silhouette casts both trunk and crown")
 		var closed_mesh = part.mesh
 		if batch.mesh != closed_mesh:
 			sun_facing[batch] = batch.mesh
@@ -50,19 +47,6 @@ func check_caster_faces(shadow: Image, projection := Vector2i.ZERO) -> void:
 		batch.mesh = sun_facing[batch]
 	check(not sun_facing.is_empty() and closed.get_data() == shadow.get_data(),
 		"the sun-facing meshes cast the same native shadow as the closed volumes")
-	if not foliage.mesh_objects.prop_batch.analytic_shadows: return
-	check(not wood.is_empty(), "near trunks use fitted shadow depth")
-	for caster in wood:
-		caster.multimesh.mesh = wood[caster][1].mesh
-		caster.material_override = wood[caster][1].material
-	var faceted = await capture(0.0, 1)
-	for caster in wood:
-		caster.multimesh.mesh = wood[caster][0]
-		caster.material_override = foliage.mesh_objects.prop_batch.shadow_material
-	for root in [Vector2i(38, 26), Vector2i(50, 42)]:
-		var area = sample_at(root, projection)
-		var delta = changed(faceted, shadow, area)
-		check(delta <= coverage(faceted, area) * 0.05, "fitted wood keeps the tree silhouette, %d changed pixels at %s" % [delta, root])
 
 func foreground_visible(value: bool) -> void:
 	# Coverage captures isolate receivers from visible object pixels. Casters
@@ -143,7 +127,7 @@ func check_solar_reach() -> void:
 		# the normal 48-pixel sample. The fixture's trees rise about 18 units.
 		var projection = Vector2i(-Vector2(solar.direction.x, solar.direction.z / FoliageChunkBuilder.GROUND_SCALE) * (18.0 / solar.direction.y))
 		reaches.append(connected_shadow_reach(mask, origin, sample_at(tree_cell, projection)))
-		await check_caster_faces(mask, projection)
+		await check_caster_faces(mask)
 	print("OBJECT_SOLAR_REACH noon=", reaches[0], " morning=", reaches[1])
 	check(reaches[0] > 4.0 and reaches[1] > 2.0 * reaches[0], "the low sun casts a full, continuous morning shadow")
 	renderer.set_presentation_parameter("geographic_climate", false)
@@ -215,7 +199,7 @@ func _run() -> void:
 		var shadow = await capture(0.0, 1)
 		if packed.has(slope):
 			for tree in [Vector2i(38, 26), Vector2i(50, 42)]:
-				check(changed(packed[slope], shadow, sample_at(tree)) == 0, "combined wood keeps every fitted shadow pixel at %s" % tree)
+				check(changed(packed[slope], shadow, sample_at(tree)) == 0, "face selection preserves every shadow pixel at %s" % tree)
 		await check_caster_faces(shadow)
 		shadow.save_png(directory.path_join("coverage-%s.png" % str(slope.x)))
 		for site in sites:

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-myrtle",
   "native_size": [
-    40,
-    31
+    30,
+    33
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    10,
-    31
+    15,
+    33
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-myrtle/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-myrtle/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "fa156e7f4b792b22cf3d1b8c028735688f6d9acce9c7e93a568f6b00d2531eea",
-  "native_rgba_sha256": "a62b4bd8d184597bcff7b029535d8d5fdcd1bead2c3a4ad677e2cfdb6a8cc324",
+  "source_sha256": "325f043a314aca7620b063b2e0a22fc3609b11cc0313e4293e88a377eacf2794",
+  "native_rgba_sha256": "abc75dd77fb88b872c2c390a4824cf91d2f54893395a31275b04cfbe4c4de965",
   "daylight_pigment": true
 }

@@ -18,7 +18,7 @@ uniform sampler2D surface_atlas : filter_nearest, repeat_disable;
 uniform sampler2D water_reflection_texture : source_color, filter_linear, repeat_disable;
 uniform vec2 water_reflection_scale = vec2(1.0);
 uniform vec2 ground_extent = vec2(0.5);
-uniform vec4 water_color = vec4(0.3254902, 0.4705882, 0.4352941, 1.0);
+uniform vec3 water_key_linear;
 uniform bool foliage_lighting = true;
 uniform int environment_debug = 0;
 uniform bool meadow_enabled = true;
@@ -38,7 +38,7 @@ varying float ambient_visibility;
 varying float island_receiver;
 varying float water_data_view;
 varying vec2 ground_cover; // Snow and puddle coverage.
-varying float window_light;
+varying vec3 window_light;
 // RGB is the directional part of the surface sparkle, A is the fraction
 // of body colour supplied by the sky. Both are zero on dry land and ice.
 varying vec4 water_light;
@@ -94,7 +94,13 @@ void fragment() {
 	if (any(greaterThan(abs(SCREEN_UV - vec2(0.5)), ground_extent))) { discard; }
 	// Interpolate across a wrap before folding, including for weather fields.
 	vec2 world_point = presentation_point(scene_point);
-	LIGHT_VERTEX = shadow_probe(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX);
+	// Sample sunlight on the planks, leaving the water under them at
+	// sea level. The offset follows the camera ray and never moves paint.
+	vec3 probe = VERTEX;
+	if (motion.w == 12.0) {
+		probe += mat3(VIEW_MATRIX) * vec3(0.0, motion.z, motion.z * (1.2207745888 / 1.7434467956));
+	}
+	LIGHT_VERTEX = shadow_probe(probe, VIEW_MATRIX, INV_VIEW_MATRIX);
 	vec2 backdrop_point = water_backdrop_rect.xy+UV2*water_backdrop_rect.zw;
 	if (water_backdrop && all(greaterThanEqual(backdrop_point,vec2(0.0))) && all(lessThan(backdrop_point,vec2(water_backdrop_extent)))) { discard; }
 	world_reflected = vec4(0.0);
@@ -139,14 +145,14 @@ void fragment() {
 	// Terrain, lanes and fittings use cutout coverage. Keep the surviving
 	// texels on the opaque path, including the sill where a wall meets the floor.
 	if (pixel.a < 0.001) {
-		if (motion.w != 7.0 || motion.y == 0.0 ||
+		if (motion.w != 7.0 ||
 				!wall_lining(ivec2(floor((safe_uv - atlas_bounds.xy) / texel_size)), int(motion.x), int(motion.y))) { discard; }
 		pixel = vec4(palette_source(vec3(0.325, 0.333, 0.318)), 1.0);
 	}
 	float fitting_height = 0.0;
 	float fitting_up = 1.0;
 	vec3 room_radiance = vec3(0.0);
-	window_light = 0.0;
+	window_light = vec3(0.0);
 	if (motion.z > 0.5 && (motion.w == 7.0 || motion.w == 10.0)) {
 		vec4 relief;
 		pixel.rgb = settlement_surface(pixel.rgb, local_point, motion, relief);
@@ -167,7 +173,7 @@ void fragment() {
 		bool sash = false;
 		if (foliage_lighting && island_ground_available) {
 			room_radiance = room_light(local_point, normal, relief.a * 16.0, pixel.rgb, motion.w == 7.0 ? int(motion.y) : -1);
-			window_light = room_daylight(local_point, normal, relief.a * 16.0, object_sun, motion.w == 7.0,
+			window_light = room_daylight(local_point, normal, relief.a * 16.0, object_sun, motion.w == 7.0, int(motion.z) - 7,
 				max(weather_rain,weather_snow), pixel.rgb, room_radiance, sash);
 		}
 		if (motion.w == 7.0 && !sash && weather_snow_cover > 0.08 && environment_debug == 0 && water_data_view < 0.5) {
@@ -235,8 +241,12 @@ void fragment() {
 	}
 	bool beach = motion.w < 3.5 && surface.b > 0.25;
 	float receiver = motion.w < 3.5 ? floor(surface.a * 3.0 + 0.5) : 0.0;
-	bool sea = spring > 0.0 || (motion.w > 0.5 && motion.w < 2.5 && distance(pixel.rgb, palette_source(water_color.rgb)) < 0.002);
-	bool rain_receiver = motion.w < 3.5 || (motion.w > 8.5 && motion.w < 10.5);
+	bool sea = spring > 0.0 || (motion.w > 0.5 && motion.w < 2.5 && distance(pixel.rgb, water_key_linear) < 0.002);
+	// Only the walkable planks collect snow. Leave the edges, fascia and
+	// pilings visible, including where the support crosses a chunk seam.
+	float across = dot(tile_pixel, motion.xy);
+	bool deck = motion.w == 12.0 && across >= 1.0 && across <= 13.0;
+	bool rain_receiver = motion.w < 3.5 || (motion.w > 8.5 && motion.w < 10.5) || deck;
 	float water_coverage = 0.0;
 	// Steep faces retain their authored height. Only compiled gentle receivers
 	// accept wash; all materials use the same pixel optics and wetness history.
@@ -291,6 +301,7 @@ void fragment() {
 		}
 	}
 	float rain_exposure = 0.0;
+	float roof_splash = 0.0;
 	float wet_ground = 0.0;
 	vec2 wet_shift = vec2(0.0);
 	if (bank_face && island_ground_enabled) {
@@ -305,16 +316,22 @@ void fragment() {
 	}
 	bool snow_receiver = rain_receiver && !bank_face && water_coverage < 0.5 && (water_effects || !sea);
 	if (weather_rain > 0.00001 && !sea && rain_receiver && environment_debug == 0 && water_data_view < 0.5) {
-		float surface_exposure = 1.0 - island_ground_shelter(local_point);
+		vec3 roof = island_roof_field(local_point);
+		float surface_exposure = 1.0 - roof.x;
 		wet_ground = weather_rain * surface_exposure;
 		rain_exposure = surface_exposure * step(0.95,ambient_visibility);
 		float hard_surface = max(float(motion.w > 8.5),float(object_surface > 0.5));
 		vec3 rain_ground = pixel.rgb;
 		pixel.rgb = weather_wet_pigment(world_point,rain_ground,surface_exposure,hard_surface);
+		if (!bank_face && roof.y > 0.0) {
+			vec2 eave = weather_eave(world_point,roof,water_clock());
+			pixel.rgb *= 1.0 - eave.x * 0.12;
+			roof_splash = eave.y * ambient_visibility;
+		}
 		bool flat_receiver = surface.r > 0.5 || surface.g > 0.5 || beach || hard_surface > 0.5;
 		vec2 bank_normal = vec2(0.0);
 		vec4 puddle = vec4(0.0);
-		if (flat_receiver && (surface.a < 0.01 || beach) && water_effects) {
+		if (flat_receiver && !deck && (surface.a < 0.01 || beach) && water_effects) {
 			float receptivity = island_ground_pooling(local_point);
 			puddle = weather_puddle(world_point,surface_exposure,receptivity,bank_normal);
 		}
@@ -390,27 +407,30 @@ void fragment() {
 		vec2 top = vec2(0.0, fitting_height * 0.5735764);
 		vec3 shelter = island_ground_snow_field(local_point + top);
 		vec4 snow_surface = weather_ground_snow(world_point + top,shelter,object_sun.xz);
-		// Keep hardpan and worn cobbles pressed between the lighter trail
-		// shoulders, including beyond the last tile of a village road.
-		bool road = motion.w == 9.0 || (kind >= 13 && kind <= 15);
-		float packed = road ? 0.87 : (kind == 6 ? 0.24 : 0.0);
-		if (tread > 0) {
-			// The lane atlas supplies the raised rim and broken crust at turns.
-			packed = tread <= 2 ? 0.05 : (tread == 3 ? 0.49 : 1.0);
-			if (tread >= 5) { packed = tread == 5 ? 0.67 : 0.49; }
-		}
-		snow_surface.rgb -= vec3(0.118, 0.091, 0.064) * packed;
-		if (lip > 0.5) {
-			snow_surface.rgb -= vec3(0.15,0.105,0.065) * (lip > 2.5 ? 1.0 : (lip > 1.5 ? 0.43 : -0.18));
-		}
 		float snow = snow_surface.a * (1.0 - water_coverage);
-		// Snow lies on horizontal tops. Use the same relief and projected
-		// surface as the light so it cannot paint a table's vertical legs.
-		if (fitting_height > 0.0 && snow > 0.0) {
+		if (deck) {
+			// Worn board edges remain visible through a dusting.
+			snow_surface.rgb = weather_snow_tone(world_linear_to_srgb(pixel.rgb), 1.0);
+		} else if (fitting_height > 0.0 && snow > 0.0) {
+			// Use the relief seen by the light so snow sits on a table's
+			// horizontal surface and leaves the legs clear.
 			vec3 paint = world_linear_to_srgb(pixel.rgb);
 			float value = dot(pixel.rgb, vec3(0.21,0.72,0.07));
 			snow *= smoothstep(0.44,0.93,fitting_up) * mix(0.12,0.96,smoothstep(0.015,0.18,value));
 			snow_surface.rgb = weather_snow_tone(paint,fitting_up);
+		} else {
+			// Keep hardpan and worn cobbles pressed between lighter shoulders.
+			bool road = motion.w == 9.0 || (kind >= 13 && kind <= 15);
+			float packed = road ? 0.87 : (kind == 6 ? 0.24 : 0.0);
+			if (tread > 0) {
+				// The lane atlas supplies the raised rim and broken crust at turns.
+				packed = tread <= 2 ? 0.05 : (tread == 3 ? 0.49 : 1.0);
+				if (tread >= 5) { packed = tread == 5 ? 0.67 : 0.49; }
+			}
+			snow_surface.rgb -= vec3(0.118, 0.091, 0.064) * packed;
+			if (lip > 0.5) {
+				snow_surface.rgb -= vec3(0.15,0.105,0.065) * (lip > 2.5 ? 1.0 : (lip > 1.5 ? 0.43 : -0.18));
+			}
 		}
 		ground_cover.x = snow;
 		// Only grass protected by a broken roof survives the blanket.
@@ -475,7 +495,7 @@ void fragment() {
 		EMISSION = world_emission_input(palette_linear(pixel.rgb));
 	}
 	if (weather_rain > 0.00001 && !sea && rain_receiver && environment_debug == 0 && water_data_view < 0.5) {
-		float impact = weather_impact(world_point,rain_exposure,water_clock());
+		float impact = max(roof_splash,weather_impact(world_point,rain_exposure,water_clock()));
 		EMISSION += world_emission_input(palette_srgb_to_linear(vec3(0.27,0.32,0.32) * weather_light) * impact);
 	}
 	ROUGHNESS = 1.0;
@@ -486,7 +506,7 @@ void light() {
 	// A raised fitting has one coverage decision per authored pixel.
 	bool fitting = motion.w == 10.0 && motion.y >= 256.0;
 	float sun = foliage_lighting ? (fitting ? step(0.5, ATTENUATION) : ground_shadow_light(ATTENUATION)) : 1.0;
-	float lit = mix(sun, 1.0, water_light.a);
+	float lit = mix(sun * (1.0 - window_light.z), 1.0, water_light.a);
 	// Meadow shadows use one coherent native-pixel coverage decision. Raised
 	// blades keep independent height-aware lookup and supply the fine fringe.
 	DIFFUSE_LIGHT = contact_illumination(meadow_receiver > 0.5 ? MEADOW_SHADOW_TINT : vec3(0.60, 0.67, 0.75), vec3(1.0), lit, ambient_visibility);
@@ -514,7 +534,7 @@ void light() {
 	}
 	if (environment_debug == 0) {
 		vec3 paint = object_pigment - water_light.rgb * (1.0 - sun);
-		vec3 target = world_native_linear(paint) * (DIFFUSE_LIGHT + window_light * vec3(1.0,0.96,0.83));
+		vec3 target = world_native_linear(paint) * (DIFFUSE_LIGHT + (window_light.x + sun * window_light.y) * vec3(1.0,0.96,0.83));
 		DIFFUSE_LIGHT = world_direct_light(target, LIGHT_COLOR, object_surface > 0.5 ? 1.0 : ground_exposure(world_daylight_gain, geographic_climate));
 	}
 	if (environment_debug == 1) { DIFFUSE_LIGHT = vec3(1.0 - step(0.55, ATTENUATION)); }

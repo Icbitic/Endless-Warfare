@@ -1,4 +1,5 @@
 #include "extension.hpp"
+#include "chart_coasts.hpp"
 #include "content_rules.hpp"
 #include <algorithm>
 #include <cmath>
@@ -71,14 +72,14 @@ bool unpack_detail(Vector2i base, const uint8_t *src, Rect2i area, int stride,
 
 // Convert measured quantities to the existing shader's texture channels.
 // All inputs are indexed by world tile, including unwrapped date-line copies.
-Dictionary RenderKernel::map_fields(Rect2i area, int64_t stride, const Dictionary &pages) {
+Dictionary RenderKernel::map_fields(Rect2i area, int64_t stride, const Dictionary &pages, bool global_chart) {
     if (stride < 1 || stride > 1024 || (stride & (stride-1)) ||
         area.size.x <= 0 || area.size.y <= 0 || area.size.x % stride || area.size.y % stride ||
         std::abs(int64_t(area.position.x)) > 2000000 || std::abs(int64_t(area.position.y)) > 2000000)
         return {};
     const Vector2i size = area.size / int32_t(stride);
     const int64_t count = int64_t(size.x)*size.y;
-    if (count > 8388608 || pages.size() > 1024) return {};
+    if (count > 10000000 || pages.size() > 1024) return {};
     PackedFloat32Array heights;
     heights.resize(count);
     heights.fill(-1.f);
@@ -92,6 +93,7 @@ Dictionary RenderKernel::map_fields(Rect2i area, int64_t stride, const Dictionar
         values.fill(0);
     }
     auto out = values.ptrw();
+    ChartCoasts coasts;
     const auto keys = pages.keys();
     for (int64_t k = 0; k < keys.size(); ++k) {
         const Vector2i key = keys[k];
@@ -101,7 +103,10 @@ Dictionary RenderKernel::map_fields(Rect2i area, int64_t stride, const Dictionar
             if (raw.size() != 16*12*cells || !unpack_detail(key,raw.ptr(),area,int(stride),chunks,z)) return {};
             continue;
         }
-        if (raw.size() != side*side*bytes) return {};
+        const auto extra = raw.size() - side*side*bytes;
+        if (extra < 0 || extra % 258 || extra / 258 > side*side || (stride != 256 && extra)) return {};
+        if (stride == 256 && global_chart &&
+            !coasts.read(size,key,raw.ptr()+side*side*bytes,int(extra))) return {};
         const Vector2i start = key * side - area.position / int32_t(stride);
         for (int y = std::max(0,-start.y); y < std::min(side,size.y-start.y); ++y)
             for (int x = std::max(0,-start.x); x < std::min(side,size.x-start.x); ++x) {
@@ -121,6 +126,7 @@ Dictionary RenderKernel::map_fields(Rect2i area, int64_t stride, const Dictionar
                 }
             }
     }
+    if (!coasts.pack(*this,result)) return {};
     result["heights"] = heights;
     result["chunks"] = chunks;
     result["values"] = values;

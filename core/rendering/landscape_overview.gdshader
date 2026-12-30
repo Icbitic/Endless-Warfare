@@ -4,7 +4,7 @@ render_mode unshaded;
 #include "res://core/rendering/vegetation_wind.gdshaderinc"
 #include "res://core/rendering/daylight_palette.gdshaderinc"
 #include "res://core/rendering/temperate_ground_palette.gdshaderinc"
-uniform sampler2D water_noise : filter_linear, repeat_enable;
+uniform sampler2D water_noise : filter_linear_mipmap, repeat_enable;
 uniform bool water_fast_paths = true;
 uniform bool water_effects = true;
 uniform float water_seed = 0.0;

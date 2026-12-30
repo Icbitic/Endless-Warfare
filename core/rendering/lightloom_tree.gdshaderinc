@@ -6,8 +6,11 @@
 #include "res://core/rendering/woodland_depth.gdshaderinc"
 #include "res://core/rendering/pixel_palette.gdshaderinc"
 #include "res://core/rendering/weather_surface.gdshaderinc"
-#ifdef LIGHTLOOM_PAINT_STRIPS
+#ifdef LIGHTLOOM_CACHED_RECEIVING
 varying float canopy_neighbour_visibility;
+varying flat int probe_base;
+varying flat vec3 probe_root;
+varying flat float probe_scale;
 #else
 #include "res://core/rendering/canopy_neighbours.gdshaderinc"
 #endif
@@ -56,21 +59,17 @@ uniform sampler2D paint_rows : filter_nearest, repeat_disable;
 varying flat vec4 paint_rect;
 varying flat vec3 paint_origin;
 uniform sampler2D paint_normals : filter_nearest, repeat_disable;
-varying flat int strip_probe_base;
-varying flat vec3 strip_root_world;
-varying flat float strip_pixel_scale;
 varying flat vec2 paint_center;
 varying flat ivec4 strip_bounds;
-varying float lightloom_receiver_exposure;
 varying vec2 contact_pixel;
 varying vec3 weather_surface_normal;
 #else
-varying flat float lightloom_receiver_exposure;
 varying flat vec2 contact_pixel;
 varying flat vec2 rain_surface_pixel;
 varying flat float rain_surface_facing;
 varying flat vec3 weather_surface_normal;
 #endif
+varying float lightloom_receiver_exposure;
 varying vec4 canopy_snow;
 varying vec3 canopy_paint;
 varying flat float leaf_warmth;
@@ -107,7 +106,7 @@ void vertex() {
 	float pixel_scale = length(MODEL_MATRIX[0].xyz);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	leaf_warmth = grove_warmth(presentation_point(vec2(root.x, root.z / 1.2207745888)));
-	strip_pixel_scale = pixel_scale;
+	probe_scale = pixel_scale;
 	int variant = int(INSTANCE_CUSTOM.z);
 	paint_rect = texelFetch(paint_rows, ivec2(0, variant), 0);
 	vec4 drawing = texelFetch(paint_rows, ivec2(1, variant), 0);
@@ -115,7 +114,7 @@ void vertex() {
 	vec4 bounds = texelFetch(paint_rows, ivec2(2, variant), 0);
 	UV = mix(bounds.xy, bounds.zw, VERTEX.xy);
 	strip_bounds = ivec4(bounds.xzyw) - ivec4(0,1,0,1);
-	strip_root_world = root;
+	probe_root = root;
 	vec3 strip_root_view = (VIEW_MATRIX * vec4(root, 1.0)).xyz;
 	paint_center = paint_origin.xy - strip_root_view.xy * vec2(1.0, -1.0) / pixel_scale;
 	vec2 painted = vec2(UV.x - paint_origin.x, paint_origin.y - UV.y);
@@ -124,7 +123,7 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * vec4(raster, 1.0);
 	VERTEX = raster;
 	NORMAL = vec3(0.0, 0.0, 1.0);
-	strip_probe_base = int(-INSTANCE_CUSTOM.y) - 1;
+	probe_base = int(-INSTANCE_CUSTOM.y) - 1;
 }
 #else
 void vertex() {
@@ -153,27 +152,17 @@ void vertex() {
 	// probes, not for weaving the pixels of two neighbouring drawings together.
 	raster.z = woodland_depth(root_view, raster.y, INSTANCE_CUSTOM.x);
 	POSITION = PROJECTION_MATRIX * vec4(raster, 1.0);
-	// Native pigment retains the crown's layered shade. Exit only
-	// its actual lobe union, rather than a large bounding sphere that also
-	// skipped neighbours at touching crown edges. Stay on the same light ray.
+	VERTEX = center;
 #ifdef LIGHTLOOM_CACHED_RECEIVING
-	vec3 direction = normalize(object_sun);
-	vec4 centroid = texelFetch(lightloom_shadow_centroids, ivec2(contact_pixel), 0);
-	int slot = int(centroid.a);
-	ivec2 address = cache_address(int(-INSTANCE_CUSTOM.y) - 1, slot);
-	vec4 probe = texelFetch(lightloom_cache_probes, address, 0);
-	vec2 visibility = texelFetch(lightloom_cache_visibility, address, 0).rg;
-	lightloom_receiver_exposure = visibility.x;
-	canopy_neighbour_visibility = visibility.y;
-	VERTEX = (MODELVIEW_MATRIX * vec4(cached_point(centroid.xyz, probe.x, pixel_scale), 1.0)).xyz
-		+ (VIEW_MATRIX * vec4(direction * probe.y, 0.0)).xyz;
+	probe_base = int(-INSTANCE_CUSTOM.y) - 1;
+	probe_root = root;
+	probe_scale = pixel_scale;
 #else
 	// Do the uncached trace once per visible sample. Four vertices
 	// carry the same ray and many roots are obscured by other trees.
 	live_transform = mat3(MODELVIEW_MATRIX);
 	live_root_view = MODELVIEW_MATRIX[3].xyz;
 	live_span = vec3(INSTANCE_CUSTOM.zw, pixel_scale);
-	VERTEX = center;
 #endif
 	NORMAL = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
 }
@@ -212,7 +201,7 @@ void fragment() {
 	ivec2 pixel = ivec2(paint_rect.xy + contact_pixel);
 	// The projected width of one native texel is constant across an
 	// orthographic drawing, regardless of how it was triangulated.
-	float stride = 2.0 * INV_PROJECTION_MATRIX[0].x / (VIEWPORT_SIZE.x * strip_pixel_scale);
+	float stride = 2.0 * INV_PROJECTION_MATRIX[0].x / (VIEWPORT_SIZE.x * probe_scale);
 	vec2 brush = paint_center + (FRAGCOORD.xy - 0.5 * VIEWPORT_SIZE) * stride;
 #else
 	vec2 size = vec2(lightloom_native_size);
@@ -220,29 +209,29 @@ void fragment() {
 	vec2 brush = contact_pixel + UV;
 	float stride = fwidth(brush.x);
 #endif
-#ifdef LIGHTLOOM_PAINT_STRIPS
+#ifdef LIGHTLOOM_CACHED_RECEIVING
 	vec4 centroid = texelFetch(lightloom_shadow_centroids, pixel, 0);
 	int slot = int(centroid.a);
+#ifdef LIGHTLOOM_PAINT_STRIPS
 	if (slot == 0) { discard; }
-	ivec2 address = cache_address(strip_probe_base, slot);
+#endif
+	ivec2 address = cache_address(probe_base, slot);
 	vec4 probe = texelFetch(lightloom_cache_probes, address, 0);
 	vec2 visibility = texelFetch(lightloom_cache_visibility, address, 0).rg;
 	lightloom_receiver_exposure = visibility.x;
 	canopy_neighbour_visibility = visibility.y;
-	// Only registered, uniformly scaled instances use the receiver cache.
-	// Carry their scale and root from the vertex into each fitted light ray.
-	// The probe, root, and animation are already in world axes. Keeping
-	// the ray there also avoids a view-to-world round trip on every leaf.
-	vec3 receiver = strip_root_world + cached_point(centroid.xyz, probe.x, strip_pixel_scale) * strip_pixel_scale;
+	// Both atlas and per-pixel quads use the same world-space ray. A round
+	// trip through view coordinates can put it on the next shadow texel.
+	vec3 receiver = probe_root + cached_point(centroid.xyz, probe.x, probe_scale) * probe_scale;
 	receiver += normalize(object_sun) * probe.y;
 	LIGHT_VERTEX = (VIEW_MATRIX * (shadow_grid * vec4(receiver, 1.0))).xyz;
+#ifdef LIGHTLOOM_PAINT_STRIPS
 	weather_surface_normal = vec3(0.0, 1.0, 0.0);
 	if (geographic_climate || weather_snow_cover > 0.00001) {
 		vec3 fitted = texelFetch(paint_normals, pixel, 0).rgb * 2.0 - vec3(1.0);
 		weather_surface_normal = normalize(fitted);
 	}
-#elif defined(LIGHTLOOM_CACHED_RECEIVING)
-	LIGHT_VERTEX = shadow_probe(VERTEX, VIEW_MATRIX, INV_VIEW_MATRIX);
+#endif
 #else
 	float pixel_scale = live_span.z;
 	vec3 direction = normalize(object_sun);
@@ -327,9 +316,9 @@ void fragment() {
 		float clock = environmental_animation ? (animation_time < 0.0 ? TIME : animation_time) : 0.0;
 #ifdef LIGHTLOOM_PAINT_STRIPS
 		vec3 fitted = texelFetch(lightloom_receiver_field, pixel, 0).xyz;
-		vec3 point = strip_root_world + fitted * strip_pixel_scale;
+		vec3 point = probe_root + fitted * probe_scale;
 		vec2 rain_surface_pixel = presentation_point(vec2(point.x, point.z / 1.2207745888));
-		float rain_surface_facing = strip_pixel_scale;
+		float rain_surface_facing = probe_scale;
 #endif
 		float impact = weather_impact(rain_surface_pixel,rain_surface_facing,clock);
 		EMISSION += lightloom_emission(palette_srgb_to_linear(vec3(0.28,0.34,0.34) * weather_light) * impact);

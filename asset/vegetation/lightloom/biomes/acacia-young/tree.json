@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:acacia-young",
   "native_size": [
-    34,
-    25
+    28,
+    21
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     13,
-    25
+    21
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-young/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia-young/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "b31be8acde271cb368baad6f20abf7adabfdd37a0916ef7ea31bd71136f8352b",
-  "native_rgba_sha256": "646dbad99c1fea07411edf18efdfd279842206657a4191e63dc4a8507bd6c672",
+  "source_sha256": "2ddf2fdea7c3dec1a54950882297e17f0def887f96ba6257a5df39c33873223d",
+  "native_rgba_sha256": "aa5e1a42d4a821a519d2060656841236c8cad832223fa9d7630e66d5e18526f9",
   "daylight_pigment": true
 }

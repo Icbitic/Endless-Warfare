@@ -6,6 +6,27 @@ const ORIGIN = Vector2i(160, 0)
 static var floors: Image = _image(preload("res://asset/structures/floor-finishes.png"))
 static var joinery: Image = _image(preload("res://asset/structures/joinery.png"))
 
+# Eight complete styles per sheet. Keep a single CPU copy for both chart
+# samples and the nearest-sampled material, including headless previews.
+const REGIONAL_ORIGIN = Vector2i(0, 816)
+static var regional: Image = _regional()
+
+static func _regional() -> Image:
+	var sheets = BuiltinContent.REGIONAL_SHEETS + BuiltinContent.DISTRICT_SHEETS
+	var result = Image.create(256, sheets.size() * 128, false, Image.FORMAT_RGBA8)
+	var y := 0
+	for path in sheets:
+		var sheet = _image(load(path))
+		result.blit_rect(sheet, Rect2i(0,0,256,128), Vector2i(0,y))
+		y += 128
+	return result
+
+# Furnishings and the flush entrance inlay. Each sheet
+# has the same row-major order as the regional finishes on the wire.
+static func district_tile(part: int, row: int) -> Rect2i:
+	var role = part - preload("res://core/world/settlement_art.gd").Part.HALL
+	return Rect2i(row % 16 * 16, (BuiltinContent.REGIONAL_SHEETS.size() + role) * 128 + row / 16 * 16, 16, 16)
+
 static func _image(texture: Texture2D) -> Image:
 	var image := texture.get_image()
 	image.convert(Image.FORMAT_RGBA8)
@@ -58,6 +79,7 @@ static func paint_wear(target: Image, fractures: Array[Image]) -> void:
 static func paint(target: Image) -> void:
 	target.blit_rect(floors, Rect2i(Vector2i.ZERO, floors.get_size()), ORIGIN)
 	target.blit_rect(joinery, Rect2i(Vector2i.ZERO, joinery.get_size()), ORIGIN + Vector2i(0,64))
+	target.blit_rect(regional, Rect2i(Vector2i.ZERO, regional.get_size()), REGIONAL_ORIGIN)
 	_lanes(target)
 
 static func lane_tile(neighbors: int, pos: Vector2i) -> Vector2i:

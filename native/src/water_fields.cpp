@@ -258,8 +258,7 @@ Dictionary RenderKernel::water_fields(Vector2i coords, const Array &chunks, cons
             out[dst] = byte(std::sqrt(std::clamp(depth / max_depth, 0.0, 1.0)) * 255);
             out[dst + 1] = byte((.5 + shoreline[i] / (reach * 2.0)) * 255);
             out[dst + 2] = pond ? 255 : 0;
-            // A is intentionally unused. Seabed slope belonged to removed
-            // physical-wave experiments; the authored water never samples it.
+            out[dst + 3] = 0; // SettlementDetails marks working water outlets after this pass.
             edge[dst] = byte((normal.x * .5 + .5) * 255);
             edge[dst + 1] = byte((normal.y * .5 + .5) * 255);
             int sandy = 0;

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:acacia-stepped",
   "native_size": [
-    32,
+    40,
     25
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    18,
+    19,
     25
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-stepped/art.png",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "6869a27e1e66473c18590ca1d673b7b4256618b1b9d9a1c0218994633cf8ae54",
-  "native_rgba_sha256": "bf2d575ad9c9f5cc8cbe8877c715cf976cf088e5bbf02ccef3477cbe2beb0596",
+  "source_sha256": "46f6582156decf45b6177a0263a0eb9108aeb1ba164a43be0ef9f6607d5c3854",
+  "native_rgba_sha256": "abc606aa1e781bf79e7ef4626864cca0aac2849d89ee7016badfd9f23f4ea38a",
   "daylight_pigment": true
 }

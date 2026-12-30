@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:tropical-laurel",
   "native_size": [
-    62,
-    60
+    66,
+    62
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     33,
-    60
+    62
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-laurel/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-laurel/geometry.json",
@@ -30,7 +30,7 @@
       -64
     ]
   },
-  "source_sha256": "43129e791d1f12fff27cf5bae5506d7a02352ba609779cefd73d73a836df49ba",
-  "native_rgba_sha256": "0ddd4ecd3da76917faf13944342e659d65c028380c4f1103e2dafe56a98b28f8",
+  "source_sha256": "7e636f09f89f095e29fe183fdcd6b23a5d0ca8d7402a7b2059621a6be902a619",
+  "native_rgba_sha256": "82f286e34f6aa73bac32489cb14bfd02e3c1295279cb643f4be9d50d024744b5",
   "daylight_pigment": true
 }

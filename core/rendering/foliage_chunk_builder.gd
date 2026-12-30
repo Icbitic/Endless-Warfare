@@ -21,7 +21,7 @@ const SHORT_GRASS_BANK = int((0.5 - 1.5 / (WaterSurfaceBuilder.REACH * 2.0)) * 2
 const GRASS_ROOTS_PER_CELL = 8
 const MAX_GRASS_INSTANCES = SIZE * SIZE * GRASS_ROOTS_PER_CELL
 
-static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int, profiles: PackedByteArray, canopy_neighbours: Dictionary = {}, details: Array[Dictionary] = [], shore_field: PackedByteArray = PackedByteArray(), climate: bool = false, climate_offset: Vector2i = Vector2i.ZERO, source: WorldData = null, layout: MeshObjectBuilder.Layout = null, masks: Array = []) -> Dictionary:
+static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: TileVisuals, seed_value: int, profiles: PackedByteArray, canopy_neighbours: Dictionary = {}, details: Array[Dictionary] = [], shore_field: PackedByteArray = PackedByteArray(), climate: bool = false, climate_offset: Vector2i = Vector2i.ZERO, source: WorldData = null, layout: MeshObjectBuilder.Layout = null, masks: Array = [], windows: Dictionary = {}) -> Dictionary:
 	var density_limit = 0.0
 	var climate_density = 1.0
 	# Short meadow blades should graze the outer edge of a wall shadow.
@@ -38,7 +38,7 @@ static func build(cells: Array[PackedInt32Array], coords: Vector2i, visuals: Til
 			climate_density = lerpf(0.4,0.9,smoothstep(0.38,0.68,normal.moisture))
 	for tile in visuals.grass_tiles:
 		density_limit = maxf(density_limit, visuals.grass_density(tile))
-	var objects = ObjectShadowBuilder.build(cells, coords, visuals, seed_value)
+	var objects = ObjectShadowBuilder.build(cells, coords, visuals, seed_value, windows)
 	var meshes = MeshObjectBuilder.build(cells, coords, visuals, seed_value, canopy_neighbours.get("spans", {}), details, source, layout)
 	var reflection_field = shore_field if visuals.mesh_objects.prop_batch.enabled else PackedByteArray()
 	var result = {"grass": PackedFloat32Array(), "count": 0,

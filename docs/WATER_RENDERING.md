@@ -189,7 +189,7 @@ bounds as complete, so cloud shadows cannot end at an unloaded map boundary.
 Material duplication follows ordinary chunk installation to preserve uniform
 types and the water palette's colour space.
 
-`TerrainDecorationPipeline` classifies enclosed water against the complete
+The Rust landscape pass classifies enclosed water against the complete
 island's exterior-ocean mask. Each chunk carries 1,024 water-body bytes beside
 elevation. Region assembly, caches, snapshots and `ChunkCodec` preserve this
 identity, so partially loaded or large pools cannot acquire ocean rectangles.
@@ -224,6 +224,12 @@ The shoreline pass measures each uniformly scaled tree's reflected reach
 in world units. A fixed 32-unit margin covers the root offset, smoothing,
 wave wash and refraction. The renderer keeps the full batch for rain pools
 and retains uncertain transforms in the shoreline pass.
+
+Small springs and their connecting channels can lie entirely on land
+cells. The chunk worker uses their native paint bounds to activate the
+mirror, including where a spring crosses a chunk boundary. Nearby roots
+use the nearer of the tile shoreline and the spring bounds for reflection
+and grass clearance. This leaves depth, basin and coast data untouched.
 
 ## Validation and art review
 

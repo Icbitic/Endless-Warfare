@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    28,
+    18,
     41
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-spreading/art.png",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "d93a71a3e4ee494f802f2767952c1cb2e884eb20717e708855e5be608fdb4a73",
-  "native_rgba_sha256": "7ed24880cb973d8b032f8d4598f82c0fa7e3bb8b24ccda3dec485f10c03aeacd",
+  "source_sha256": "3465251c5d3d1325cbc4c342d2c4dafcdb3614cd39ea88b58f008f6a8a0401b0",
+  "native_rgba_sha256": "cfee4246517dfb16846aaccc38b8fc753653958f5fd9ea3af46062c1b09cf1e4",
   "daylight_pigment": true
 }

@@ -110,6 +110,13 @@ func update(renderer: WorldRenderer) -> void:
 	renderer.set_solar_direction(light.direction)
 	var weather = renderer.weather
 	var target: Dictionary = weather.PRESETS[report.weather].duplicate()
+	# Keep the manual presets exact. In automatic weather, warm rain
+	# brings wisps of mist and the cooler storm belt has stronger winds.
+	var damp := smoothstep(0.55, 0.85, report.moisture)
+	var warm := smoothstep(8.0, 24.0, report.temperature_now)
+	var westerlies := 1.0 - smoothstep(5.0, 28.0, absf(absf(report.latitude) - 51.0))
+	target.fog += snappedf(damp * warm * target.rain * 0.24, 0.025)
+	target.wind = snappedf(target.wind * (0.82 + westerlies * 0.33), 0.025)
 	target.snow_cover = report.snow_cover
 	target.ice = report.ice
 	# Quantise only accumulated weather, never solar direction. Weather changes

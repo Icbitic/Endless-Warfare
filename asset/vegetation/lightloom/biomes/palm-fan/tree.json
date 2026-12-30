@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-fan",
   "native_size": [
-    26,
-    22
+    24,
+    20
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    7,
-    22
+    12,
+    20
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-fan/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-fan/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "2a9f4dc120fd0e4e4d034e619bb6cbefdeaba5b601c2b532c430496e28f7707d",
-  "native_rgba_sha256": "cf9263aa36cc5262a3f507155b348811f95475797a37b6112bb78cfacc8eef7c",
+  "source_sha256": "a62115f063ce7f41599a1c7a7c811270e60fab70618ff3303b63abc701bf107f",
+  "native_rgba_sha256": "11cd4389bb529ef57d1de737874c39c12e106ecbb5e8ab0397af301f9305fa25",
   "daylight_pigment": true
 }

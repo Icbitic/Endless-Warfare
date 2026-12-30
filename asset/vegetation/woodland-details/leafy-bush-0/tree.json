@@ -30,8 +30,8 @@
       -32
     ]
   },
-  "source_sha256": "db1028974da84ceed6ff4c076813450d42a9c3ccd90eebeb934f60e54c2a93d4",
-  "native_rgba_sha256": "d882a0c1b7ea61ef272e29e9684f2ce8ca0dd4ddc59501234f42014cc324f4ae",
+  "source_sha256": "32ec12a12f34a73e9ce41f6c6a1ed01b75b5921835f545e03c1bdab2ce42424c",
+  "native_rgba_sha256": "33f71a749b2f606252c60d51db5fab566e71f642022f725fb1a9a776df7519b0",
   "daylight_pigment": true,
   "name": "leafy-bush"
 }

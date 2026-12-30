@@ -14,6 +14,14 @@ renderer owns its controller; changing a region's review weather cannot alter
 another controller. The live preview retains separate weather/season settings
 for each region button.
 
+Automatic weather combines two travelling fronts with a seasonal rain belt.
+Rain peaks near the equator twice a year. At 14° latitude, the wet months
+follow local summer. Afternoon showers, dawn fog, windy mid-latitudes and
+cold-season storms use the same periodic coordinates on both sides of the
+longitude seam. Warm, humid rain can carry thin bands of mist. Presets
+remain exact when selected manually. Front changes blend over four seconds.
+The new rain signal never changes soil type, sun direction or geography.
+
 ```gdscript
 renderer.set_weather("light_rain", 5.0)
 renderer.set_weather("snowy", 5.0)
@@ -158,6 +166,9 @@ See [object lighting](OBJECT_LIGHTING.md) for twilight and the room model.
   lip. Intact rooms stay dry. Exposed furniture uses the same height and
   surface orientation as the room lights, so snow caps a seat and leaves
   the legs visible. Outdoor props and foliage keep their orientation masks.
+  Rain darkens bridge and pier planks. The gaps drain, so no puddles
+  form on top. Snow settles across the walking surface, leaving the
+  fascia and supporting posts exposed even at a chunk boundary.
   Mixed shoreline quads use the water pass's final per-pixel coverage to exclude
   water from ground snow. Snow on frozen pixels is painted once by the ice pass;
   open water stays clear even inside a sand or bank quad. This prevents snow
@@ -194,9 +205,11 @@ See [object lighting](OBJECT_LIGHTING.md) for twilight and the room model.
   the seabed depth field favours shallow ponds and margins while deep ocean
   remains open. Freeze growth
   classifies world cell centres on the same 16-pixel cell grid as land and snow.
-  Four neighbouring classifications select one of sixteen connected corner
-  shapes: full interiors, straight joined sides and rounded exposed corners.
-  These shapes form continuous sheets rather than individually outlined tiles.
+  A shallow shelf retains the signed freeze margin at each of its four nodes.
+  The shader interpolates that margin before classifying each pixel. As the
+  water freezes, the ice follows the slope of the bed. A narrow blue lip
+  separates the settled snow from open water. Deep pack ice still uses the
+  sixteen joined corner shapes with rounded edges.
   Coverage stays binary at native pixels, including the one-pixel pale rim.
   The four depth samples fit the existing one-cell chunk halo. Native and
   overview water share the same world-anchored cell and corner rules, closing
@@ -250,11 +263,11 @@ disc. Its long axis follows the cast shadow and stretches as the sun drops.
 The directional shadow map for trees and buildings stays independent. A
 cloud can darken a patch of sand without moving the silhouette of a trunk.
 
-The cached pose and the vertex path use the same clock and wind. Coverage
-changes the size of a cloud around its moving centre. The renderer reserves
-the larger cloud pool before a weather transition and releases dormant
-instances at the end. This preserves cloud motion across the change and
-keeps the terrain meshes intact.
+The cached pose and the vertex path use the same clock and wind. The renderer
+builds all 64 cloud roots at the default spacing once per seed. Each weather
+change updates the list of visible instances in each field. The pose rows and
+meshes stay in place even if the camera crosses several fronts in a second.
+The shader still controls the exact silhouette at the coverage threshold.
 
 ## Weather execution costs
 

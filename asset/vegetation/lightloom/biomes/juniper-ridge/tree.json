@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:juniper-ridge",
   "native_size": [
-    46,
-    33
+    38,
+    27
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    31,
-    33
+    5,
+    27
   ],
   "art": "res://asset/vegetation/lightloom/biomes/juniper-ridge/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/juniper-ridge/geometry.json",
@@ -30,7 +30,7 @@
       -48
     ]
   },
-  "source_sha256": "e25192289bb9cc7de21bcc084f1421508900b14f7bcd1ec3bd04a26601303233",
-  "native_rgba_sha256": "18a7d91f22c4d13c3a12afe20929522095d1376ff18191962bea4614fe082324",
+  "source_sha256": "f90ad6f520c6465f4564147a8eaa4eb4e409a5c83dede815d80335a5ea30461f",
+  "native_rgba_sha256": "e11cce7f75071b774f4c1c8a6b9938867feef29d8d2ad72675bda62f3c56d79d",
   "daylight_pigment": true
 }

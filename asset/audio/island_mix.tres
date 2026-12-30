@@ -10,6 +10,18 @@
 
 [sub_resource type="AudioEffectPanner" id="Panner_canvas"]
 
+[sub_resource type="AudioEffectPanner" id="Panner_vent"]
+
+[sub_resource type="AudioEffectPanner" id="Panner_cavern"]
+
+[sub_resource type="AudioEffectPanner" id="Panner_timber"]
+
+[sub_resource type="AudioEffectPanner" id="Panner_chime"]
+
+[sub_resource type="AudioEffectPanner" id="Panner_cloth"]
+
+[sub_resource type="AudioEffectPanner" id="Panner_sluice"]
+
 [resource]
 bus/0/name = &"Master"
 bus/1/name = &"wash"
@@ -32,3 +44,27 @@ bus/5/name = &"canvas"
 bus/5/send = &"Master"
 bus/5/effect/0/effect = SubResource("Panner_canvas")
 bus/5/effect/0/enabled = true
+bus/6/name = &"vent"
+bus/6/send = &"Master"
+bus/6/effect/0/effect = SubResource("Panner_vent")
+bus/6/effect/0/enabled = true
+bus/7/name = &"cavern"
+bus/7/send = &"Master"
+bus/7/effect/0/effect = SubResource("Panner_cavern")
+bus/7/effect/0/enabled = true
+bus/8/name = &"timber"
+bus/8/send = &"Master"
+bus/8/effect/0/effect = SubResource("Panner_timber")
+bus/8/effect/0/enabled = true
+bus/9/name = &"chime"
+bus/9/send = &"Master"
+bus/9/effect/0/effect = SubResource("Panner_chime")
+bus/9/effect/0/enabled = true
+bus/10/name = &"cloth"
+bus/10/send = &"Master"
+bus/10/effect/0/effect = SubResource("Panner_cloth")
+bus/10/effect/0/enabled = true
+bus/11/name = &"sluice"
+bus/11/send = &"Master"
+bus/11/effect/0/effect = SubResource("Panner_sluice")
+bus/11/effect/0/enabled = true

@@ -150,6 +150,8 @@ func _inspect_windows() -> void:
 	var rain = renderer.weather.values.rain
 	for side in [-1, 1]:
 		renderer.sun_slope = Vector2(side * 2.5, 0.0)
+		# force_draw bypasses the SceneTree's deferred transform flush.
+		renderer._foliage_pass.sun.force_update_transform()
 		RenderingServer.force_draw(false)
 		var sunny = _capture()
 		renderer.set_presentation_parameter("weather_rain", 1.0)
@@ -169,6 +171,7 @@ func _inspect_windows() -> void:
 		_check(count.x > 60 and count.y == 0, "a low sun enters only through the sunward window")
 		_check(indirect > 8 * SIDE * SIDE, "reflected sun reaches the far half without a second beam")
 	renderer.sun_slope = initial
+	renderer._foliage_pass.sun.force_update_transform()
 	RenderingServer.force_draw(false)
 
 # Change the date with sun, camera, wind and paint held fixed. A poleward
@@ -267,7 +270,9 @@ func _inspect_pennants() -> void:
 	var world = _blank()
 	world.climate_enabled = true
 	world.climate_seed = 37
-	world.climate_offset = WorldGeography.cell_at(0, 76) - Vector2i.ONE * 32
+	# This sector is an ice expedition. It supplies both a windsock and
+	# a flag cairn. A weather station here would supply only a windsock.
+	world.climate_offset = WorldGeography.cell_at(0, 76) + Vector2i(-768, 0) - Vector2i.ONE * 32
 	var props = {Vector2i(29, 32): "fallen-signal", Vector2i(35, 32): "waystone"}
 	for p in props:
 		var owner = WorldData.chunk_at(p)
@@ -286,10 +291,10 @@ func _inspect_pennants() -> void:
 	renderer.set_presentation_parameter("prop_motion_enabled", true)
 	# Each crop includes the pole, its base, and the complete shadow.
 	var markers = [Rect2i(42, 33, 27, 67), Rect2i(141, 33, 25, 67)]
-	var cloth = [Rect2i(52, 67, 16, 14), Rect2i(154, 71, 8, 12)]
+	var cloth = [Rect2i(52, 67, 16, 14), Rect2i(153, 73, 8, 8)]
 	var moved = [false, false]
 	# Include the stronger front that clears a full native pixel on both flags.
-	for clock in [4.25, 12.25, 20.0]:
+	for clock in [4.25, 12.25, 20.0, 20.25]:
 		renderer.set_presentation_parameter("prop_motion_time", clock)
 		_check(await NativeCapture.settle(self, renderer), "wind through markers")
 		var gust = _capture()
@@ -499,6 +504,82 @@ func _inspect_lamp(directory: String) -> void:
 	var high = samples.max()
 	_check(high.x > low.x and high.y > low.y, "the flame varies in phase across the seam")
 
+# Centre one pane across a chunk seam in either axis. Roof or floor
+# removal must not fill the opening. A return wall really does close it.
+func _casement_world(kind: String, outward: Vector2i, opening: Vector2i) -> WorldData:
+	var world = _blank()
+	for v in range(-4, 5):
+		if v == -4 and kind != "roof": continue
+		for u in range(-4, 5):
+			var p = opening + (v - 4) * outward + u * Vector2i(-outward.y, outward.x)
+			var owner = WorldData.chunk_at(p)
+			var wall = absi(u) == 4 or absi(v) == 4 or (kind == "return" and v == 3 and u == 0)
+			var index = p.y % 32 * 32 + p.x % 32
+			if kind == "earth" and not wall:
+				# Bare earth keeps foreground plants out of the measurement.
+				world.chunks[owner].decorate(index, F.TIMBER, Art.YARD)
+				continue
+			var part = Art.CASEMENT if p == opening and kind != "solid" else Art.EMPTY
+			world.set_cell(p.x, p.y, WorldTypes.Layer.WALL if wall else WorldTypes.Layer.FLOOR,
+				WorldTypes.Tile.WALL if wall else WorldTypes.Tile.CLEAN_FLOOR)
+			if kind == "roof":
+				world.set_cell(p.x, p.y, WorldTypes.Layer.ROOF, WorldTypes.Tile.ROOF_PANEL)
+			world.chunks[owner].decorate(index, F.TIMBER, part)
+	if kind == "blocked":
+		# Separate outside wall, with a cell of air between.
+		var blocker = opening + 2 * outward
+		world.set_cell(blocker.x, blocker.y, WorldTypes.Layer.WALL, WorldTypes.Tile.WALL)
+	return world
+
+func _inspect_casements() -> void:
+	renderer.environmental_animation = false
+	for outward: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+		var tangent = Vector2i(absi(outward.y), absi(outward.x))
+		var opening = Vector2i(32, 32) + 4 * outward
+		var origin = (opening - PATCH.position) * SIDE + outward.abs() * (SIDE >> 1)
+		for kind in ["roof", "open", "earth", "solid", "blocked", "return"]:
+			renderer.bind_world(_casement_world(kind, outward, opening))
+			renderer.set_weather("clear", 0.0)
+			_pose(CENTER, 35)
+			renderer.sun_slope = Vector2(outward) * 4.0
+			renderer.set_presentation_parameter("environment_debug", 1)
+			_check(await NativeCapture.settle(self, renderer), "settled casement " + kind)
+			var image = _capture()
+			var wrong = 0
+			for row in SIDE:
+				var through = kind in ["roof", "open", "earth"] and (row in range(2,7) or row in range(9,14))
+				for step in range(31,44):
+					var lit = image.get_pixelv(origin + row * tangent - step * outward).r8 < 128
+					if lit != through: wrong += 1
+			_check(wrong == 0, "%s window facing %s has %d wrong pixels" % [kind, outward, wrong])
+			if kind == "roof":
+				# With a high sun, a gap behind the lintel would project a
+				# full-width strip just beyond the two short patches.
+				renderer.sun_slope = Vector2(outward) * 0.55
+				_check(await NativeCapture.settle(self, renderer, 2), "sun above the lintel")
+				image = _capture()
+				var lit_rows = 0
+				var leaks = 0
+				for row in SIDE:
+					var p = origin + row * tangent
+					if image.get_pixelv(p - 11 * outward).r8 < 128: lit_rows += 1
+					if image.get_pixelv(p - 17 * outward).r8 < 128: leaks += 1
+				_check(lit_rows == 10 and leaks == 0, "roof joins the window facing %s" % outward)
+			if kind == "roof" or kind == "open":
+				# Follow the diagonal edges of both panes across a resize.
+				# Compare the world-space patch, excluding display resampling.
+				renderer.sun_slope = Vector2(outward) * 2.5 + Vector2(tangent) * 0.625
+				_check(await NativeCapture.settle(self, renderer, 2), "oblique sunlight")
+				var reference := _capture().get_data()
+				for span in [24.0, 29.5, 35.0]:
+					_pose(CENTER + Vector2(outward) * 0.375 - Vector2(tangent) * 0.625, span)
+					await process_frame
+					renderer._update_visible_chunks()
+					RenderingServer.force_draw(false)
+					_check(reference == _capture().get_data(),
+						"%s pane facing %s stays still at width %s" % [kind, outward, span])
+	renderer.set_presentation_parameter("environment_debug", 0)
+
 func _run() -> void:
 	OS.low_processor_usage_mode = false
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -554,6 +635,7 @@ func _run() -> void:
 	await _inspect_cloth()
 	await _inspect_lamp("" if args.is_empty() else args[0])
 	await _inspect_pennants()
+	await _inspect_casements()
 	print("SETTLEMENT_RENDER_RESULT: ", "PASS" if not failures else "FAIL", " viewport_sizes=", scales.size(),
 		" changed_frames=", moving, " failures=", failures)
 	quit(int(failures > 0))

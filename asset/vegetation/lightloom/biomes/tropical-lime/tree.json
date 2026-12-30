@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-lime",
   "native_size": [
-    20,
-    20
+    22,
+    21
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    9,
-    20
+    11,
+    21
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-lime/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-lime/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "7ab72b1d8938f8100cc07920f9d9d4c1423b52c154299b25ded14bb99bacaf73",
-  "native_rgba_sha256": "0a75bdfc2b322f2f55071e668f61c9000e0f4c12448e031d090c6de9b417f5ca",
+  "source_sha256": "3b5acd506a551f93d9ad46390984695764a4eca4408d40e217237ef44b892555",
+  "native_rgba_sha256": "15b422802b50a40c3868d796929fbb662fa1fa035d484173be320e728c3bedf9",
   "daylight_pigment": true
 }

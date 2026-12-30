@@ -3,15 +3,15 @@
   "id": "biome:palm-lagoon",
   "native_size": [
     30,
-    40
+    47
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    18,
-    40
+    11,
+    47
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-lagoon/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-lagoon/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "741bacbff15e3a7df43345eacbdfe9972b8327cdd2b5b821b930dc0ecacf53f5",
-  "native_rgba_sha256": "bf312222ef15a2c7e3fbce40d843d54376c16cbfad3b6dbd58f6d55802886409",
+  "source_sha256": "5654a386ece807d8d7545a58598538caf384074f36acad1d82b4a83779f18ce0",
+  "native_rgba_sha256": "5917e8ba1d0da0f97c29466aedd9dd0afd7bf49a73fa269dc1f2246d1c07e840",
   "daylight_pigment": true
 }

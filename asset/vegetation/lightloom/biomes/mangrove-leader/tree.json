@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:mangrove-leader",
   "native_size": [
-    28,
-    19
+    16,
+    18
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    15,
-    19
+    7,
+    18
   ],
   "art": "res://asset/vegetation/lightloom/biomes/mangrove-leader/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/mangrove-leader/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "386af87c7f081b270589fe927a2b5dab81addb5d4851b78df739b20b948ac8c7",
-  "native_rgba_sha256": "642357505abefebb0fe08e759dbf8aef47c963c4681e4056eb775dcc0b820f90",
+  "source_sha256": "2463d3356805f121359bbaeaffbaa2fd66c70a0e223e216d45fda23bd3a14a81",
+  "native_rgba_sha256": "5f98d2cd71938b72ecd2780921a2ca4e44546e0cb55975b8f67f3e3c4bf884e3",
   "daylight_pigment": true
 }

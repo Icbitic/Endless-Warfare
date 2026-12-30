@@ -34,8 +34,7 @@ static func _quad(uv: Vector2, region: Vector4) -> ArrayMesh:
 	return surface
 
 func configure(source: ShaderMaterial, visuals: TileVisuals) -> void:
-	# Match ordinary chunk installation. Rebuilding uniforms through get/set
-	# reinterprets Color values and changes the water key's colour space.
+	# Inherit the terrain atlas and its linear water key together.
 	_paint = source.duplicate() as ShaderMaterial
 	_paint.set_shader_parameter("water_backdrop",true)
 	_paint.set_shader_parameter("water_backdrop_extent",float(_world_size*WorldTypes.CELL_SIZE))

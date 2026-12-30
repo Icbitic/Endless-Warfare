@@ -3,7 +3,7 @@ extends RefCounted
 
 # Independent stage seeds and explicit settings make new maps reproducible.
 # Settings and stable material IDs are independent of artwork atlas groups.
-const VERSION = 56
+const VERSION = 60
 const DEFAULTS = {
 	"pond_density": 1.0,
 	"mud_density": 1.0,
@@ -36,12 +36,6 @@ func snapshot() -> Dictionary:
 	for key in DEFAULTS:
 		result[key] = get(key)
 	return result
-
-func copy() -> TerrainGenerationProfile:
-	return from_dictionary(snapshot())
-
-func clearing_radius(size: int) -> int:
-	return mini(starting_clearance, maxi(2, size / 6))
 
 static func from_dictionary(value: Variant) -> TerrainGenerationProfile:
 	if not value is Dictionary:

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-round",
   "native_size": [
-    28,
-    39
+    16,
+    35
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    12,
-    38
+    8,
+    35
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-round/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-round/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "f0801627b975c58e7a422a04ab78e5c9ad4e00e9de8b1efe0e3fadf62b48188b",
-  "native_rgba_sha256": "e116a791844e6b055c188ec364cd0d7fb337374bf03045ba3101b87138f832fe",
+  "source_sha256": "ed1a01ab42f2eed87b317db3632b371f815c1451881e6245b44ad4cede24f14a",
+  "native_rgba_sha256": "847beaeb743770439664e0c1984f764d9ec92297eaf68f57b6fe49dd43c32944",
   "daylight_pigment": true
 }

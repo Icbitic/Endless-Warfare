@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-pommel",
   "native_size": [
-    18,
-    19
+    22,
+    22
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    8,
-    19
+    11,
+    22
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-pommel/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-pommel/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "6dbe35a97b35e59f3f13c5473675c48097969cb90bfcb1a1759db8d3bf063284",
-  "native_rgba_sha256": "2ef9bc7eaf0db92ff34a1cd826fb8f87112db8826f2c5489a1cafd9d4065d8e7",
+  "source_sha256": "9264d4eb9dd3a10004feaa328a4a050be542945cfcbaeda584825314b8b07ad7",
+  "native_rgba_sha256": "5687b86b34494a6939c07a4ec79995effb05328c8113790dab33236311c9073a",
   "daylight_pigment": true
 }

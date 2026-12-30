@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-guava",
   "native_size": [
-    38,
-    26
+    42,
+    39
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    17,
-    26
+    20,
+    39
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-guava/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-guava/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "335449168a6f1d2cbd2c276515aaa2a25b9b8a6d5e108bbfb544eb1fd344f9c6",
-  "native_rgba_sha256": "d5123817cbb1e8b172a78920010d4bc2862f2d220339592ffe584ea33e300c5b",
+  "source_sha256": "9059788c5000b637af01ebc2edaa36e4c38608d6abd85916b7cb3be5d73ac74f",
+  "native_rgba_sha256": "f31dde45e8d730d48a19ebddcb99204098215359eaf2b783cb2b94383090638b",
   "daylight_pigment": true
 }

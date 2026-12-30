@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-twin",
   "native_size": [
-    46,
-    51
+    40,
+    45
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    22,
-    51
+    20,
+    45
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-twin/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-twin/geometry.json",
@@ -30,7 +30,7 @@
       -52
     ]
   },
-  "source_sha256": "b4c388c56825e6bde9ba706c5eb8e1fbc84873f32e41957b0a69260662447408",
-  "native_rgba_sha256": "9b2a2471487340e67eba8c956577e4d62d41fef0c710b5067f10c08d1f993298",
+  "source_sha256": "e49fd8c61d8bdd56a1fd39f6428c55c96c731d034e20626ab893ac3bb540bcd0",
+  "native_rgba_sha256": "6a0fdbb02652ddbb17ebc8bd53e3f042236fa585e75804610d3e39532dc6886a",
   "daylight_pigment": true
 }

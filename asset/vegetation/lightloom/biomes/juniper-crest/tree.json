@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:juniper-crest",
   "native_size": [
-    26,
-    19
+    28,
+    22
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     14,
-    19
+    22
   ],
   "art": "res://asset/vegetation/lightloom/biomes/juniper-crest/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/juniper-crest/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "eafad99d10e733dbe24759d87a351d1ec5088ba8474c24903e5b6cfb4d2664e7",
-  "native_rgba_sha256": "68351631d29bc5d74ddb48bbbeeffc73ec54b124f4b4df6bd83827440a403f89",
+  "source_sha256": "8e466a76de5ac5b7035075dfd416b1565e4d92d39f1b673639226fa103d05530",
+  "native_rgba_sha256": "3b18f5ff140b8228c1951640c29d03dc5302c0c9b052d7494a7e0eedcf708b13",
   "daylight_pigment": true
 }

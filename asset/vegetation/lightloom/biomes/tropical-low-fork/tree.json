@@ -3,15 +3,15 @@
   "id": "biome:tropical-low-fork",
   "native_size": [
     28,
-    20
+    18
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    15,
-    20
+    13,
+    18
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-low-fork/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-low-fork/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "c9ac951cf5d97fd804dc85a4d95cc11009353bd0e746f3ec1203e57da084baa0",
-  "native_rgba_sha256": "7ccd82e53ce474b70e3117368bd8e1e36ee86dcdf89c0e8713bbb836c344387c",
+  "source_sha256": "5293d60cf0ee345ce1806e205070e5b669c1d0aac1ed7637a65db219a4439522",
+  "native_rgba_sha256": "c947d4a41d53e67ea5799c8d157c16b979da3180f03ce42843ea0196cfb7a7f2",
   "daylight_pigment": true
 }

@@ -37,12 +37,12 @@ func collect(chunks: Dictionary, window: Rect2) -> Dictionary:
 	return ChunkMeshBuffer.tree_shadow_instances(sources, origins, _extents, window, _slope)
 
 static func supports(part: Dictionary, buffer: PackedFloat32Array) -> bool:
-	if part.role != "trunk_shadow" and (part.role != "shadow" or part.material.shader != CROWN_SHADER):
+	if part.role != "shadow" or part.material.shader != CROWN_SHADER:
 		return false
 	if part.shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY or not part.has("caster_arrays"):
 		return false
 	var mesh = part.mesh as ArrayMesh
-	var channels = Mesh.ARRAY_FORMAT_INDEX | Mesh.ARRAY_FORMAT_NORMAL
+	var channels = Mesh.ARRAY_FORMAT_INDEX
 	if mesh == null or mesh.get_surface_count() != 1 or (mesh.surface_get_format(0) & channels) != channels:
 		return false
 	# Every instance must see the same light direction in its local space.

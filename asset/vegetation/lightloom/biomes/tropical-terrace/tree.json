@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-terrace",
   "native_size": [
-    32,
-    38
+    24,
+    33
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    15,
-    38
+    12,
+    33
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-terrace/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-terrace/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "ae735431c85d3320b9a247f00e20f3bd6c5dfd436f7ff0ad53fcb918d160a643",
-  "native_rgba_sha256": "6700b679f82dc78c91b7dc22b61ca43d6e02a4c998fd5a0e59cce621e7e596c4",
+  "source_sha256": "4b084a961106e4271d39b4bc83bd6aa16d2c0899a16c32e9a4aecf998d81c2be",
+  "native_rgba_sha256": "df0aeee2013c44a1a0287e4262cc72e0297cd2f384f1c43b39714d58ed2c8f2c",
   "daylight_pigment": true
 }

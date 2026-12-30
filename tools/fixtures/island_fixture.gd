@@ -14,6 +14,11 @@ static func create_biome(seed_value: int, latitude: float, longitude: float = 0.
 static func survey(latitude: float = 45.0, longitude: float = 0.0, geographic: bool = false) -> Dictionary:
 	return _create(99, null, false, latitude, longitude, geographic, 2)
 
+# The bank at (177, 201) and the high view at (187, 210) need the same
+# island even if its first habitable site is no longer a village.
+static func woodland_coast() -> Dictionary:
+	return at_index(99, 1, 45.0, false)
+
 # A fixed production site for camera comparisons and roof checks.
 static func woodland_ruin() -> Dictionary:
 	return at_index(1, 10, 45.0, false)
@@ -21,16 +26,23 @@ static func woodland_ruin() -> Dictionary:
 static func at_index(seed_value: int, index: int, latitude: float, geographic: bool = true) -> Dictionary:
 	return _create(seed_value, null, false, latitude, 0.0, geographic, index)
 
-static func _create(seed_value: int, settings: TerrainGenerationProfile, with_ruins: bool, latitude: float, longitude: float, geographic: bool, index: int = -1) -> Dictionary:
+# A real address keeps both the island's original environment and its
+# neighbours' influence. Use this to review distant regional architecture.
+static func in_region(seed_value: int, address: Vector2i, index: int) -> Dictionary:
+	return _create(seed_value, null, false, 0, 0, true, index, address)
+
+static func _create(seed_value: int, settings: TerrainGenerationProfile, with_ruins: bool, latitude: float, longitude: float, geographic: bool, index: int = -1, address: Variant = null) -> Dictionary:
 	var center = WorldGeography.cell_at(longitude,latitude)
-	var file = snapshot(seed_value,[str(index),str(center.x),str(center.y),"1" if with_ruins else "0"])
+	var args := [str(index), str(center.x), str(center.y), "1" if with_ruins else "0"]
+	if address != null: args.append_array([str(address.x), str(address.y)])
+	var file = snapshot(seed_value, args)
 	if not file: return {"error":ERR_CANT_CREATE}
 	var data = JSON.parse_string(file.get_buffer(file.get_32()).get_string_from_utf8())
 	var size = int(data.size)
 	var world = WorldData.new(size,int(data.seed))
 	world.climate_seed = seed_value
 	world.climate_enabled = geographic
-	world.climate_offset = center - Vector2i.ONE*(size/2)
+	world.climate_offset = Vector2i(data.origin[0], data.origin[1]) if address != null else center - Vector2i.ONE*(size/2)
 	world.island_survey = file.get_buffer(size*size*4).to_float32_array()
 	world.generation_info = {"profile":(settings if settings else TerrainGenerationProfile.new()).snapshot(),
 		"version":TerrainGenerationProfile.VERSION, "start":data.start}
@@ -39,6 +51,10 @@ static func _create(seed_value: int, settings: TerrainGenerationProfile, with_ru
 		# Finite art-review scenes carry a separate, complete water survey.
 		# Preserve their land-only relief and local decoration seed.
 		var chunk = ChunkCodec.unpack(file.get_buffer(file.get_32()))
+		if chunk == null:
+			push_error("Invalid terrain chunk %s on seed %d, island %d" % [coords, seed_value, index])
+			DirAccess.remove_absolute(file.get_path_absolute())
+			return {"error":ERR_INVALID_DATA}
 		chunk.landform_height = chunk.elevation
 		chunk.elevation = PackedFloat32Array()
 		world.chunks[coords] = chunk

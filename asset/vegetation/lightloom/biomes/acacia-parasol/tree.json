@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:acacia-parasol",
   "native_size": [
-    42,
-    23
+    52,
+    20
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    21,
-    23
+    25,
+    20
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-parasol/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia-parasol/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "ecfb119cfadb903a0908833fb2f16b859b383de64857bd711f2a8ecd48a7f64d",
-  "native_rgba_sha256": "34aeadc35f5889b34320f4a4440d17cb554cbc672988d59949aaf0f2626b5a92",
+  "source_sha256": "2d807b4ac668a004c4a60f87f3a90d2e79827c6ea15e6709cfe10babe63a42b1",
+  "native_rgba_sha256": "609b7d1cd957334d9f53e74db139f1a1a2171abb954e85124d3fb40d77274661",
   "daylight_pigment": true
 }

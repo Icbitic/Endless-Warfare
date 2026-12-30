@@ -13,6 +13,7 @@ const RISE = {
 	P.CHAIR: 5, P.KEG: 8, P.WOOD: 4, P.BOWLS: 5, P.ANVIL: 5, P.FORGE: 6,
 	P.WHEAT: 5, P.GRINDSTONE: 3, P.TACKLE: 1, P.WHEEL: 2, P.SLATE: 7, P.RUINED: 1,
 	P.DOOR: 10, P.SIDE_DOOR: 10, P.JAMB: 1, P.SIDE_JAMB: 1, P.COLD_STOVE: 8,
+	P.HALL: 7, P.WORKSHOP: 6, P.REMAINS: 5, P.THRESHOLD: 0, P.HALL_LEFT: 6, P.HALL_RIGHT: 6,
 }
 
 var surface: Image
@@ -32,6 +33,7 @@ func _init(ink: Image, index: int) -> void:
 			if ink.get_pixel(x, y).a < .99: continue
 			var pixel = Rect2i(x, y, 1, 1)
 			full = full.merge(pixel) if full.has_area() else pixel
+	if kind >= P.HALL: full = Rect2i(1, 0, 14, 15)
 	var base = full.end.y
 	var top = full.position.y + rise
 	var solids = [_box(full.position.x + 1, top, full.size.x - 2, maxi(1, base - top - 1), rise)]
@@ -46,7 +48,7 @@ func _init(ink: Image, index: int) -> void:
 	caster = ShadowCasterProfile.new({"anchor":[0,0], "parts":solids})
 	for y in range(full.position.y, full.end.y):
 		for x in range(full.position.x, full.end.x):
-			if ink.get_pixel(x,y).a < .99: continue
+			if kind < P.HALL and ink.get_pixel(x,y).a < .99: continue
 			var u = x - full.position.x
 			var v = y - full.position.y
 			var h = minf(float(rise), float(base - y) - 0.5)

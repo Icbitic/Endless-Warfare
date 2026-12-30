@@ -5,6 +5,7 @@ extends RefCounted
 # blocks a route, or needs a node. Indices are stable on the chunk wire.
 const CELLS = WorldTypes.CHUNK_SIZE * WorldTypes.CHUNK_SIZE
 enum Finish { NONE, LIMESTONE, TIMBER, TERRACOTTA, SLATE, DRIFTWOOD, FIELDSTONE }
+const FIRST_REGIONAL = Finish.FIELDSTONE + 1
 const EMPTY = 0
 const YARD = 1
 # Centre and half size of the luminous panes or coals in native texels.
@@ -20,7 +21,7 @@ const LIGHT_WELLS = {
 # Keep snow above the timber beams and the goods under an awning dry.
 const EAVES = {
 	"well": 14, "stall": 25, "thatch": 26, "storm-bell": 12, "wood-shed": 21,
-	"baker-stall": 22, "cloth-stall": 12, "fruit-stall": 12, "palm-stall": 28, "potter-stall": 24,
+	"baker-stall": 22, "cloth-stall": 12, "fruit-stall": 12, "cloth-awning": 25, "torn-canopy": 31, "palm-stall": 28, "potter-stall": 24,
 }
 
 # Raised surfaces leave their feet in shadow even without a canopy.
@@ -28,6 +29,8 @@ const RAISED = [
 	"bench", "seat", "sawhorse", "trestle", "cart", "anvil", "table", "shelf", "stool", "casks",
 	"hand-pump", "barrow", "cider-press", "copper-still", "saw-frame", "plane-bench", "baking-table",
 	"stone-lantern", "post-bell", "bread-oven", "stove", "forge", "kiln", "herbarium",
+	"ore-cart", "apple-tree", "pear-tree", "sluice", "market-scales", "wrecked-beacon", "old-growth",
+	"grape-vine", "sun-gate", "torn-canopy", "hoist",
 ]
 
 const FIXTURES = [
@@ -76,17 +79,26 @@ enum Part {
 	CHAIR, KEG, WOOD, BOWLS,
 	ANVIL, FORGE, WHEAT, GRINDSTONE, TACKLE, WHEEL, SLATE, RUINED,
 	DOOR, SIDE_DOOR, JAMB, SIDE_JAMB, COLD_STOVE,
+	HALL, WORKSHOP, REMAINS, THRESHOLD, HALL_LEFT, HALL_RIGHT,
 }
 
 # The original exterior and interior ranges are both part of saved chunks.
 # More outdoor drawings occupy the unused tail of the same byte. A landmark
 # has no floor, collision tile, room light or simulation layer.
+# A window belongs to its wall tile, never to a freestanding prop.
+const CASEMENT = 207
 const LANDMARK = 208
 const LANDMARKS = [
 	"travertine", "mudpot", "salt-crust", "hoodoo", "scree",
 	"pillow-lava", "erratic", "ice-lens", "fossil",
 	"tree-fern", "buttress", "bromeliad", "yucca", "prickly-pear",
 	"aloe-bloom", "bracket-stump", "thorn-rose", "cloudberry-mound",
+	"adit", "ore-cart", "copper-lode", "apple-tree", "pear-tree",
+	"sluice", "sun-shrine", "windthrow", "market-scales",
+	"quarry-face", "hot-spring", "basalt-spires", "old-growth", "broken-snag",
+	"wrecked-beacon", "guardian", "cloth-awning", "fruit-crate",
+	"ore-chute", "mill-wheel", "grape-vine", "fallen-mill", "sulphur",
+	"sun-gate", "hollow-root", "torn-canopy", "hoist", "rice", "barley",
 ]
 
 static func indoor(id: int) -> bool:
@@ -105,6 +117,21 @@ static func visible(id: int) -> bool:
 	var kind := exterior(id)
 	return not kind.is_empty() and not kind in RETIRED
 
+# One outlet per fixture. Sound and the broken ripples use the same
+# neighboring cell, including when the far bank is in the next chunk.
+const FLOW_STEPS = [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]
+
+static func water_outlet(world: WorldData, cell: Vector2i) -> int:
+	if world.get_cell(cell.x, cell.y, WorldTypes.Layer.WALL) >= 0: return -1
+	for i in FLOW_STEPS.size():
+		var p: Vector2i = cell + FLOW_STEPS[i]
+		# WorldData returns ocean at missing chunks. There is no visible
+		# channel there until the stream supplies an actual water cell.
+		if not world.chunks.has(WorldData.chunk_at(p)): continue
+		if world.get_cell(p.x, p.y, WorldTypes.Layer.TERRAIN) == WorldTypes.Tile.WATER:
+			return i
+	return -1
+
 static func other_half(id: int) -> Vector2i:
 	var part = id - INTERIOR
 	if part < 0 or part >= Part.STOVE: return Vector2i.ZERO
@@ -115,8 +142,11 @@ static func valid(field: Variant) -> bool:
 	if not field is PackedByteArray or field.size() != CELLS * 2: return false
 	for i in range(CELLS):
 		var fixture = field[i + CELLS]
-		if field[i] >= Finish.size(): return false
+		if field[i] >= FIRST_REGIONAL + BuiltinContent.REGIONAL_MUSIC.size(): return false
 		if fixture < FIXTURES.size(): continue
-		if indoor(fixture) and field[i] != 0: continue
+		if fixture == CASEMENT and field[i] != 0: continue
+		if indoor(fixture):
+			if field[i] < (FIRST_REGIONAL if fixture >= INTERIOR + Part.HALL else 1): return false
+			continue
 		if fixture < LANDMARK or fixture >= LANDMARK + LANDMARKS.size() or field[i] != 0: return false
 	return true

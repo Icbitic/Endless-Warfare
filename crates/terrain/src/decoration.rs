@@ -9,17 +9,45 @@ use crate::{
     world::{Cell, EMPTY},
 };
 use glam::{IVec2, Vec2};
-use std::f64::consts::{PI, TAU};
+use std::{
+    borrow::Cow,
+    f64::consts::{PI, TAU},
+};
 
 pub struct Paint {
+    pub tradition: u8,
     pub cells: Vec<Cell>,
     pub sites: Vec<sites::Site>,
+    // Only an island with actual earthworks needs an alternate height field.
+    earthworks: Option<Vec<f32>>,
 }
+#[derive(Clone, Copy)]
+pub(crate) enum Pass {
+    Survey,
+    Original,
+    Ports,
+    Regional,
+    Settled, // Generation 59, before the second building phase.
+    Current,
+    Exhibit(&'static str),
+}
+impl Pass {
+    // Chart surveys run the same search as newly visited islands.
+    pub(crate) fn streets(self) -> bool {
+        matches!(self, Self::Settled | Self::Current | Self::Survey)
+    }
+    fn districts(self) -> bool {
+        self.streets() || matches!(self, Self::Regional)
+    }
+}
+
 pub struct Terrain<'a> {
+    pub(crate) pass: Pass,
     pub seed: i64,
+    pub(crate) history: Option<crate::stories::History>,
     pub island: &'a Island,
     pub side: i32,
-    pub h: &'a [f32],
+    pub h: Cow<'a, [f32]>,
     pub ocean: &'a [u8],
     pub coast: Vec<u8>,
     pub pool: Vec<u8>,
@@ -34,11 +62,12 @@ pub struct Climate {
     pub band: u8,
     pub wet: f64,
     pub forest: f64,
+    pub(crate) period: i32,
 }
 impl Climate {
     pub fn at(p: IVec2, seed: i64) -> Self {
-        let lat = -p.y as f64 / 98304. * 90.;
-        let angle = p.x as f64 / 786432. * TAU;
+        let lat = -p.y as f64 / crate::region::HALF_HEIGHT as f64 * 90.;
+        let angle = p.x as f64 / crate::region::CIRCUMFERENCE as f64 * TAU;
         let phase = seed.rem_euclid(997) as f64 / 997. * TAU;
         let wet =
             (0.61 + (lat * PI / 30.).cos() * 0.19 + (angle * 5. + phase + lat * 0.04).sin() * 0.16)
@@ -52,32 +81,44 @@ impl Climate {
             band: [15., 35., 55., 70.].partition_point(|&v| v <= lat.abs()) as u8,
             wet,
             forest,
+            period: crate::region::CIRCUMFERENCE,
         }
     }
 }
 impl Paint {
     pub fn new(seed: i64, a: &Island, h: &[f32], ocean: &[u8]) -> Self {
-        Self::build(seed, a, h, ocean, true, None)
+        Self::build(seed, a, h, ocean, Pass::Current)
     }
     pub fn survey(seed: i64, a: &Island, h: &[f32], ocean: &[u8]) -> Vec<sites::Site> {
-        Self::build(seed, a, h, ocean, false, None).sites
+        Self::build(seed, a, h, ocean, Pass::Survey).sites
     }
-    pub(crate) fn build(
-        seed: i64,
-        a: &Island,
-        h: &[f32],
-        ocean: &[u8],
-        complete: bool,
-        exhibit: Option<&'static str>,
-    ) -> Self {
+    pub fn heights<'a>(&'a self, base: &'a [f32]) -> &'a [f32] {
+        self.earthworks.as_deref().unwrap_or(base)
+    }
+    pub(crate) fn bytes(&self) -> usize {
+        self.cells.len() * 9 + self.earthworks.as_ref().map_or(0, |v| v.len() * 4)
+    }
+    pub(crate) fn build(seed: i64, a: &Island, h: &[f32], ocean: &[u8], pass: Pass) -> Self {
         let side = a.side;
         let n = h.len();
         let dry: Vec<_> = (0..n).filter(|&i| h[i] > 0.).collect();
+        let pos = a.origin + IVec2::splat(side / 2);
+        let climate = if matches!(pass, Pass::Original) {
+            // Preserve both the climate band and the district noise lattice
+            // of an already occupied island after expanding the chart.
+            let mut original = Climate::at(pos * 2, seed);
+            original.period /= 2;
+            original
+        } else {
+            Climate::at(pos, seed)
+        };
         let mut t = Terrain {
+            pass,
+            history: None,
             seed,
             island: a,
             side,
-            h,
+            h: Cow::Borrowed(h),
             ocean,
             dry,
             coast: vec![255; n],
@@ -86,19 +127,64 @@ impl Paint {
             center: a.home - a.origin,
             cells: vec![EMPTY; n],
             clear: if a.domain > 0 { 12 } else { 0 },
-            climate: Climate::at(a.origin + IVec2::splat(side / 2), seed),
+            climate,
         };
-        t.banks();
+        t.bank_distance(true);
+        t.bank_distance(false);
         t.soil();
-        let sites = match exhibit {
-            Some(name) => vec![sites::exhibit(&mut t, name)],
-            None => sites::place(&mut t),
+        let regional = matches!(pass, Pass::Regional | Pass::Settled | Pass::Current);
+        let survey = pass.districts();
+        let capacity = if survey {
+            sites::capacity(&t)
+        } else {
+            sites::Settlement::Permanent
         };
-        if complete {
-            crate::forest::plant(&mut t);
+        let sites = match pass {
+            Pass::Exhibit(name) => vec![sites::exhibit(&mut t, name)],
+            _ => sites::place(&mut t, capacity, survey),
+        };
+        if regional || matches!(pass, Pass::Ports) {
+            // Seasonal camps leave no quays, old temples or work districts.
+            let settled = matches!(pass, Pass::Ports)
+                || (capacity == sites::Settlement::Permanent
+                    && sites.iter().any(|site| site.kind != "camp"));
+            if settled && regional {
+                crate::traditions::furnish(&mut t, &sites);
+            }
+            crate::stories::place(&mut t, if settled { &sites } else { &[] }, regional);
+            if !settled {
+                t.history.get_or_insert(crate::stories::History::Wild);
+            } else if regional {
+                sites::fields::plant(&mut t, &sites);
+                if pass.streets() {
+                    sites::settle(&mut t, &sites);
+                }
+            }
+            if matches!(t.h, Cow::Owned(_)) {
+                // Ponds and channels must influence the same bank distances and
+                // growth exclusions as a natural lake. No new ocean is carved.
+                t.dry.retain(|&i| t.h[i] > 0.);
+                t.pool.fill(255);
+                t.bank_distance(false);
+            }
+            if matches!(pass, Pass::Ports) {
+                crate::traditions::prior_furnish(&mut t, &sites);
+            }
+        }
+        if !matches!(pass, Pass::Survey) {
+            crate::forest::plant(&mut t, regional && !sites.is_empty());
             sites::details(&mut t);
         }
         Self {
+            tradition: if regional && sites.is_empty() {
+                0
+            } else {
+                a.traditions[0]
+            },
+            earthworks: match t.h {
+                Cow::Owned(v) => Some(v),
+                _ => None,
+            },
             cells: t.cells,
             sites,
         }
@@ -108,29 +194,37 @@ impl Terrain<'_> {
     pub fn noise(&self, k: i32, scale: f32, octaves: i32) -> Noise {
         Noise::new(stage(self.island.seed, k), scale, octaves)
     }
-    fn banks(&mut self) {
-        for (marine, dist, limit) in [(true, &mut self.coast, 12), (false, &mut self.pool, 10)] {
-            let mut queue = vec![];
-            for &i in &self.dry {
-                if neighbors(i, self.side)
-                    .any(|j| self.h[j] <= 0. && (self.ocean[j] != 0) == marine)
-                {
-                    dist[i] = 0;
-                    queue.push(i);
-                }
+    pub(crate) fn flood(&mut self, i: usize, depth: f32, fixture: u8) {
+        debug_assert!(self.cells[i][8] <= 1 && depth > 0.);
+        self.h.to_mut()[i] = -depth;
+        self.cells[i] = EMPTY;
+        self.cells[i][8] = fixture;
+    }
+
+    fn bank_distance(&mut self, marine: bool) {
+        let (dist, limit) = if marine {
+            (&mut self.coast, 12)
+        } else {
+            (&mut self.pool, 10)
+        };
+        let mut queue = vec![];
+        for &i in &self.dry {
+            if neighbors(i, self.side).any(|j| self.h[j] <= 0. && (self.ocean[j] != 0) == marine) {
+                dist[i] = 0;
+                queue.push(i);
             }
-            let mut cursor = 0;
-            while cursor < queue.len() {
-                let i = queue[cursor];
-                cursor += 1;
-                if dist[i] >= limit {
-                    break;
-                }
-                for j in neighbors(i, self.side) {
-                    if self.h[j] > 0. && dist[j] == 255 {
-                        dist[j] = dist[i] + 1;
-                        queue.push(j)
-                    }
+        }
+        let mut cursor = 0;
+        while cursor < queue.len() {
+            let i = queue[cursor];
+            cursor += 1;
+            if dist[i] >= limit {
+                break;
+            }
+            for j in neighbors(i, self.side) {
+                if self.h[j] > 0. && dist[j] == 255 {
+                    dist[j] = dist[i] + 1;
+                    queue.push(j)
                 }
             }
         }
@@ -209,7 +303,7 @@ impl Terrain<'_> {
             if self.coast[i] != 0 {
                 continue;
             }
-            let grade = survey(p, s, self.h);
+            let grade = survey(p, s, &self.h);
             if grade <= 0. || self.pool[i] <= 2 {
                 cliff[i] = true;
                 continue;

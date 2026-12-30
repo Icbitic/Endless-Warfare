@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-mound",
   "native_size": [
-    22,
-    20
+    20,
+    17
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    11,
-    19
+    10,
+    17
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-mound/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-mound/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "bebf76f66eeb2903ea5bafe92c2140ff197ec8d1b83e712086aa2ff0a8904737",
-  "native_rgba_sha256": "cb4350826038f16ebe2ca1764868f59f9290020aafa8b2375d8d600349373742",
+  "source_sha256": "ce935e6103cd1ef20baed84af085d7788364aefc73169682f8ab7708d4c727a1",
+  "native_rgba_sha256": "800c5e05c5ccb677f44513469e1791ad97eeed1d4fcf5d4cd2b2e3bff05d3789",
   "daylight_pigment": true
 }

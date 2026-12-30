@@ -4,8 +4,8 @@ extends RefCounted
 # A cylindrical address space. Native cells remain square and islands flat.
 # Multiples of the regional planning span, chunk size and noise periods keep
 # storage, coarse maps and the seam on the same lattice.
-const CIRCUMFERENCE = 786432 # 32 regional columns; 98,304 native pixels per region.
-const HALF_HEIGHT = 98304
+const CIRCUMFERENCE = 1572864 # 128 spatial buckets, one metre per cell.
+const HALF_HEIGHT = 196608
 const MAX_LATITUDE = 90.0
 const DAY_SECONDS = 1200.0
 const YEAR_DAYS = 96.0
@@ -72,7 +72,3 @@ static func wrapped_windows(area: Rect2i) -> Array[Dictionary]:
 static func valid_cell(value: Variant) -> bool:
 	if not DataChecks.pair(value,-CIRCUMFERENCE/2,CIRCUMFERENCE/2-1,true): return false
 	return value[1] >= -HALF_HEIGHT and value[1] < HALF_HEIGHT
-
-static func valid_chunk(value: Variant) -> bool:
-	if not GameProtocol.chunk_coords(value): return false
-	return valid_cell([int(value[0])*32,int(value[1])*32])

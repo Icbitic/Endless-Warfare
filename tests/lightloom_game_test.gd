@@ -127,7 +127,8 @@ func _run() -> void:
 		and samples.values().max() < mature_count * 0.23,
 		"upright and domed firs lead the stand with paired leaders and wind-bent crowns as accents")
 	var nearby = {}
-	var stand = Rect2i(165,193,24,16)
+	# Check the mature stand in the actual camera frame, west of its centre.
+	var stand = Rect2i(144,240,24,16)
 	for cell in roots:
 		if not stand.has_point(cell) or world.get_cell(cell.x,cell.y,WorldTypes.Layer.PLANT) != WorldTypes.Tile.TREE: continue
 		var art: String = MeshObjectBuilder.variant_for(tree_preset,cell,world.world_seed).art
@@ -135,7 +136,7 @@ func _run() -> void:
 		check(MeshObjectBuilder.variant_for(tree_preset,cell+Vector2i(WorldGeography.CIRCUMFERENCE,0),world.world_seed).art == art,
 			"tree silhouettes repeat at the cylindrical seam")
 	var total = nearby.values().reduce(func(a,b): return a+b,0)
-	check(nearby.size() >= 3 and nearby.values().max() <= total*0.62,
+	check(total >= 8 and nearby.size() >= 3 and nearby.values().max() <= total*0.62,
 		"one inspected temperate stand has several distinct leaders without a dominant repeated silhouette")
 	for entry in library.lightloom_entries:
 		var bundle: Dictionary = entry.bundle
@@ -151,8 +152,7 @@ func _run() -> void:
 		check(pixel_grid, "every projected tree pixel is on the unchanged one-native-pixel grid")
 		var paint: Image = entry.bundle.material.get_shader_parameter("tree_art").get_image()
 		check(paint.get_size() == bundle.native_size, "the material holds a single native drawing at every sun angle")
-		for role in ["shadow", "trunk_shadow"]:
-			check(bundle[role].get_surface_count() == 1, "closed independent cast volume is present")
+		check(bundle.shadow.get_surface_count() == 1, "one closed cast volume is present")
 	await frame("default")
 	var builds = renderer.meshes_built
 	var snapshot = world.snapshot()

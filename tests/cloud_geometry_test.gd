@@ -75,10 +75,24 @@ func _run() -> void:
 	layer.bind_seed(29)
 	for family in range(layer.instances.size()):
 		check(first[family] == layer.instances[family].buffer, "recreating a sky field preserves every instance input")
+	# At a frozen clock every root in the centre field is within bounds.
+	# Count actual draw instances, including re-selection on weather changes.
+	var sky = Rect2(Vector2.ZERO,Vector2.ONE*layer.period())
+	layer.set_parameter("animation_time", 0.0)
+	layer.set_parameter("cloud_sun_slope", Vector2.ZERO)
 	layer.set_parameter("cloud_active_instance_filter", true)
+	layer.sync_region(sky)
+	var original = layer.pose_cache
 	var filtered = 0
-	for batch in layer.instances: filtered += batch.instance_count
-	check(filtered > 0 and filtered < count, "current cloud coverage omits inactive roots from GPU submission")
+	for view in layer.fields[Vector2i.ZERO].get_children():
+		filtered += view.multimesh.visible_instance_count
+	check(filtered > 0 and filtered < count, "inactive roots are excluded from GPU submission")
+	layer.set_parameter("cloud_coverage", 1.0)
+	layer.sync_region(sky)
+	var full = 0
+	for view in layer.fields[Vector2i.ZERO].get_children():
+		full += view.multimesh.visible_instance_count
+	check(full == count and layer.pose_cache == original, "overcast restores all roots without rebuilding the sky")
 	var weather_period = float(CloudLayer.BASE_PERIOD / CloudLayer.SPACING / 2)
 	for point in [Vector2(0.25, 1.75), Vector2(-0.25, -1.5), Vector2(3.75, 0.5)]:
 		check(is_equal_approx(CloudLayer._weather(point, 29), CloudLayer._weather(point + Vector2(weather_period, -weather_period), 29)), "weather grouping has no field-boundary seam")

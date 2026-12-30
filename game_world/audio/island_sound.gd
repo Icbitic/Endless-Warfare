@@ -3,6 +3,8 @@ extends Node
 # Client only. Neither music choices nor audio preferences use the world RNG.
 const Listener = preload("res://game_world/audio/island_listener.gd")
 const MUSIC = {
+	"Orchard Steps": preload("res://asset/audio/music/orchard_steps.ogg"),
+	"Sounding Stone": preload("res://asset/audio/music/sounding_stone.ogg"),
 	"Folded Maps": preload("res://asset/audio/music/folded_maps.ogg"),
 	"Fernlight": preload("res://asset/audio/music/fernlight.ogg"),
 	"Tidepath": preload("res://asset/audio/music/tidepath.ogg"),
@@ -14,7 +16,31 @@ const MUSIC = {
 	"Lines of Latitude": preload("res://asset/audio/music/lines_of_latitude.ogg"),
 	"Windowglow": preload("res://asset/audio/music/windowglow.ogg"),
 }
+# Listen to the tradition of the current port only. A regional piece
+# supplements the ordinary set once per visit through the playlist.
+const REGIONAL = {
+	"rushes": {"title": "Painted Rushes", "stream": preload("res://asset/audio/music/painted_rushes.ogg")},
+	"indigo": {"title": "Indigo Afternoon", "stream": preload("res://asset/audio/music/indigo_afternoon.ogg")},
+	"bracken": {"title": "Bracken Under Snow", "stream": preload("res://asset/audio/music/bracken_under_snow.ogg")},
+	"lagoon": {"title": "When the Lagoon Rests", "stream": preload("res://asset/audio/music/when_the_lagoon_rests.ogg")},
+	"cypress": {"title": "Rain on Cypress", "stream": preload("res://asset/audio/music/rain_on_cypress.ogg")},
+	"highland": {"title": "Above the Terraces", "stream": preload("res://asset/audio/music/above_the_terraces.ogg")},
+	"lotus": {"title": "Market at Dusk", "stream": preload("res://asset/audio/music/market_at_dusk.ogg")},
+	"routes": {"title": "Awnings in the Sun", "stream": preload("res://asset/audio/music/awnings_in_the_sun.ogg")},
+	"steppe": {"title": "Under the Felt Sky", "stream": preload("res://asset/audio/music/under_the_felt_sky.ogg")},
+	"strings": {"title": "Windows on the Lane", "stream": preload("res://asset/audio/music/windows_on_the_lane.ogg")},
+	"forest": {"title": "Seeds in the Shade", "stream": preload("res://asset/audio/music/seeds_in_the_shade.ogg")},
+	"valley": {"title": "Road to the Orchard", "stream": preload("res://asset/audio/music/road_to_the_orchard.ogg")},
+}
 const PLACE = {
+	"cloth": preload("res://asset/audio/place/cloth.ogg"),
+	"sluice": preload("res://asset/audio/place/sluice.ogg"),
+	"paving": preload("res://asset/audio/place/paving.ogg"),
+	"runoff": preload("res://asset/audio/place/runoff.ogg"),
+	"vent": preload("res://asset/audio/place/vent.ogg"),
+	"cavern": preload("res://asset/audio/place/cavern.ogg"),
+	"timber": preload("res://asset/audio/place/timber.ogg"),
+	"chime": preload("res://asset/audio/place/chime.ogg"),
 	"canvas": preload("res://asset/audio/place/canvas.ogg"),
 	"eaves": preload("res://asset/audio/place/eaves.ogg"),
 	"hearth": preload("res://asset/audio/place/hearth.ogg"),
@@ -48,6 +74,7 @@ var _listen_at: Vector2i
 var _listen_revision := -1
 var _world_id := 0
 var _playlist: Array = []
+var _heard: Dictionary[String, bool] = {}
 var _gap := 1.25
 var _until_sample := 0.0
 var _focused := false
@@ -60,7 +87,7 @@ func _ready() -> void:
 	add_child(_music)
 	_music.finished.connect(_finished)
 	for key in PLACE: _beds[key] = _voice(PLACE[key])
-	for key in ["wash", "pond", "hearth", "spring", "canvas"]:
+	for key in ["wash", "pond", "hearth", "spring", "canvas"] + Listener.LOCAL_SOUNDS:
 		var index := AudioServer.get_bus_index(key)
 		_beds[key].bus = key
 		_panners[key] = AudioServer.get_bus_effect(index, 0)
@@ -150,31 +177,41 @@ func _opening_track() -> String:
 	if weather.rain >= 0.3: return "Blue Eaves"
 	if _renderer.environment.report.get("solar", {}).get("elevation", 90.0) < 20.0: return "Where the Pines End"
 	match _nearby.get("site", Listener.Site.OPEN):
+		Listener.Site.ORCHARD: return "Orchard Steps"
+		Listener.Site.STONE: return "Sounding Stone"
 		Listener.Site.CAMP: return "Folded Maps"
 		Listener.Site.VILLAGE: return "Open Shutters"
 		Listener.Site.RUIN: return "Clover in the Courtyard"
 	if _targets.get("wash", 0.0) > 0.3: return "Tidepath"
 	return "Fernlight"
 
-func _next_song() -> String:
+func _next_song(theme: String = _opening_track()) -> String:
 	var choices := _playlist.duplicate()
 	choices.erase(MUSIC.find_key(_music.stream))
-	var theme := _opening_track()
 	if theme in choices: return theme
 	if choices.size() == 1: return choices.front()
 	# Draw again if we land on a piece tied to a particular site,
 	# time, season or scale. The second draw can still pick the same piece.
 	var track: String = choices[_rng.randi_range(0, choices.size() - 1)]
-	if track in ["Folded Maps", "Clover in the Courtyard", "First Frost", "Where the Pines End", "Windowglow", "Lines of Latitude"]:
+	if track in ["Folded Maps", "Clover in the Courtyard", "First Frost", "Where the Pines End", "Windowglow", "Lines of Latitude", "Orchard Steps", "Sounding Stone"]:
 		if not _night(): choices.erase("Windowglow")
 		track = choices[_rng.randi_range(0, choices.size() - 1)]
 	return track
 
 func _start_song() -> void:
-	if _playlist.is_empty(): _playlist = MUSIC.keys()
-	now_playing = _next_song()
-	_playlist.erase(now_playing)
-	_music.stream = MUSIC[now_playing]
+	if _playlist.is_empty():
+		_playlist = MUSIC.keys()
+		_heard.clear()
+	var region: String = _nearby.get("music", "")
+	var theme := _opening_track()
+	if region in REGIONAL and not _heard.has(region) and theme in ["Folded Maps", "Open Shutters", "Fernlight", "Tidepath"]:
+		_heard[region] = true
+		now_playing = REGIONAL[region].title
+		_music.stream = REGIONAL[region].stream
+	else:
+		now_playing = _next_song(theme)
+		_playlist.erase(now_playing)
+		_music.stream = MUSIC[now_playing]
 	_music.volume_linear = 0.0
 	_music.play()
 
@@ -192,7 +229,7 @@ func _sample() -> void:
 		_listen_revision = world.revision
 		_world_id = world.get_instance_id()
 		_nearby = Listener.surroundings(world, center)
-	_targets = Listener.gains(_nearby, weather, ice, _renderer.overview_weight, _renderer.wind_strength)
+	_targets = Listener.gains(_nearby, weather, ice, _renderer.overview_weight, _renderer.wind_strength, climate.report)
 
 func _process(delta: float) -> void:
 	if not _renderer or not _renderer.world: return

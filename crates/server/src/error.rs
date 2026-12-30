@@ -72,7 +72,10 @@ pub fn pair(v: &Value) -> Result<[i32; 2]> {
 }
 pub fn cell(v: &Value) -> Result<[i32; 2]> {
     let [x, y] = pair(v)?;
-    if !(-393216..393216).contains(&x) || !(-98304..98304).contains(&y) {
+    use ew_terrain::region::{CIRCUMFERENCE, HALF_HEIGHT};
+    if !(-CIRCUMFERENCE / 2..CIRCUMFERENCE / 2).contains(&x)
+        || !(-HALF_HEIGHT..HALF_HEIGHT).contains(&y)
+    {
         return Err(Failure::invalid("Invalid cell"));
     }
     Ok([x, y])

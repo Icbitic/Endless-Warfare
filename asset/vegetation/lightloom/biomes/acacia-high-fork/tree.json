@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:acacia-high-fork",
   "native_size": [
-    36,
+    50,
     31
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    14,
+    24,
     31
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-high-fork/art.png",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "ffe83d4730eea21de7948858f083aa9e1641a2f972e2d608ff6e2817446eb8a7",
-  "native_rgba_sha256": "e89413e0b7494c7cf37d19d4165a8fb451d1abd324e2098b90661d598c6dc0a8",
+  "source_sha256": "aafe4e9c5eccfb8d1cbbaba9ad5961956d12df837ef4711b5a9491be5139a3eb",
+  "native_rgba_sha256": "6057cbfe33fce2ddc824930bf08810c618242fbd10e4701eb0e007f9660b0694",
   "daylight_pigment": true
 }

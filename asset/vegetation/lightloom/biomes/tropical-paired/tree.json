@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-paired",
   "native_size": [
-    40,
-    42
+    28,
+    35
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    20,
-    41
+    13,
+    35
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-paired/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-paired/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "64e0566fa0520d19f8e5be616b7bafe7dadf5cc4c4c3b69734eaaff04b3c1d72",
-  "native_rgba_sha256": "87a3f66b8a660bf5409680a7b294b6e92915911bd5b46c3952e99c9f584ed8fb",
+  "source_sha256": "dfc6aaadd4e1fb6a0b6c8856b36ff5beae9617b243cd5035108112de41df7d91",
+  "native_rgba_sha256": "4fb05f55602680b36368f9b36a100cb7935f00bdb6a0b75772178ebd1fbf62f8",
   "daylight_pigment": true
 }

@@ -20,7 +20,7 @@ var revision: int = 0
 var chunks: Dictionary[Vector2i, WorldChunkData] = {}
 var notifications_enabled: bool = true
 var climate_enabled: bool = false
-var climate_offset = Vector2i.ZERO
+var climate_offset := Vector2i.ZERO
 var climate_seed: int
 var _batch_depth: int = 0
 var _pending_changes: Dictionary[Vector2i, bool] = {}
@@ -132,23 +132,6 @@ func set_cell(x: int, y: int, layer: int, tile: int) -> Error:
 
 func has_cell(x: int, y: int, layer: int) -> bool:
 	return get_cell(x, y, layer) != -1
-
-func is_walkable(pos: Vector2i) -> bool:
-	var terrain = get_cell(pos.x, pos.y, WorldTypes.Layer.TERRAIN)
-	if not content.has_flag(terrain, ContentCatalog.Flag.WALKABLE):
-		var path = get_cell(pos.x, pos.y, WorldTypes.Layer.PATH)
-		if not content.has_flag(terrain, ContentCatalog.Flag.SUPPORTS_BRIDGES) or not content.has_flag(path, ContentCatalog.Flag.SPANS_WATER) or not content.has_flag(path, ContentCatalog.Flag.WALKABLE):
-			return false
-	for layer in range(1, WorldTypes.LAYER_COUNT):
-		if content.has_flag(get_cell(pos.x, pos.y, layer), ContentCatalog.Flag.BLOCKS_MOVEMENT):
-			return false
-	return true
-
-func is_clear(x: int, y: int) -> bool:
-	for layer in range(WorldTypes.Layer.PATH, WorldTypes.Layer.PLANT + 1):
-		if has_cell(x, y, layer):
-			return false
-	return true
 
 func begin_batch():
 	_batch_depth += 1

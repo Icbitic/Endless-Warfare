@@ -8,7 +8,10 @@ const SIDE = WorldTypes.CHUNK_SIZE
 # Every entry excludes wild growth. Only an open yard may carry a border.
 var clear: Dictionary[Vector2i, bool] = {}
 var interiors: Dictionary[Vector2i, int] = {}
+var casements: Array[Vector2i] = []
+var windows: Dictionary[Vector2i, int] = {}
 var furniture: Array[Dictionary] = []
+var furrows: Dictionary[Vector2i, bool] = {}
 
 # Share a single scan between soil, plant exclusions and render batches.
 # Use the same halo as wild detail so adjacent chunks see the same apron.
@@ -16,7 +19,8 @@ func _init(snapshot: WorldData, coords: Vector2i) -> void:
 	var sites: Dictionary[Vector2i, String] = {}
 	var bounds = Rect2i(coords * SIDE, Vector2i.ONE * SIDE).grow(WoodlandDetails.HALO)
 	for owner: Vector2i in snapshot.chunks:
-		var field: PackedByteArray = snapshot.chunks[owner].settlement
+		var chunk: WorldChunkData = snapshot.chunks[owner]
+		var field = chunk.settlement
 		if field.is_empty(): continue
 		var origin = owner * SIDE
 		var area = Rect2i(origin, Vector2i.ONE * SIDE).intersection(bounds)
@@ -27,11 +31,25 @@ func _init(snapshot: WorldData, coords: Vector2i) -> void:
 				if id == Art.EMPTY: continue
 				var cell = Vector2i(x, y)
 				clear[cell] = id == Art.YARD
+				if (id == Art.YARD or id >= Art.LANDMARK) and \
+					chunk.get_cell(cell - origin, L.FLOOR) == WorldTypes.Tile.TILLED_SOIL:
+					furrows[cell] = true
+				if id == Art.CASEMENT:
+					casements.append(cell)
+					continue
 				if not Art.visible(id): continue
 				if Art.indoor(id):
 					interiors[cell] = id - Art.INTERIOR
 					continue
 				var kind: String = Art.exterior(id)
+				# Neighbouring paddies ripen in patches. Keep the same rooted
+				# positions from the server for the green and ripe poses.
+				if kind == "rice" and chunk.get_cell(cell - origin, L.TERRAIN) == WorldTypes.Tile.WATER:
+					var stage := WorldTypes.coordinate_hash(WorldTypes.floor_div(cell.x, 6),
+						WorldTypes.floor_div(cell.y, 5), snapshot.world_seed + 274)
+					if stage % 5 < 2:
+						furniture.append({"cell": cell, "kind": "marsh-rush", "preset": "detail:marsh-rush"})
+						continue
 				furniture.append({"cell": cell, "kind": kind, "preset": "fixture:" + kind})
 				if snapshot.climate_enabled and field[start + x - Art.CELLS] == Art.Finish.NONE:
 					sites[cell] = kind
@@ -71,6 +89,19 @@ func joins_wall(cell: Vector2i, step: Vector2i) -> bool:
 	if step.y == 0 and step.x != 0: return part == P.DOOR or part == P.JAMB
 	if step.x == 0 and step.y != 0: return part == P.SIDE_DOOR or part == P.SIDE_JAMB
 	return false
+
+# Use the spare water byte for the current at a real intake. The halo
+# stores the same direction on either side of a chunk edge.
+func stamp_outlets(world: WorldData, origin: Vector2i, surface: PackedByteArray) -> void:
+	const STRIDE = SIDE + 2
+	for item in furniture:
+		if item.kind != "sluice" and item.kind != "mill-wheel": continue
+		var code := Art.water_outlet(world, item.cell)
+		if code < 0: continue
+		var point: Vector2i = item.cell + Art.FLOW_STEPS[code] - origin + Vector2i.ONE
+		if point.x < 0 or point.y < 0 or point.x >= STRIDE or point.y >= STRIDE: continue
+		var index := (point.x + point.y * STRIDE) * 4 + 3
+		surface[index] = maxi(surface[index], code + 1)
 
 # Wall and furniture templates share the solid instance batch. The first
 # tile owns both halves. Neighbours still stamp the full contact footprint.
@@ -189,6 +220,17 @@ const FRINGE = {
 # Let the taller plants emerge from the same pocket as the low leaves.
 # The back row sits at the flank, leaving the front of the drawing open.
 const COMPANIONS = {
+	"old-growth": ["mushrooms", "fern", "leaf-pile", "sapling"],
+	"hollow-root": ["moss-patch", "mushrooms", "fern", "leaf-mat"],
+	"apple-tree": ["clover", "short-grass", "leaf-pile", "wildflowers"],
+	"pear-tree": ["leafy-bush", "clover", "short-grass", "wildflowers"],
+	"grape-vine": ["clover", "short-grass", "leaf-pile", "wildflowers"],
+	"mill-wheel": ["reeds", "moss-patch", "pebbles", "reeds"],
+	"sluice": ["reeds", "moss-patch", "short-grass", "pebbles"],
+	"ore-chute": ["loose-stone", "gravel", "stones", "pebbles"],
+	"windthrow": ["leaf-mat", "dry-grass", "loose-stone", "pebbles"],
+	"sun-shrine": ["moss-patch", "wildflowers", "pebbles", "clover"],
+	"guardian": ["moss-patch", "moss-patch", "pebbles", "short-grass"],
 	"travertine": ["moss-patch","pebbles","reeds","loose-stone"],
 	"mudpot": ["loose-stone","gravel","pebbles","stones"],
 	"salt-crust": ["gravel","pebbles","dry-grass","loose-stone"],
@@ -231,7 +273,10 @@ func _plant_sites(result: Array[Dictionary], field: IslandGround) -> void:
 		for i in offsets.size():
 			if i == 3 and key & 2: break
 			var cell: Vector2i = root + offsets[i] * Vector2i(sign_x,1)
-			if clear.has(cell) or occupied.has(cell) or field.is_blocked(cell) or field.plant_at(cell) >= 0: continue
+			# Let regrowth enter the empty edges of an abandoned yard. A
+			# reserved foot or a loaded furnishing still takes precedence.
+			if clear.has(cell) and not (clear[cell] and i < 2 and COMPANIONS.has(place.kind)): continue
+			if occupied.has(cell) or field.is_blocked(cell) or field.plant_at(cell) >= 0: continue
 			if field.tile_at(cell) not in [WorldTypes.Tile.LAND,WorldTypes.Tile.MUD]: continue
 			if field.kind_at(cell) == IslandGround.Kind.TRAIL or field._trail(cell) > .1: continue
 			var kind: String = kinds[i]
@@ -319,7 +364,7 @@ const OVEN = 0
 const LANTERN = 1
 
 func stamp_lights(field: Dictionary, ground: IslandGround) -> void:
-	if interiors.is_empty() and furniture.is_empty(): return
+	if interiors.is_empty() and furniture.is_empty() and windows.is_empty(): return
 	var bounds = Rect2i(ground.origin, Vector2i.ONE * SIDE)
 	var bounce = RoomBounce.new()
 	bounce.stamp(field, ground, bounds, interiors)
@@ -337,7 +382,8 @@ func stamp_lights(field: Dictionary, ground: IslandGround) -> void:
 			_stamp(field, ground, bounds, source, SOURCES[kind])
 		elif kind == P.DOOR or kind == P.SIDE_DOOR:
 			_threshold(field, ground, bounds, source, kind == P.SIDE_DOOR)
-			_windows(field, ground, bounds, source, kind == P.SIDE_DOOR, bounce)
+	for window in windows:
+		_pane(field, ground, bounds, window, windows[window], bounce)
 	for prop in furniture:
 		if Art.LIGHT_WELLS.has(prop.kind) and _open(ground,prop.cell,true):
 			var type = OVEN if prop.kind in ["bread-oven", "forge"] else LANTERN
@@ -430,10 +476,52 @@ func _clear_path(ground: IslandGround, source: Vector2i, delta: Vector2i, outsid
 		prev = p
 	return true
 
-# A fitted door identifies a room without adding any data to the save.
-# The opening and both sides of the wall fit inside the same worker halo.
+# Windows belong to walls, independent of roof continuity. The same set
+# selects the shadow geometry, the visible glass and the daylight field.
 const WINDOW_COLUMN = 4 * IslandGround.FIELD_SIZE
 const MAX_SPAN = WoodlandDetails.HALO - 3
+
+func locate_windows(ground: IslandGround) -> void:
+	var bounds = Rect2i(ground.origin, Vector2i.ONE * SIDE)
+	for window in casements:
+		if not ground.has_layer(window, L.WALL): continue
+		for k in 4:
+			var outward: Vector2i = RoomBounce.DIRECTIONS[k]
+			var tangent = Vector2i(absi(outward.y), absi(outward.x))
+			if not ground.has_layer(window - tangent, L.WALL) or not ground.has_layer(window + tangent, L.WALL): continue
+			var front := window + outward
+			var back := window - outward
+			if ground.has_layer(front, L.WALL) or ground.has_layer(back, L.WALL): continue
+			# The casement belongs to the wall. A surviving roof or floor
+			# orients its sill, but removing the boards never fills the glass.
+			var roof_front := _sheltered(ground, front)
+			var roof_back := _sheltered(ground, back)
+			if roof_front and not roof_back: continue
+			if roof_front == roof_back and _transmits(ground, front, false) and not _transmits(ground, back, false): continue
+			windows[window] = k
+			break
+	# Existing plans specify a fitted entrance. Choose panes along the
+	# remaining wall runs even if the roof or another side is open.
+	for door in interiors:
+		var kind = interiors[door]
+		if kind != P.DOOR and kind != P.SIDE_DOOR: continue
+		var axis = Vector2i.RIGHT if kind == P.SIDE_DOOR else Vector2i.DOWN
+		for inward in [axis, -axis]:
+			var room = _window_room(ground, door + inward, bounds)
+			if not room.has_area(): continue
+			for k in 4:
+				var outward: Vector2i = RoomBounce.DIRECTIONS[k]
+				if outward == -inward: continue
+				var tangent = Vector2i(absi(outward.y), absi(outward.x))
+				var length = room.size.x if outward.y else room.size.y
+				if length < 4: continue
+				var corner = room.position + outward
+				if outward.x > 0 or outward.y > 0: corner += (room.size - Vector2i.ONE) * outward
+				var slot = _window_slot(ground, corner, tangent, outward, length)
+				if slot >= 0: windows[corner + tangent * slot] = k
+
+static func _sheltered(ground: IslandGround, p: Vector2i) -> bool:
+	return ground.world.content.has_flag(ground.world.get_cell(p.x, p.y, L.ROOF), ContentCatalog.Flag.PROVIDES_SHELTER)
 
 func _window_room(ground: IslandGround, start: Vector2i, bounds: Rect2i) -> Rect2i:
 	if not _transmits(ground, start, false): return Rect2i()
@@ -445,17 +533,8 @@ func _window_room(ground: IslandGround, start: Vector2i, bounds: Rect2i) -> Rect
 			if maxi(room.size.x, room.size.y) > MAX_SPAN: return Rect2i()
 			p += step
 	if not room.grow(3).intersects(bounds): return Rect2i()
-	# Reject a missing wall, a missing roof, or an internal partition.
-	# Only a sealed, rectangular room may project an undivided beam.
-	for y in range(room.position.y - 1, room.end.y + 1):
-		for x in range(room.position.x - 1, room.end.x + 1):
-			var p = Vector2i(x,y)
-			if room.has_point(p):
-				var roof := ground.world.get_cell(x,y,L.ROOF)
-				if not ground.world.content.has_flag(roof, ContentCatalog.Flag.PROVIDES_SHELTER): return Rect2i()
-				if not _transmits(ground,p,false): return Rect2i()
-			elif not ground.has_layer(p, L.WALL) and interiors.get(p, -1) not in [P.DOOR, P.SIDE_DOOR]:
-				return Rect2i()
+	for p in casements:
+		if room.grow(1).has_point(p): return Rect2i()
 	return room
 
 func _window_slot(ground: IslandGround, corner: Vector2i, tangent: Vector2i, outward: Vector2i, length: int) -> int:
@@ -465,6 +544,7 @@ func _window_slot(ground: IslandGround, corner: Vector2i, tangent: Vector2i, out
 	for j in range(1, length - 1):
 		var p = corner + tangent * j
 		if not ground.has_layer(p, L.WALL) or not _open(ground, p + outward, true): continue
+		if not _transmits(ground, p - outward, false): continue
 		if not ground.has_layer(p - tangent, L.WALL) or not ground.has_layer(p + tangent, L.WALL): continue
 		var score = 2 * mini(j, length - 1 - j) + int(WorldTypes.coordinate_hash(p.x, p.y, ground.world.world_seed) & 1)
 		if interiors.has(p - outward): score -= 5
@@ -473,41 +553,43 @@ func _window_slot(ground: IslandGround, corner: Vector2i, tangent: Vector2i, out
 			slot = j
 	return slot
 
-func _windows(field: Dictionary, ground: IslandGround, bounds: Rect2i, door: Vector2i, side_door: bool, bounce: RoomBounce) -> void:
+func _pane(field: Dictionary, ground: IslandGround, bounds: Rect2i, window: Vector2i,
+		k: int, bounce: RoomBounce) -> void:
+	var outward: Vector2i = RoomBounce.DIRECTIONS[k]
+	var tangent = Vector2i(absi(outward.y), absi(outward.x))
+	var power = roundi(255.0 * bounce.brightness(window - outward))
+	if power > 0: _sill(field, ground, bounds, window, k, tangent, power)
 	var row: int = field.size.y - IslandGround.FIELD_SIZE
-	var width: int = field.size.x
-	var axis = Vector2i.RIGHT if side_door else Vector2i.DOWN
-	for inward in [axis, -axis]:
-		var room = _window_room(ground, door + inward, bounds)
-		if not room.has_area(): continue
-		var visible = room.intersection(bounds)
-		for k in 4:
-			var outward: Vector2i = RoomBounce.DIRECTIONS[k]
-			if outward == -inward: continue
-			var tangent = Vector2i(absi(outward.y), absi(outward.x))
-			var length = room.size.x if outward.y else room.size.y
-			if length < 4: continue
-			var corner = room.position + outward
-			if outward.x > 0 or outward.y > 0: corner += (room.size - Vector2i.ONE) * outward
-			var slot = _window_slot(ground, corner, tangent, outward, length)
-			if slot < 0: continue
-			var window = corner + tangent * slot
-			var power = roundi(255.0 * bounce.brightness(window - outward))
-			if power > 0: _sill(field, ground, bounds, window, k, tangent, power)
-			if width < WINDOW_COLUMN + SIDE: continue
-			if bounds.has_point(window):
-				var at = window - bounds.position
-				field.values[((row + at.y) * width + WINDOW_COLUMN + at.x) * 4 + k] = 255
-			# One byte per face. The high nibble stores wall distance.
-			# The low nibble is the lateral displacement, biased by eight.
-			for y in range(visible.position.y, visible.end.y):
-				var offset: int = ((row + y - bounds.position.y) * width + WINDOW_COLUMN - bounds.position.x) * 4 + k
-				for x in range(visible.position.x, visible.end.x):
-					var d = window - Vector2i(x,y)
-					var along = d.x if outward.y else d.y
-					if absi(along) > 7: continue
-					var depth = absi(d.y if outward.y else d.x)
-					field.values[offset + x * 4] = (depth << 4) + along + 8
+	if bounds.has_point(window):
+		var at = window - bounds.position
+		field.values[((row + at.y) * field.size.x + WINDOW_COLUMN + at.x) * 4 + k] = 255
+	# The shadow map handles direct illumination. Diffuse skylight can
+	# reach only connected floor. Intersect spans to stop at returns.
+	var low = -7
+	var high = 7
+	for depth in range(1, MAX_SPAN + 1):
+		var mid = window - outward * depth
+		if not _transmits(ground, mid, false): break
+		var left = 0
+		var right = 0
+		while left > low and _transmits(ground, mid + tangent * (left - 1), false): left -= 1
+		while right < high and _transmits(ground, mid + tangent * (right + 1), false): right += 1
+		low = left
+		high = right
+		for offset in range(low, high + 1):
+			var p = mid + tangent * offset
+			if not bounds.has_point(p): continue
+			var at = p - bounds.position
+			var idx = ((row + at.y) * field.size.x + WINDOW_COLUMN + at.x) * 4 + k
+			# One byte per face. Choose the nearest visible opening with
+			# a stable tie break when two panes illuminate the same cell.
+			var code: int = field.values[idx]
+			if code:
+				var lateral = (code & 15) - 8
+				var cost = depth * depth + offset * offset
+				var previous = (code >> 4) * (code >> 4) + lateral * lateral
+				if previous < cost or (previous == cost and lateral <= -offset): continue
+			field.values[idx] = (depth << 4) + 8 - offset
 
 # On open ground the lamp and stove channels are free. Store the direction
 # to the pane and its actual incident light there. The high bit separates

@@ -30,8 +30,8 @@
       -32
     ]
   },
-  "source_sha256": "595992b922a3080ed98aed13651850dfc06fa4ffadf6eba7750411e399ec8fbf",
-  "native_rgba_sha256": "f0738909a281560eee47caded580ef0c6bb0e6a0293c22bb655a1302acc4b69e",
+  "source_sha256": "cd1b03fdf8152591b6ba1201777c241bc76aeea500ecfe09c4f32ca6a8f5402b",
+  "native_rgba_sha256": "ffc4d950de3554c81d56662bf2d91bdc429219a7b7bbc50fe5a24f808aa62774",
   "daylight_pigment": true,
   "name": "berry-bush"
 }

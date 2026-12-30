@@ -1,8 +1,9 @@
 //! Monotone cubic interpolation avoids raising land between submerged nodes.
 //! Keep addresses integral until after subtraction to retain shoreline precision.
 use crate::{
-    noise::{Noise, background, mix, smooth},
+    noise::{Noise, mix, smooth},
     region::{Region, STEP, index, inside},
+    seabed::Seabed,
 };
 use glam::{IVec2, Vec2, ivec2, vec2};
 
@@ -60,19 +61,17 @@ impl<'a> From<&'a Region> for Grid<'a> {
 }
 pub struct Surface<'a> {
     region: Option<Grid<'a>>,
-    seed: i32,
+    seabed: &'a Seabed,
     detail: Noise,
     patches: [Option<Patch>; 16],
 }
 impl<'a> Surface<'a> {
-    pub fn new(seed: i64, region: Option<&'a Region>) -> Self {
-        Self::from_grid(seed, region.map(Grid::from))
-    }
-    pub fn from_grid(seed: i64, region: Option<Grid<'a>>) -> Self {
+    pub(crate) fn new(seabed: &'a Seabed, region: Option<&'a Region>) -> Self {
+        let region = region.map(Grid::from);
         let detail = Noise::new(region.map_or(0, |r| r.seed) ^ 0x434f4153, 39., 2);
         Self {
             region,
-            seed: seed as i32,
+            seabed,
             detail,
             patches: [None; 16],
         }
@@ -86,7 +85,7 @@ impl<'a> Surface<'a> {
                 return r.heights[index(local, r.side)] as f64;
             }
         }
-        background(p, self.seed)
+        self.seabed.at(p)
     }
     fn patch(&mut self, q: IVec2) -> Patch {
         let slot = ((q.x & 3) + 4 * (q.y & 3)) as usize;

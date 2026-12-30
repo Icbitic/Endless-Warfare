@@ -64,7 +64,7 @@ func _run() -> void:
 	# The detached renderer retains the map's atmosphere settings.
 	view.add_child(renderer)
 	renderer.set_presentation_parameter("prop_motion_enabled", false)
-	var world: WorldData = IslandFixture.create(99, null, true).world
+	var world: WorldData = IslandFixture.woodland_coast().world
 	var snapshot = world.snapshot()
 	renderer.bind_world(world)
 	var library: MeshObjectLibrary = renderer._visuals.mesh_objects

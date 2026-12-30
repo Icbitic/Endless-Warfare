@@ -8,10 +8,11 @@ var elevation = PackedFloat32Array() # Disposable sea-level-relative baseline.
 var landform_height = PackedFloat32Array() # Land-only relief; never changes water optics.
 var water_bodies = PackedByteArray() # Complete-basin classification, independent of chunk residency.
 var objects: Dictionary[Vector3i, int] = {}
+var tradition: int = 0 # One-based regional ID, independent of construction edits.
 var revision: int = 0
 
 func same_data(other: WorldChunkData) -> bool:
-	return other != null and terrain == other.terrain and elevation == other.elevation and water_bodies == other.water_bodies and settlement == other.settlement and objects == other.objects
+	return other != null and tradition == other.tradition and terrain == other.terrain and elevation == other.elevation and water_bodies == other.water_bodies and settlement == other.settlement and objects == other.objects
 
 func _init():
 	terrain.resize(WorldTypes.CHUNK_SIZE * WorldTypes.CHUNK_SIZE)

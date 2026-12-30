@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:juniper",
   "native_size": [
-    24,
-    16
+    34,
+    15
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    12,
-    16
+    16,
+    15
   ],
   "art": "res://asset/vegetation/lightloom/biomes/juniper/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/juniper/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "16f14472218ab470ae7471e05e2118f2041c0ae69cb45aeffbdc38ee5b35c689",
-  "native_rgba_sha256": "8130322b4e1f04d2f730a54c6074ff9730a8713998d79a7ecf9ddaf12f58bd1b",
+  "source_sha256": "a2592dc95c9e2a7127270ea31a5a8527979eee3cf7014ee797a2a89a8a354dce",
+  "native_rgba_sha256": "f9963418c3ff41c9732e21db422b81221323e1970ff779924211946afeb3ec85",
   "daylight_pigment": true
 }

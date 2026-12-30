@@ -12,6 +12,23 @@ use std::sync::{
 };
 use tokio::sync::Semaphore;
 
+// Packaged chart pages and network replies use exactly the same wire data.
+pub(crate) fn encode_page(world: &World, key: Page) -> Result<Value> {
+    let bytes = world.page(key);
+    let packed = zstd::bulk::compress(&bytes, 3)?;
+    // Large coast surveys are sparse. Bound the encoded reply
+    // independently of the exact geographic record count.
+    if packed.len() > 600_000 {
+        return Err(Failure::BUSY);
+    }
+    let value = json!({
+        "size": bytes.len(),
+        "data": STANDARD.encode(packed),
+        "hash": hex::encode(Sha256::digest(&bytes))
+    });
+    Ok(value)
+}
+
 pub struct Generation {
     world: Arc<World>,
     pages: tokio::sync::Mutex<LruCache<Page, Value>>,
@@ -22,11 +39,11 @@ pub struct Generation {
     peak: AtomicUsize,
 }
 impl Generation {
-    pub fn new(seed: i64, capacity: usize) -> Self {
+    pub fn new(world: World, capacity: usize) -> Self {
         Self {
             pages: tokio::sync::Mutex::new(LruCache::new(256.try_into().unwrap())),
-            page_jobs: Arc::new(Semaphore::new(1)),
-            world: Arc::new(World::new(seed)),
+            page_jobs: Arc::new(Semaphore::new(capacity.min(2))),
+            world: Arc::new(world),
             capacity,
             queue: Arc::new(Semaphore::new(256)),
             workers: Arc::new(Semaphore::new(capacity)),
@@ -82,22 +99,18 @@ impl Generation {
         }
         let world = self.world.clone();
         let (value, _permit) = tokio::task::spawn_blocking(move || {
-            let bytes = world.page(key);
-            if bytes.len() > 600_000 {
-                return Err(Failure::BUSY);
-            }
-            let packed = zstd::bulk::compress(&bytes, 3)?;
-            let value = json!({
-                "size": bytes.len(),
-                "data": STANDARD.encode(packed),
-                "hash": hex::encode(Sha256::digest(&bytes))
-            });
-            Ok((value, permit))
+            encode_page(&world, key).map(|value| (value, permit))
         })
         .await
         .map_err(|_| Failure::OFFLINE)??;
         self.pages.lock().await.put(key, value.clone());
         Ok(value)
+    }
+    pub fn geography_id(&self) -> &str {
+        &self.world.geography_id
+    }
+    pub fn group_count(&self) -> i64 {
+        self.world.group_count() as i64
     }
     pub async fn homes(&self, n: i64) -> Result<Value> {
         self.run(move |w| w.homes(n as usize)).await

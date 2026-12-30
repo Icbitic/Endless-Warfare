@@ -7,13 +7,10 @@
 #include <godot_cpp/variant/vector4.hpp>
 #include <godot_cpp/variant/packed_vector4_array.hpp>
 #include <godot_cpp/variant/rect2.hpp>
-#include <godot_cpp/variant/typed_array.hpp>
 #include <vector>
 #include <godot_cpp/variant/packed_float64_array.hpp>
 namespace godot {
 class Image;
-class AStarGrid2D;
-class FastNoiseLite;
 class RenderKernel : public RefCounted {
     GDCLASS(RenderKernel, RefCounted)
   protected:
@@ -28,7 +25,6 @@ class RenderKernel : public RefCounted {
                             const PackedInt32Array &layers, double margin, int64_t width);
     PackedByteArray contact_masks(const Array &templates, const Array &poses, int64_t pixels,
                                   int64_t margin, int64_t stride, double ground_scale);
-    PackedByteArray stamp_masks(int64_t size, const Array &masks, const PackedInt32Array &stamps);
     static Vector2i island_landscape(Vector2i cell, int64_t seed, double height, int64_t coast, int64_t pool);
     Dictionary habitat_fields(Vector2i coords, const Array &chunks, int64_t map_size, bool overview);
     Dictionary habitat_samples(Vector2i base, int64_t seed, int64_t leaf_volume, const Dictionary &fields);
@@ -47,7 +43,7 @@ class RenderKernel : public RefCounted {
     Dictionary overview_raster(Vector2i origin, Vector2i size, int64_t stride,
                                const Array &known, const Dictionary &chunks, const PackedByteArray &bins,
                                const PackedFloat32Array &heights, bool streamed);
-    Dictionary map_fields(Rect2i area, int64_t stride, const Dictionary &pages);
+    Dictionary map_fields(Rect2i area, int64_t stride, const Dictionary &pages, bool global_chart);
     static PackedColorArray overview_ground(const PackedInt32Array &terrain, const PackedByteArray &kinds,
                                             const PackedVector4Array &relief, const PackedColorArray &palette, double ground_scale);
     static Dictionary overview_canopy(const Dictionary &base, const Array &roots, double scale);

@@ -7,13 +7,24 @@ extends RefCounted
 const LIMIT = 48 * 1024 * 1024
 const MAX_ENTRIES = 1024
 const MAX_PENDING = 5
+# A cold global survey runs alongside the camera. Reserve two slots for
+# what the player is looking at, even with a link at the send limit.
+const SURVEY_PENDING = MAX_PENDING - 2
 const BASIN = 0
 const SITES = -1
 const EXHIBIT = -2
 const ISLANDS = -3
+const NAMES = -4
+const TOWNS = -5
+# Only the basin, regional names and 256 m coast survey go to disk.
+# Match ew_terrain::SURVEY_VERSION across changes to local settlements.
+const SURVEY_VERSION = 59
+const NAME_BYTES = 36
+const SITE_BYTES = 24
 var network: ClientNetwork
 var archive_dir = ""
 var seed_value: int
+var geography_id = ""
 var received_bytes = 0
 var request_count = 0
 var hits = 0
@@ -24,14 +35,14 @@ var _waiting = {}
 var _credits = 5.0
 var _last = 0
 var _pause_until = 0
-var _disk_frame = -1
-var _disk_reads = 0
+var packaged_pages = 0
 
 static func side(step: int) -> int:
 	return 64 if step == 1024 else 128
 
 static func span(step: int) -> int:
 	if step == ISLANDS: return 8192
+	if step == TOWNS: return 4096
 	return 2048 if step == SITES else side(step)*step
 
 static func footprint(area: Rect2i, step: int) -> Rect2i:
@@ -44,18 +55,23 @@ static func footprint(area: Rect2i, step: int) -> Rect2i:
 	return Rect2i(first,(last-first+Vector2i.ONE).max(Vector2i.ZERO))
 
 static func key(coords: Vector2i, step: int) -> Vector3i:
-	if step == BASIN: return Vector3i.ZERO
+	if step == BASIN or step == NAMES: return Vector3i(0,0,step)
 	var n = span(step)
 	return Vector3i(WorldGeography.wrap_x(coords.x*n)/n,coords.y,step)
 
 static func _valid_size(step: int, count: int) -> bool:
 	match step:
-		BASIN: return count == 768*192*4
+		BASIN: return count == (WorldGeography.CIRCUMFERENCE/1024)*(WorldGeography.HALF_HEIGHT/512)
+		NAMES: return count > 0 and count <= NAME_BYTES*4096 and count%NAME_BYTES == 0
 		EXHIBIT: return count >= 16*ChunkCodec.RAW+72 and count <= 16*ChunkCodec.MAX_RAW+72
 		ISLANDS: return count >= 0 and count <= 600000 and count%20 == 0
-		SITES: return count >= 0 and count <= 600000 and count%16 == 0
+		TOWNS, SITES: return count >= 0 and count <= 600000 and count%SITE_BYTES == 0
 		1: return count == 128*128*12
 		4,8: return count == 128*128*8
+		256:
+			# At most one 16 x 16 elevation survey per coarse sounding.
+			var extra = count - 128*128*6
+			return extra >= 0 and extra % 258 == 0 and extra / 258 <= 128*128
 		_: return count == side(step)*side(step)*6
 
 func _store(address: Vector3i, data: PackedByteArray) -> void:
@@ -68,21 +84,44 @@ func _store(address: Vector3i, data: PackedByteArray) -> void:
 	_bytes += data.size()
 
 func _path(address: Vector3i) -> String:
-	if archive_dir.is_empty() or (address.z != BASIN and address.z < 256): return ""
+	if archive_dir.is_empty() or address.z not in [BASIN, NAMES, 256]: return ""
 	return archive_dir.path_join("map_%d_%d_%d.chart" % [address.z,address.x,address.y])
 
 func _signature(address: Vector3i) -> String:
-	return str([GameProtocol.VERSION,TerrainGenerationProfile.VERSION,seed_value,address])
+	return "%d:%d:%d:%s:%d:%d:%d" % [GameProtocol.VERSION,SURVEY_VERSION,
+		seed_value,geography_id,address.z,address.x,address.y]
+
+# A survey worker reads through a private cache. It has no socket or
+# mutable state in common with the camera's LRU and its pending requests.
+func archive_reader() -> MapPages:
+	if archive_dir.is_empty(): return null
+	var reader := MapPages.new()
+	reader.archive_dir = archive_dir
+	reader.seed_value = seed_value
+	reader.geography_id = geography_id
+	return reader
+
+func archived(address: Vector3i) -> Variant:
+	if _cache.has(address): return _cache[address]
+	var path = _path(address)
+	if path.is_empty(): return null
+	if _read(address,path): return _cache[address]
+	if OS.has_feature("local_play") and _read(address,"res://charts/" + path.get_file()):
+		packaged_pages += 1
+		return _cache[address]
+	return null
 
 func _read(address: Vector3i, path: String) -> bool:
 	var file = FileAccess.open(path,FileAccess.READ)
 	if not file or file.get_length() > 900000: return false
-	var record = JSON.parse_string(file.get_as_text())
+	var json := JSON.new()
+	if json.parse(file.get_as_text()) != OK: return false
+	var record = json.data
 	if not record is Dictionary or record.get("source") != _signature(address): return false
 	return _install(address,record)
 
 func _install(address: Vector3i, record: Variant) -> bool:
-	if not record is Dictionary or not DataChecks.integer(record.get("size"),0,600000): return false
+	if not record is Dictionary or not DataChecks.integer(record.get("size"),0,128*128*264 if address.z == 256 else 600000): return false
 	var count = int(record.size)
 	if not _valid_size(address.z,count) or not record.get("data") is String or record.data.length() > 810000: return false
 	var packed = Marshalls.base64_to_raw(record.data)
@@ -112,7 +151,7 @@ func receive(message: Dictionary) -> bool:
 
 # Called on the main thread. A missing page schedules work and yields to the
 # next frame. No waiting on a socket from a render worker or a camera callback.
-func fetch(address: Vector3i, speculative: bool = false) -> Variant:
+func fetch(address: Vector3i, speculative: bool = false, survey: bool = false) -> Variant:
 	if _cache.has(address):
 		var hit = _cache[address]
 		_cache.erase(address)
@@ -125,19 +164,11 @@ func fetch(address: Vector3i, speculative: bool = false) -> Variant:
 			_waiting.erase(_pending[id].key)
 			_pending.erase(id)
 	if _waiting.has(address): return null
-	var path = _path(address)
-	if not path.is_empty() and FileAccess.file_exists(path):
-		if _disk_frame != Engine.get_process_frames():
-			_disk_frame = Engine.get_process_frames()
-			_disk_reads = 0
-		if _disk_reads >= 3: return null
-		_disk_reads += 1
-		if _read(address,path): return _cache[address]
 	if not network or not network.ready_for_commands or now < _pause_until: return null
-	if _pending.size() >= (1 if speculative else MAX_PENDING): return null
+	if _pending.size() >= (1 if speculative else (SURVEY_PENDING if survey else MAX_PENDING)): return null
 	_credits = minf(MAX_PENDING, _credits + (now-_last)*0.036)
 	_last = now
-	if _credits < 1.0: return null
+	if _credits < (2.0 if survey else 1.0): return null
 	request_count += 1
 	var id = "page:%d" % request_count
 	if network.send({"type":"map_page","id":id,"coords":[address.x,address.y],"step":address.z}):
@@ -146,15 +177,18 @@ func fetch(address: Vector3i, speculative: bool = false) -> Variant:
 		_credits -= 1.0
 	return null
 
-func collect(area: Rect2i, step: int, output: Dictionary) -> bool:
+func collect(area: Rect2i, step: int, output: Dictionary, survey: bool = false) -> bool:
 	var window = footprint(area,step)
 	for y in range(window.position.y,window.end.y):
 		for x in range(window.position.x,window.end.x):
 			var pos = Vector2i(x,y)
 			if output.has(pos): continue
-			var data = fetch(key(pos,step))
-			if data != null: output[pos] = data
-			elif _waiting.size() >= MAX_PENDING or _disk_reads >= 3 and _disk_frame == Engine.get_process_frames(): return false
+			var address = key(pos,step)
+			var data = fetch(address,false,survey)
+			if data != null:
+				output[pos] = data
+			elif not _waiting.has(address) or _waiting.size() >= (SURVEY_PENDING if survey else MAX_PENDING):
+				return false
 	return output.size() == window.get_area()
 
 func prefetch(area: Rect2i, step: int) -> void:
@@ -169,10 +203,14 @@ func prefetch(area: Rect2i, step: int) -> void:
 
 func predict(cells: Rect2i, motion: Vector2i, step: int) -> void:
 	if motion == Vector2i.ZERO or step >= 256 or not _pending.is_empty(): return
-	var edge = cells.get_center()+motion.sign()*cells.size/2
-	var ahead = edge+motion.sign()*span(step)/2
-	var window = footprint(Rect2i(ahead,Vector2i.ONE),step)
-	if window.has_area(): fetch(key(window.position,step),true)
+	# Sweep the leading edge, not just its midpoint (usually already
+	# resident). Limit speculation to one page and prioritise the long drag.
+	var strip = cells
+	var axis = 0 if absi(motion.x) >= absi(motion.y) else 1
+	var reach = span(step)
+	strip.position[axis] += cells.size[axis] if motion[axis] > 0 else -reach
+	strip.size[axis] = reach
+	prefetch(strip,step)
 
 func stats() -> Dictionary:
 	return {"resident":_bytes,"entries":_cache.size(),"pending":_pending.size(),"requests":request_count,"wire_bytes":received_bytes,"hits":hits}

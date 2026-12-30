@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:tropical-oval",
   "native_size": [
-    28,
+    22,
     28
   ],
   "logical_cell_size": [
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "f9679da37cd15a904ba0949725c20330546923ac25865f9cfbbd8addffe87468",
-  "native_rgba_sha256": "110a10cb63de9d7c91fa923b152d4fe3ca44a7576a1967dd16c778b48ac44f54",
+  "source_sha256": "31d9a411eee97b357818dac8d5b754f8238bf295158bb23b92b74f34f4fab066",
+  "native_rgba_sha256": "e6c45effa31ad6c9a5cfc6af4c64709f1b6129d1ab3f85c26e6bb3bdf52c2c42",
   "daylight_pigment": true
 }

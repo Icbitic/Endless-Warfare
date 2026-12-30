@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:acacia-button",
   "native_size": [
-    28,
-    20
+    24,
+    19
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    13,
-    20
+    12,
+    19
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-button/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia-button/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "4157812453646fab2398a54083fa8d78abac824cc01340b76ac6dcafc76b03c8",
-  "native_rgba_sha256": "96e221f2824cb790a3934c4e8396013dd1e8fb3426ba8e3b147119f2ce4b1d8d",
+  "source_sha256": "9026b7e1af648e4827615e8bf6956ff813f1ec2d0c17abafa39ce45f1c679abe",
+  "native_rgba_sha256": "3284fdecad8140dad25570c454eb262b2f67e799497b39386eaca09271c1dbf3",
   "daylight_pigment": true
 }

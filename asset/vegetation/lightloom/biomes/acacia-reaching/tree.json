@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:acacia-reaching",
   "native_size": [
-    46,
-    28
+    54,
+    27
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    16,
-    28
+    10,
+    27
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-reaching/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia-reaching/geometry.json",
@@ -30,7 +30,7 @@
       -48
     ]
   },
-  "source_sha256": "6141ae76c7a82d2264e99649cfbc12fa4eae12e320003f6badd7d1d4ad0585e4",
-  "native_rgba_sha256": "a6ac047eb622bdae9695c5d4ae55fa3db4dbd2c9ff533cbd3d47ea9706957a00",
+  "source_sha256": "b9c81fdd9a081b794e3d67dbee24e1b891d1b9bebe51a8d84014ad75238354b3",
+  "native_rgba_sha256": "79e24555134eafdebd1752f86a0b56542447d473aeea01f3f30746ada2b32064",
   "daylight_pigment": true
 }

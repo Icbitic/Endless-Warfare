@@ -78,5 +78,7 @@ static func noise_texture() -> Texture2D:
 	for y in range(512):
 		for x in range(512):
 			image.set_pixel(x, y, Color(channels[0].get_pixel(x, y).r, channels[1].get_pixel(x, y).r, channels[2].get_pixel(x, y).r, channels[3].get_pixel(x, y).r))
+	# The chart minifies the paper grain as the camera pulls away.
+	image.generate_mipmaps()
 	_noise = ImageTexture.create_from_image(image)
 	return _noise

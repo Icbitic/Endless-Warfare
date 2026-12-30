@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-saltwind",
   "native_size": [
-    24,
-    26
+    20,
+    21
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    13,
-    26
+    10,
+    21
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-saltwind/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-saltwind/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "514b098f603be125c1cb24f603e395762de7f193ca5c7384733141fd294a37c3",
-  "native_rgba_sha256": "a3ae9cceb9b2f849bb541d59518d2e78a6e0da7d72fc8d1d1a49f432366bcbe8",
+  "source_sha256": "84b8d1a0718fd1ed9dd9d7e1f260aa7c0bd652e00d1daed57320664e180847e4",
+  "native_rgba_sha256": "096da9c282968978fa815f8f0365609b1a113cecbb21f67b05e46236bd8752a0",
   "daylight_pigment": true
 }

@@ -141,7 +141,7 @@ func run() -> void:
 	renderer.volumetric_lighting = false
 	view.add_child(renderer)
 	renderer.set_animation_time(-1.0)
-	renderer.bind_world(IslandFixture.create(99,null,true).world)
+	renderer.bind_world(IslandFixture.woodland_coast().world)
 	for target in [view,renderer._foliage_pass.viewport,renderer._foliage_pass.water_reflection_pass.viewport]:
 		RenderingServer.viewport_set_measure_render_time(target.get_viewport_rid(),true)
 	var treatments = args[5].split(",") if args.size() > 5 else PackedStringArray(["none"])

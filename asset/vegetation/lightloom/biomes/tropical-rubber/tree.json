@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-rubber",
   "native_size": [
-    24,
-    21
+    22,
+    27
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    11,
-    21
+    10,
+    27
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-rubber/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-rubber/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "37c0232ea00cf7577c01ff5748a5bbf52e910829fabe013143378ca4108b1bf5",
-  "native_rgba_sha256": "6e076e590187ce1adcd3b4cfb291b7fb3946ee875a7b693047e2b0a097e7e8dc",
+  "source_sha256": "c31822ac1f67f44af2de75cbf448104db9d3b61adf0337117ed4ce7a3f34c841",
+  "native_rgba_sha256": "532cd15d75fa4ae5a196577130b0e154098a0d566257f2328e172bdd8a9fc0d7",
   "daylight_pigment": true
 }

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-candle",
   "native_size": [
-    22,
-    30
+    16,
+    37
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    10,
-    30
+    8,
+    37
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-candle/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-candle/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "9172eab1785ca6e51c3594c87c13941e6a7184654abd4427c74f5810af9c2a37",
-  "native_rgba_sha256": "9d5f5a9197b502182b3c17f4439e16947af1ffedeb966cf705bfe5082e386b2f",
+  "source_sha256": "db1042478faa7b70a2a4e6e008c485f38673cad3d6b3fe3f35a56ee529e1750e",
+  "native_rgba_sha256": "47b1befd392bce2cd23083badc77cb6022923f98e0bc6189ffb9df433b309b42",
   "daylight_pigment": true
 }

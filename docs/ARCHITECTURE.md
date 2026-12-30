@@ -27,7 +27,7 @@ The Finder build runs a private gateway and one host using the same binary, data
 
 [Actors](../crates/server/src/actors.rs) use one serial consumer per active domain. A host admits up to 4,096 actors, 128 queued messages per actor and 2,048 outstanding messages overall. Active actors advance in 50 ms ticks. Waiting for SQL yields the Tokio worker. Idle actors checkpoint and retire after 60 seconds. A scan resumes active and scheduled work after restart.
 
-Blocking [terrain jobs](../crates/server/src/generation.rs) run under a semaphore with bounded admission. Chart work has a separate single execution slot. Database pools have a separate lease connection. PostgreSQL holds the durable ownership epoch, instance identity and expiry. An expired instance cannot commit new state. See [persistence](PERSISTENCE.md) for migration and transfer recovery.
+Blocking [terrain jobs](../crates/server/src/generation.rs) run under a semaphore with bounded admission. Chart work runs separately with at most two concurrent jobs, capped by the configured generation worker count. The page cache holds 256 compressed responses. Database pools have a separate lease connection. PostgreSQL holds the durable ownership epoch, instance identity and expiry. An expired instance cannot commit new state. See [persistence](PERSISTENCE.md) for migration and transfer recovery.
 
 ## Client boundaries
 

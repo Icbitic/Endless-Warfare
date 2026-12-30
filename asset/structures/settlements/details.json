@@ -995,6 +995,168 @@
       "kind": "trail-map",
       "lighting": "simple",
       "manifest": "res://asset/structures/settlements/trail-map/prop.json"
+    },
+    {
+      "name": "adit",
+      "kind": "adit",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/adit/prop.json"
+    },
+    {
+      "name": "ore-cart",
+      "kind": "ore-cart",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/ore-cart/prop.json"
+    },
+    {
+      "name": "copper-lode",
+      "kind": "copper-lode",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/copper-lode/prop.json"
+    },
+    {
+      "name": "apple-tree",
+      "kind": "apple-tree",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/apple-tree/prop.json"
+    },
+    {
+      "name": "pear-tree",
+      "kind": "pear-tree",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/pear-tree/prop.json"
+    },
+    {
+      "name": "sluice",
+      "kind": "sluice",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sluice/prop.json"
+    },
+    {
+      "name": "sun-shrine",
+      "kind": "sun-shrine",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sun-shrine/prop.json"
+    },
+    {
+      "name": "windthrow",
+      "kind": "windthrow",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/windthrow/prop.json"
+    },
+    {
+      "name": "market-scales",
+      "kind": "market-scales",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/market-scales/prop.json"
+    },
+    {
+      "name": "quarry-face",
+      "kind": "quarry-face",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/quarry-face/prop.json"
+    },
+    {
+      "name": "hot-spring",
+      "kind": "hot-spring",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/hot-spring/prop.json"
+    },
+    {
+      "name": "basalt-spires",
+      "kind": "basalt-spires",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/basalt-spires/prop.json"
+    },
+    {
+      "name": "old-growth",
+      "kind": "old-growth",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/old-growth/prop.json"
+    },
+    {
+      "name": "broken-snag",
+      "kind": "broken-snag",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/broken-snag/prop.json"
+    },
+    {
+      "name": "wrecked-beacon",
+      "kind": "wrecked-beacon",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/wrecked-beacon/prop.json"
+    },
+    {
+      "name": "guardian",
+      "kind": "guardian",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/guardian/prop.json"
+    },
+    {
+      "name": "cloth-awning",
+      "kind": "cloth-awning",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/cloth-awning/prop.json"
+    },
+    {
+      "name": "fruit-crate",
+      "kind": "fruit-crate",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/fruit-crate/prop.json"
+    },
+    {
+      "name": "ore-chute",
+      "kind": "ore-chute",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/ore-chute/prop.json"
+    },
+    {
+      "name": "mill-wheel",
+      "kind": "mill-wheel",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/mill-wheel/prop.json"
+    },
+    {
+      "name": "grape-vine",
+      "kind": "grape-vine",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/grape-vine/prop.json"
+    },
+    {
+      "name": "fallen-mill",
+      "kind": "fallen-mill",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/fallen-mill/prop.json"
+    },
+    {
+      "name": "sulphur",
+      "kind": "sulphur",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sulphur/prop.json"
+    },
+    {
+      "name": "sun-gate",
+      "kind": "sun-gate",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/sun-gate/prop.json"
+    },
+    {
+      "name": "hollow-root",
+      "kind": "hollow-root",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/hollow-root/prop.json"
+    },
+    {
+      "name": "torn-canopy",
+      "kind": "torn-canopy",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/torn-canopy/prop.json"
+    },
+    {
+      "name": "hoist",
+      "kind": "hoist",
+      "lighting": "simple",
+      "manifest": "res://asset/structures/settlements/hoist/prop.json"
     }
   ]
 }

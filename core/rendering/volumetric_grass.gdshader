@@ -70,6 +70,10 @@ void fragment() {
 	// Half-step zoom strides put sample centres on quarter art pixels.
 	// Use that same point for mask and light, and a native-pixel height.
 	float y = round(contact_point.y * 2.0) * 0.5;
+	// The scattered blades represent a continuous turf. Keep each tip's
+	// light sample within its tuft, even at grazing sun angles.
+	vec2 slope = object_sun.xz / max(object_sun.y, 0.05) * vec2(1.0, 0.8191520443) - vec2(0.0, 0.573576436);
+	y = min(y, blade_rect.z / max(length(slope), 0.001));
 	vec2 sample_at = round(meadow_point * 8.0) * 0.125;
 	vec3 pixel = vec3(sample_at.x, y, (sample_at.y + y * 0.573576436) * 1.2207745888);
 	LIGHT_VERTEX = (VIEW_MATRIX * (shadow_grid * vec4(pixel, 1.0))).xyz;

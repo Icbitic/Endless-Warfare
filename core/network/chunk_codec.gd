@@ -2,10 +2,10 @@ class_name ChunkCodec
 extends RefCounted
 
 # Little-endian f32 elevations, water bodies, ground, six object planes,
-# then optional finish and fixture planes. No serialized engine objects.
+# optional finish and fixture planes, then one archipelago tradition byte.
 const CELLS = 32 * 32
 const EMPTY = 255
-const RAW = 12 * CELLS
+const RAW = 12 * CELLS + 1
 const MAX_RAW = RAW + 2 * CELLS
 
 static func _hash(bytes: PackedByteArray) -> String:
@@ -31,6 +31,7 @@ static func encode(chunk: WorldChunkData) -> Dictionary:
 		objects[(p.z - 1) * CELLS + p.y * 32 + p.x] = chunk.objects[p]
 	bytes.append_array(objects)
 	bytes.append_array(chunk.settlement)
+	bytes.append(chunk.tradition)
 	return {"size": bytes.size(), "hash": _hash(bytes),
 		"data": Marshalls.raw_to_base64(bytes.compress(FileAccess.COMPRESSION_ZSTD))}
 
@@ -47,31 +48,41 @@ static func decode(record: Variant) -> WorldChunkData:
 
 static func unpack(bytes: PackedByteArray) -> WorldChunkData:
 	if bytes.size() not in [RAW, MAX_RAW]: return null
-	var catalog = ContentCatalog.built_in()
-	var chunk = WorldChunkData.new()
-	chunk.elevation = bytes.slice(0, 4 * CELLS).to_float32_array()
-	chunk.water_bodies = bytes.slice(4 * CELLS, 5 * CELLS)
+	var chunk := WorldChunkData.new()
+	chunk.tradition = bytes[-1]
+	if chunk.tradition > BuiltinContent.REGIONAL_MUSIC.size(): return null
+	var elevation := bytes.slice(0, 4 * CELLS).to_float32_array()
+	var water := bytes.slice(4 * CELLS, 5 * CELLS)
+	var ground := PackedInt32Array(Array(bytes.slice(5 * CELLS, 6 * CELLS)))
+	const LAYERS = BuiltinContent.LAYERS
 	for i in CELLS:
-		chunk.terrain[i] = bytes[5 * CELLS + i]
-		var depth = chunk.elevation[i]
-		if not is_finite(depth) or absf(depth) > 10000.0 or chunk.water_bodies[i] > WorldTypes.WaterBody.POND:
+		var depth := elevation[i]
+		if not is_finite(depth) or absf(depth) > 10000.0 or water[i] > WorldTypes.WaterBody.POND:
 			return null
-		if chunk.terrain[i] >= catalog.count() or catalog.layer_for(chunk.terrain[i]) != 0:
+		if ground[i] >= LAYERS.size() or LAYERS[ground[i]] != WorldTypes.Layer.TERRAIN:
 			return null
+	chunk.elevation = elevation
+	chunk.water_bodies = water
+	chunk.terrain = ground
 	for layer in range(1, WorldTypes.LAYER_COUNT):
-		var start = (5 + layer) * CELLS
+		var start := (5 + layer) * CELLS
+		# Most terrain has no floors, fences, walls or roofs. Skip empty
+		# planes in native code and validate every populated slot as usual.
+		var plane := bytes.slice(start, start + CELLS)
+		if plane.count(EMPTY) == CELLS: continue
 		for i in CELLS:
-			var id = bytes[start + i]
+			var id := plane[i]
 			if id == EMPTY: continue
-			if id >= catalog.count() or catalog.layer_for(id) != layer: return null
+			if id >= LAYERS.size() or LAYERS[id] != layer: return null
 			chunk.objects[Vector3i(i % 32, i / 32, layer)] = id
 	if bytes.size() == MAX_RAW:
-		chunk.settlement = bytes.slice(RAW)
+		chunk.settlement = bytes.slice(RAW - 1, MAX_RAW - 1)
 		if not WorldChunkData.Settlement.valid(chunk.settlement): return null
 	return chunk
 
 static func copy_with_edits(base: WorldChunkData, coords: Vector2i, edits: Dictionary) -> WorldChunkData:
 	var chunk = WorldChunkData.new()
+	chunk.tradition = base.tradition
 	chunk.terrain = base.terrain.duplicate()
 	chunk.elevation = base.elevation
 	chunk.landform_height = base.landform_height

@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    16,
+    17,
     21
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-offset/art.png",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "2000c92a1e47f419a4c5c93bb27b6da927193c4d0166aa91b2d0d229573844ac",
-  "native_rgba_sha256": "2d7263ab027eff0c2f4f71ab551bab9687d79d0a1066a30031c278c36669258d",
+  "source_sha256": "739921102ae8b68fcc163bc2171dd81ac49de1d060919c277ad60efd8c63fd19",
+  "native_rgba_sha256": "7e7f51e51bcb100e8083ebf4629cf407d6f0c1d1e1ae724659740e2326c0b6b6",
   "daylight_pigment": true
 }

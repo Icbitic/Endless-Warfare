@@ -1,12 +1,9 @@
 #include "extension.hpp"
-#include "content_rules.hpp"
-#include <godot_cpp/classes/a_star_grid2d.hpp>
-#include <godot_cpp/classes/fast_noise_lite.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 using namespace godot;
 void RenderKernel::_bind_methods() {
-    ClassDB::bind_method(D_METHOD("map_fields", "area", "stride", "pages"), &RenderKernel::map_fields);
+    ClassDB::bind_method(D_METHOD("map_fields", "area", "stride", "pages", "global_chart"), &RenderKernel::map_fields, DEFVAL(false));
     ClassDB::bind_method(D_METHOD("water_fields", "coords", "chunks", "survey"), &RenderKernel::water_fields,
                          DEFVAL(PackedFloat32Array()));
     ClassDB::bind_method(D_METHOD("seabed_tiles", "surface", "heights", "ponds"), &RenderKernel::seabed_tiles);
@@ -16,7 +13,6 @@ void RenderKernel::_bind_methods() {
                          &RenderKernel::canopy_field);
     ClassDB::bind_method(D_METHOD("contact_masks", "templates", "poses", "pixels", "margin", "stride", "ground_scale"),
                          &RenderKernel::contact_masks);
-    ClassDB::bind_method(D_METHOD("stamp_masks", "size", "masks", "stamps"), &RenderKernel::stamp_masks);
     ClassDB::bind_static_method("RenderKernel", D_METHOD("island_landscape", "cell", "seed", "height", "coast", "pool"),
                                 &RenderKernel::island_landscape);
     ClassDB::bind_method(D_METHOD("habitat_fields", "coords", "chunks", "map_size", "overview"), &RenderKernel::habitat_fields, DEFVAL(false));

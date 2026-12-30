@@ -10,7 +10,7 @@ const FIELD_SIZE = WorldTypes.CHUNK_SIZE + 2
 const MAX_DEPTH = 128.0
 
 class Fields:
-	var surface = PackedByteArray() # RG: depth/distance; B: basin; A: unused.
+	var surface = PackedByteArray() # RG: depth/distance; B: basin; A: outlet direction.
 	var coast = PackedByteArray() # RG: normal; A: local sand receiver.
 	var seabed = PackedByteArray()
 	var profiles = PackedByteArray()

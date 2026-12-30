@@ -141,10 +141,10 @@ Dictionary ChunkMeshBuffer::tree_shadow_instances(const Array &chunks, const Pac
 
 PackedInt32Array ChunkMeshBuffer::facing_triangles(const Array &surface, Vector3 toward, double cutoff) {
     if (surface.size() != Mesh::ARRAY_MAX) return {};
-    const PackedVector3Array points = surface[Mesh::ARRAY_VERTEX], normals = surface[Mesh::ARRAY_NORMAL];
+    const PackedVector3Array points = surface[Mesh::ARRAY_VERTEX];
     const PackedInt32Array indices = surface[Mesh::ARRAY_INDEX];
-    if (points.size() != normals.size() || indices.size() % 3 != 0) return {};
-    const auto *p = points.ptr(), *n = normals.ptr();
+    if (indices.size() % 3 != 0) return {};
+    const auto *p = points.ptr();
     const auto *faces = indices.ptr();
     PackedInt32Array visible;
     visible.resize(indices.size());
@@ -153,11 +153,9 @@ PackedInt32Array ChunkMeshBuffer::facing_triangles(const Array &surface, Vector3
     for (int64_t i = 0; i < indices.size(); i += 3) {
         const uint32_t a = faces[i], b = faces[i+1], c = faces[i+2];
         if (std::max({a,b,c}) >= points.size()) return {};
-        // Adjacent longitude samples coincide at the poles of a lobe.
-        // Fused multiply-add can otherwise normalize roundoff into a face.
-        if (p[a] == p[b] || p[b] == p[c] || p[c] == p[a]) continue;
-        Vector3 outward = (p[b] - p[a]).cross(p[c] - p[a]).normalized();
-        if (outward.dot(n[a] + n[b] + n[c]) < 0) outward = -outward;
+        // The exported shadow shells have consistent outward winding, including
+        // their thin edges. No shading normals or split vertices are needed.
+        const Vector3 outward = (p[b] - p[a]).cross(p[c] - p[a]).normalized();
         // Keep original indices and winding. The extra angular margin lets
         // the light move within its cone without exposing an omitted face.
         if (outward == Vector3() || outward.dot(toward) < cutoff) continue;
@@ -409,31 +407,6 @@ Array ChunkMeshBuffer::finish() const {
     arrays[Mesh::ARRAY_CUSTOM1] = packed<PackedFloat32Array>(motion);
     arrays[Mesh::ARRAY_INDEX] = packed<PackedInt32Array>(indices);
     return arrays;
-}
-
-PackedByteArray RenderKernel::stamp_masks(int64_t size, const Array &masks, const PackedInt32Array &stamps) {
-    // Sparse R8 templates encode (relative byte offset << 8) | strength.
-    // Each stamp is a template index and atlas offset. Max blending stays
-    // bounded for dense overlaps; immutable inputs are safe on mesh workers.
-    if (size <= 0 || size > 16 * 1024 * 1024 || stamps.size() % 2 || stamps.size() > 1048576) return {};
-    PackedByteArray result;
-    result.resize(size);
-    uint8_t *target = result.ptrw();
-    std::fill_n(target, size, uint8_t(0));
-    const int32_t *stamp = stamps.ptr();
-    for (int64_t i = 0; i < stamps.size(); i += 2) {
-        if (stamp[i] < 0 || stamp[i] >= masks.size() || stamp[i + 1] < 0 || stamp[i + 1] >= size) return {};
-        if (masks[stamp[i]].get_type() != Variant::PACKED_INT32_ARRAY) return {};
-        const PackedInt32Array mask = masks[stamp[i]];
-        const int32_t *values = mask.ptr();
-        for (int64_t j = 0; j < mask.size(); ++j) {
-            if (values[j] < 0) return {};
-            const int64_t offset = int64_t(stamp[i + 1]) + (values[j] >> 8);
-            if (offset >= size) return {};
-            target[offset] = std::max(target[offset], uint8_t(values[j] & 255));
-        }
-    }
-    return result;
 }
 
 Array RenderKernel::project_mesh(const Array &source, int64_t mode) {

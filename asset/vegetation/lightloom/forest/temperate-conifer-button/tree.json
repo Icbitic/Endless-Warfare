@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer-button",
   "native_size": [
-    30,
-    27
+    38,
+    31
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    15,
-    27
+    19,
+    31
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-button/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-button/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "4021c491adff117c8ca616282d9128a473199e91ea42617c562413f21540830f",
-  "native_rgba_sha256": "84b325ac726e4eeff18894d90f286868278f7e8a3fb48e3fb161a8e9cf237ca4",
+  "source_sha256": "4187507442acd46bbd7766d03a8218aa590ba2dc34afe23c1b4c27b9000bbf59",
+  "native_rgba_sha256": "f44a6975143bd27ff50a7f8fb698e33dcde5c704112c35c132558a2609459638",
   "daylight_pigment": true
 }

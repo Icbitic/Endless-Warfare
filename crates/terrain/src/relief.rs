@@ -2,6 +2,7 @@
 use crate::{
     noise::{Noise, mix, smooth},
     random::{Rng, hash},
+    region::{Parameters, REACH},
 };
 use glam::{IVec2, Vec2, vec2};
 use std::f64::consts::{PI, TAU};
@@ -44,6 +45,7 @@ pub struct Relief {
     erosion_strength: f64,
     angle: f64,
     fracture_span: f64,
+    extent: f64,
     warp: Noise,
     broad: Noise,
     erosion: Noise,
@@ -58,14 +60,16 @@ pub struct Relief {
 }
 
 impl Relief {
-    pub fn new(
-        seed: i32,
-        scale: f64,
-        reach: f64,
-        family: i32,
-        composition: i32,
-        erosion_strength: f64,
-    ) -> Self {
+    pub fn new(args: &Parameters) -> Self {
+        let Parameters {
+            land_seed: seed,
+            scale,
+            family,
+            composition,
+            erosion: erosion_strength,
+            ..
+        } = *args;
+        let reach = f64::from(args.reach);
         let mut r = Rng::new(seed as u64);
         let pick = r.unit() as f64;
         let family = if family >= 0 {
@@ -91,8 +95,9 @@ impl Relief {
             scale,
             reach,
             erosion_strength,
-            angle: r.range(0., TAU),
+            angle: args.bearing.unwrap_or_else(|| r.range(0., TAU)),
             fracture_span: (280. + 280. * scale) * r.range(0.85, 1.15),
+            extent: reach / f64::from(REACH),
             warp: Noise::new(seed ^ 10331, 820., 2),
             broad: Noise::new(seed ^ 19793, 640., 3),
             erosion: Noise::new(seed ^ 39163, 180., 3),
@@ -105,7 +110,27 @@ impl Relief {
             radius: (reach / 512.).ceil() as i32 + 1,
             margin: 0.,
         };
+        if args.bearing.is_some() {
+            f.fracture_span *= r.range(0.85, 1.25);
+        }
         f.layout(&mut r);
+        // Spread the ridges with the shelf. A small shelf still has room for
+        // substantial islands and its channels stay navigable.
+        if f.extent != 1.0 {
+            let s = f.extent as f32;
+            for peak in f.ridges.iter_mut().flatten() {
+                peak.p *= s;
+                peak.width *= f.extent.sqrt();
+            }
+            for (p, radius) in &mut f.lagoon {
+                *p *= s;
+                *radius *= f.extent;
+            }
+            for (a, b) in &mut f.gates {
+                *a *= s;
+                *b *= s;
+            }
+        }
         f.index();
         f
     }
@@ -327,7 +352,7 @@ impl Relief {
                     r,
                 );
             }
-            _ => {
+            3 => {
                 self.province(
                     vec2(-800., -200.),
                     r.range(1300., 1750.),
@@ -353,6 +378,84 @@ impl Relief {
                             r,
                         )
                     }
+                }
+            }
+            4 => {
+                // A curving spine, with short spurs on the inland side.
+                let bend = r.range(-2200., 2200.);
+                let ridge = (0..=10)
+                    .map(|i| {
+                        let t = i as f64 / 5.0 - 1.;
+                        point(
+                            4850. * t,
+                            bend * (1.55 * t * t - 0.65) + r.range(-240., 240.),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                for i in [3, 6, 8] {
+                    self.arm(
+                        ridge[i],
+                        bend.signum() * r.range(0.65, 1.95),
+                        r.range(650., 1800.),
+                        w * 0.47,
+                        h * 0.87,
+                        r,
+                    );
+                }
+                self.line(ridge, w * 0.78, h * 1.1, r);
+            }
+            5 => {
+                // Stepped, slightly overlapping fault blocks.
+                let n = r.int(3, 6);
+                for i in 0..n {
+                    let t = i as f64 / (n - 1) as f64 - 0.5;
+                    let a = r.range(-0.37, 0.16);
+                    let len = r.range(2500., 4700.);
+                    let p = point(t * 5600. - 0.5 * len, t * 4650. + r.range(-380., 380.));
+                    self.arm(p, a, len, w * r.range(0.4, 0.79), h, r);
+                }
+            }
+            6 => {
+                // Breached ring with a drowned interior and a smaller remnant.
+                let radius = r.range(1550., 3220.);
+                let start = r.range(-PI, PI);
+                let sweep = r.range(3.55, 5.9);
+                self.crescent(Vec2::ZERO, radius, start, sweep, w * 0.76, h * 1.09, r);
+                self.lagoon.push((Vec2::ZERO, radius * 0.68));
+                let a = start + sweep * 0.67;
+                self.gates
+                    .push((unit(a) * (radius * 0.45) as f32, unit(a) * 4900.));
+                self.arm(
+                    unit(start - 0.32) * radius as f32,
+                    start - 1.4,
+                    r.range(590., 1490.),
+                    w * 0.47,
+                    h * 0.93,
+                    r,
+                );
+            }
+            7 => {
+                // Asymmetric fan of peninsulas separated by long inlets.
+                let p = point(-2550., r.range(-950., 950.));
+                let n = r.int(3, 5);
+                for i in 0..n {
+                    let a = (i as f64 / (n - 1) as f64 - 0.5) * 1.67 + r.range(-0.1, 0.1);
+                    self.arm(p, a, r.range(3080., 6450.), w * r.range(0.37, 0.84), h, r);
+                }
+            }
+            _ => {
+                // A remote high island, sometimes with a few outlying stacks.
+                self.arm(vec2(-140., 0.), 0., 320., 460., 212., r);
+                for _ in 0..r.int(0, 3) {
+                    let a = r.range(-PI, PI);
+                    self.arm(
+                        unit(a) * r.range(1750., 3890.) as f32,
+                        a + 1.,
+                        470.,
+                        310.,
+                        153.,
+                        r,
+                    );
                 }
             }
         }
@@ -491,7 +594,7 @@ impl Relief {
         let mut land = platform + uplift * (if self.family == 3 { 2. } else { 1.8 }) + texture;
         let incision = 1. - smooth(0.035, 0.15, (self.erosion.at(p * 0.7) as f64 - 0.15).abs());
         land -= incision * (if self.family == 3 { 45. } else { 85. });
-        if land > -42. {
+        if land > -42. && self.composition != 8 {
             let mut w = 64. + 24. * self.scale;
             let d = self.fracture(p);
             if self.erosion_strength > 0. && d < w + 225. {
@@ -515,12 +618,12 @@ impl Relief {
             land = mix(
                 land.min(-240.),
                 land,
-                smooth(1000., 1700., p.length() as f64),
+                smooth(1000., 1700., p.length() as f64 / self.extent),
             )
         }
         if self.composition == 1 {
-            let crossing = (1. - smooth(300., 700., p.x.abs() as f64))
-                * (1. - smooth(1100., 1700., p.y.abs() as f64));
+            let crossing = (1. - smooth(300., 700., p.x.abs() as f64 / self.extent))
+                * (1. - smooth(1100., 1700., p.y.abs() as f64 / self.extent));
             land = mix(land, land.min(-420.), crossing)
         }
         mix(background, land, support)

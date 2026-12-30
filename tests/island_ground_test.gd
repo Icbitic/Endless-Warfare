@@ -118,9 +118,46 @@ func _check_field_edges(visuals: TileVisuals) -> void:
 				previous = depth
 			check(run >= 2, "a field edge settles before the next tile")
 
+# Four workers share a planted bench. Its earth and front riser must
+# agree byte-for-byte at the corner, including the unplanted ends.
+func _check_bench(visuals: TileVisuals) -> void:
+	const Art = preload("res://core/world/settlement_art.gd")
+	const Details = preload("res://core/rendering/settlement_details.gd")
+	var world = WorldData.new(64, 413)
+	world.notifications_enabled = false
+	for cy in 2:
+		for cx in 2:
+			var chunk = WorldChunkData.new()
+			chunk.terrain.fill(WorldTypes.Tile.LAND)
+			world.chunks[Vector2i(cx, cy)] = chunk
+	for y in range(28, 33):
+		for x in range(29, 36):
+			world.set_cell(x, y, WorldTypes.Layer.FLOOR, WorldTypes.Tile.TILLED_SOIL)
+			var chunk: WorldChunkData = world.chunks[WorldData.chunk_at(Vector2i(x, y))]
+			chunk.decorate(y % 32 * 32 + x % 32, 0, Art.exterior_id("barley") if y == 31 else Art.YARD)
+	world.set_cell(31, 33, WorldTypes.Layer.FLOOR, WorldTypes.Tile.TILLED_SOIL)
+	var prior = PackedByteArray()
+	for owner: Vector2i in world.chunks:
+		var ground = IslandGround.new(world, owner)
+		ground.beds = Details.new(world, owner).furrows
+		check(ground.beds.has(Vector2i(32, 31)) and not ground.beds.has(Vector2i(31, 33)),
+			"the bench includes planted stalks and stops at player soil")
+		var compact = owner.x == 1
+		var field = ground.texture_field(visuals.ground_transitions, compact)
+		var start = (Vector2i(30, 30) - ground.origin + Vector2i.ONE * IslandGround.MARGIN) * WorldTypes.CELL_PIXELS
+		var patch = PackedByteArray()
+		for y in range(start.y, start.y + 64):
+			for x in range(start.x, start.x + 64):
+				patch.append(field.values[(y * 576 + x) * (1 if compact else 4)])
+		check(patch.count(IslandGround.Kind.TILLED) > 1500 and patch.count(IslandGround.Kind.PAVER) > 16,
+			"furrows and retaining course meet without a grass gap")
+		if not prior.is_empty(): check(patch == prior, "all four owners paint the same bed")
+		prior = patch
+
 func _run() -> void:
 	var visuals = TileVisuals.new()
 	_check_field_edges(visuals)
+	_check_bench(visuals)
 	var pooling = check_pooling(visuals)
 	var world: WorldData = IslandFixture.woodland_ruin().world
 	var saved = world.snapshot()

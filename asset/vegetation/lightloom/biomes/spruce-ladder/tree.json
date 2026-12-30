@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-ladder",
   "native_size": [
-    34,
-    52
+    30,
+    54
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    18,
-    52
+    15,
+    54
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-ladder/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-ladder/geometry.json",
@@ -30,7 +30,7 @@
       -52
     ]
   },
-  "source_sha256": "d44fd1542c5e8c5524824285a0bc1afce98ad1d06a8547a6ea2fc31658861a91",
-  "native_rgba_sha256": "e6ee483fbb8c3267b586a2766ec13ce7a9c303d13b3d20f7ecb1be42b09499c3",
+  "source_sha256": "c9153f90980326572de4f910988a03fc395a623bd7aeff54c261969d73daf2aa",
+  "native_rgba_sha256": "75366686faeb1851f30a27d7b88dbf3fc819a7b80d9e786ad3ec6eb5cc4188d7",
   "daylight_pigment": true
 }

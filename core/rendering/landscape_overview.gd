@@ -7,8 +7,8 @@ const LightloomGeometry = preload("res://core/rendering/lightloom_tree_geometry.
 # all textures, materials and scene changes stay on the client thread.
 const TARGET_SIZE = Vector2i(640, 400)
 const GUARD = 32
-# The complete 256, 512 and 1024 cell charts together use 15 MiB of
-# textures. Keep them outside the local, revision-dependent LRU.
+# The complete charts and their sparse shared coast survey live
+# outside the local, revision-dependent LRU.
 const WORLD_STEP = OverviewMapJob.WORLD_STEP
 const WARM_SIZE = Vector2i(400,250)
 const UPLOAD_BUDGET = 6 * 1024 * 1024
@@ -19,6 +19,7 @@ var _material: ShaderMaterial
 var _lighting_inputs: Array = []
 var _view_inputs: Array = []
 # Keep an outgoing survey registered to its world cells during refinement.
+var _names = preload("res://core/rendering/chart_names.gd").new()
 var _sites = preload("res://core/rendering/chart_sites.gd").new()
 var _previous: Sprite2D
 var _previous_cover = Rect2i()
@@ -29,7 +30,6 @@ var _basin_texture: ImageTexture
 var _job: OverviewMapJob
 var _pending_textures: Dictionary = {}
 var _preview_job: OverviewMapJob
-var _archive_dir = ""
 var _survey: OverviewMapJob
 var _charts: Dictionary = {}
 var _eager = false
@@ -42,6 +42,7 @@ var _revision = -1
 var _epoch = 0
 var _origin = Vector2i.ZERO
 var _cells = Rect2i()
+var _overlapping_view = false
 var builds = 0
 var discarded = 0
 var last_build_msec = 0
@@ -57,6 +58,7 @@ var _tree_stamps: OverviewTreeLookup
 var _crown_stamps: Array = []
 var _tree_indices: Dictionary = {}
 var _covered_individual = true
+var _tree_lookup: Texture2D
 var individual_trees = true
 var _crowns_requested = false
 var _covered_crowns = false
@@ -90,6 +92,7 @@ func _ready() -> void:
 	_previous.centered = false
 	_previous.hide()
 	add_child(_previous)
+	add_child(_names)
 	add_child(_sites)
 
 func _materials() -> Array:
@@ -104,13 +107,14 @@ func _finish_blend() -> void:
 	_previous_cover = Rect2i()
 	_blend = 1.0
 
-func _advance_blend() -> void:
+func _advance_blend(delta: float) -> void:
 	if not _previous.visible: return
-	_blend = minf(1.0,_blend+minf(get_process_delta_time(),0.05)/LandscapeTransition.BLEND_SECONDS)
+	_blend = minf(1.0,_blend+minf(delta,0.05)/LandscapeTransition.BLEND_SECONDS)
 	if _blend >= 1.0 or not active or not _previous_cover.intersects(_cells):
 		_finish_blend()
 		return
 	_previous.position = Vector2(_previous_cover.position - _origin) * WorldTypes.CELL_SIZE
+	_previous.material.set_shader_parameter("exposed_border",not _previous_cover.encloses(_cells))
 	var weight = smoothstep(0.0,1.0,_blend)
 	_previous.material.set_shader_parameter("layer_opacity",1.0-weight)
 	if _material.get_shader_parameter("other_contours"):
@@ -125,17 +129,19 @@ func _keep_previous(entry: Dictionary) -> void:
 	# Share the textures. Only the outgoing transform and uniforms differ.
 	_previous.material = _material.duplicate()
 	_previous.material.set_shader_parameter("layer_opacity",1.0)
+	_previous.material.set_shader_parameter("exposed_border",not _previous_cover.encloses(_cells))
 	_previous.show()
 	_blend = 0.0
 	# Both paints trace the same interpolated sea level. Fading two already
 	# inked maps would split the pen wherever their samples differ.
-	if world.is_streamed() and maxi(_stride,entry.stride) == 2*mini(_stride,entry.stride):
-		_share_coast(_material,_material.get_shader_parameter("map_contours"),_cover,_stride)
-		_share_coast(_previous.material,entry.contours,entry.bounds,entry.stride)
+	if world.is_streamed() and _stride != entry.stride and mini(_stride,entry.stride) < OverviewMapJob.CHART_STRIDE:
+		_share_coast(_material,_material.get_shader_parameter("map_contours"),_cover,_stride,_display.texture)
+		_share_coast(_previous.material,entry.contours,entry.bounds,entry.stride,entry.fields)
 		_material.set_shader_parameter("shore_mix",1.0)
 
-func _share_coast(material: ShaderMaterial, contours: Texture2D, bounds: Rect2i, step: int) -> void:
-	var size = Vector2i(contours.get_size()) * step
+func _share_coast(material: ShaderMaterial, contours: Texture2D, bounds: Rect2i, step: int, field: Texture2D) -> void:
+	# The atlas uses a sparse coast survey and a 1×1 placeholder contour.
+	var size = Vector2i(field.get_size()) * step
 	# Wrapped charts include a single padding texel beyond the date line.
 	var start = bounds.position if size == bounds.size else -size/2
 	start += world.climate_offset
@@ -175,13 +181,16 @@ func set_environment_parameter(key: String, value: Variant) -> void:
 		for material in _materials(): material.set_shader_parameter(key, value)
 
 func bind_world(value: WorldData, chart_dir: String = "") -> void:
-	_archive_dir = ""
 	_eager = value and value.is_ocean() and value.is_streamed() and not chart_dir.is_empty()
 	if _eager and DirAccess.make_dir_recursive_absolute(chart_dir) == OK:
-		_archive_dir = chart_dir
 		value.pages.archive_dir = chart_dir
 	if _survey: _survey.cancel()
 	_charts.clear()
+	for material in [_material,_backdrop_material]:
+		material.set_shader_parameter("has_survey",false)
+		material.set_shader_parameter("coast_index",null)
+		material.set_shader_parameter("coast_tiles",null)
+		material.set_shader_parameter("coast_coverage",null)
 	_backdrop_material.set_shader_parameter("backdrop_only",true)
 	_backdrop_material.set_shader_parameter("regional_chart",false)
 	for key in ["fields","map_contours","world_basin"]:
@@ -192,6 +201,7 @@ func bind_world(value: WorldData, chart_dir: String = "") -> void:
 	if _job: _job.cancel()
 	if _preview_job: _preview_job.cancel()
 	world = value
+	_names.bind_world(value)
 	_sites.bind_world(value)
 	_cover = Rect2i()
 	_stride = 0
@@ -199,14 +209,15 @@ func bind_world(value: WorldData, chart_dir: String = "") -> void:
 	_covered_preview = false
 	_finish_blend()
 	_display.texture = null
+	_tree_lookup = null
+	_material.set_shader_parameter("tree_lookup",null)
 	_basin_texture = null
 	_completed.clear()
 	_loaded_snapshot.clear()
 	_cache_revision = -1
-	_poll_survey()
 
-# Build all small-scale charts once while the local island is loading.
-# Each level reuses the same region grids. No half-drawn atlas goes live.
+# Publish one complete atlas while the local island loads. Mip levels
+# integrate the same dry fractions at every continental zoom.
 func _poll_survey() -> void:
 	if _survey:
 		_survey.schedule()
@@ -214,31 +225,49 @@ func _poll_survey() -> void:
 		if _survey.task_id >= 0:
 			if not WorkerThreadPool.is_task_completed(_survey.task_id): return
 			WorkerThreadPool.wait_for_task_completion(_survey.task_id)
+		if not _survey.cancelled() and _survey.finish_archive(): return
 		if not _survey.cancelled() and _survey.epoch == _epoch and _survey.image:
 			var chart = _entry(_survey)
 			_charts[_survey.stride] = chart
 			if _survey.stride == WORLD_STEP:
+				# All coarse levels trace these same regional samples, including
+				# the fallback behind a pan that outruns a page download.
+				if _survey.coast_index:
+					var index = ImageTexture.create_from_image(_survey.coast_index)
+					var tiles = ImageTexture.create_from_image(_survey.coast_tiles)
+					for material in _materials():
+						material.set_shader_parameter("coast_index",index)
+						material.set_shader_parameter("coast_tiles",tiles)
+						material.set_shader_parameter("coast_coverage",chart.fields)
+						material.set_shader_parameter("has_survey",true)
 				# Use the resident atlas only underneath uncovered margins.
 				_set_geography(_backdrop_material,chart)
 				_backdrop_material.set_shader_parameter("backdrop_only",false)
 		_survey = null
-	if not _eager or _charts.has(OverviewMapJob.BAND_STRIDE): return
-	var step = WORLD_STEP << _charts.size()
-	_survey = _new_job(Rect2i(),step,false,false)
-	_survey.schedule()
+	if not _eager or _charts.has(WORLD_STEP): return
+	_survey = _new_job(Rect2i(),WORLD_STEP,false,false)
+	_survey.start_survey()
 
 func chart_progress() -> float:
-	if not _eager or _charts.has(OverviewMapJob.BAND_STRIDE): return 1.0
+	if not _eager or _charts.has(WORLD_STEP): return 1.0
 	if not _survey or _survey.epoch != _epoch: return 0.0
-	return _survey.chart_progress()*0.98 if _survey.stride == WORLD_STEP else 0.99
+	return _survey.chart_progress()*0.98
 
 func sync(cells: Rect2i, origin: Vector2i, enabled: bool, toward: Vector3, tint: Color, energy: float, ambient: float, lighting: bool, view_width: float = 0.0, fallback_only: bool = false) -> void:
 	var motion = cells.get_center()-_cells.get_center() if _cells.has_area() else Vector2i.ZERO
+	var zooming_in = cells.size.x + 1 < _cells.size.x
+	_overlapping_view = _cells.intersects(cells)
+	if not _overlapping_view and _previous.visible: _finish_blend()
 	_origin = origin
 	_cells = cells
-	_advance_blend()
+	_advance_blend(get_process_delta_time())
 	var width = view_width if view_width > 0.0 else float(maxi(cells.size.x,cells.size.y))
-	individual_trees = width < LandscapeTransition.TREE_HANDOFF_END
+	# A warm field contains both individual stamps and grouped crowns. Keep
+	# the geography through the handoff, binding stamps only at close scale.
+	var show_trees = width < LandscapeTransition.TREE_HANDOFF_END
+	if show_trees != individual_trees:
+		individual_trees = show_trees
+		_material.set_shader_parameter("tree_lookup",_tree_lookup if individual_trees else _backdrop.texture)
 	var light_inputs = [toward,tint,energy,ambient,lighting]
 	if light_inputs != _lighting_inputs:
 		_lighting_inputs = light_inputs
@@ -276,6 +305,11 @@ func sync(cells: Rect2i, origin: Vector2i, enabled: bool, toward: Vector3, tint:
 		# Reversing a zoom can restore the exact displayed survey, even
 		# after requesting a larger patch at the same sample spacing.
 		var superseded = world.is_streamed() and _matches(cells,target,individual_trees,_crowns_requested)
+		# Keep the first regional sheet when diving from the globe. It can
+		# add relief while the closer survey loads. After that, spend page
+		# requests only on the destination scale.
+		if _charts.has(WORLD_STEP) and _stride != WORLD_STEP and _job.task_id == -2 and _job.stride != target:
+			superseded = true
 		if _job.stride > target and _stride <= target: superseded = true
 		if _job.stride < target and not _job.bounds.encloses(cells): superseded = true
 		if left_area or (enabled and superseded) or (not enabled and _job.stride >= OverviewMapJob.ATLAS_STRIDE):
@@ -288,31 +322,38 @@ func sync(cells: Rect2i, origin: Vector2i, enabled: bool, toward: Vector3, tint:
 		_completed = _completed.filter(func(entry): return entry.revision == _source_revision(entry.stride))
 		if _job and not enabled and has_coverage(cells) and _job.revision != _source_revision(_job.stride):
 			_job.cancel()
-	if _survey: _poll_survey()
+	# The session finishes choosing its archive directory during world_replaced.
+	if _survey or (_eager and not _charts.has(WORLD_STEP)): _poll_survey()
 	_finish_preview()
 	# Upload a speculative map once the camera settles. A live transition
 	# still takes priority over every other use of the transfer budget.
-	if (enabled or not moving) and not _previous.visible or not _cover.encloses(cells):
-		_finish_job()
+	if _job:
+		if _job.cancelled() or not _cover.intersects(cells) or (enabled or not moving) and not _previous.visible:
+			_finish_job()
+		elif enabled:
+			_job.schedule()
 	# A single newly visible cell must not replace an island with an
 	# enlarged world texel. Keep the intersecting survey in world space.
 	if enabled and _charts.has(WORLD_STEP):
 		var band = _requested_stride(cells.size)
+		var departed = not _cover.intersects(cells)
 		if _charts.has(band):
-			if _stride != band: _adopt(_charts[band])
-		elif not _cover.encloses(cells) or _stride >= WORLD_STEP:
-			# Reversing the wheel often brings a recent parent survey back
-			# into view. Prefer its coastline over the planet-scale fallback.
+			if _stride != band and _can_present(_charts[band]): _adopt(_charts[band])
+		elif departed or (_stride == WORLD_STEP and not _previous.visible):
+			# Use a cached parent on arrival. While zooming on the same
+			# island, go straight to the requested sheet without stepping
+			# through every intermediate level in the cache.
 			var parent: Dictionary = _charts[WORLD_STEP]
 			for entry in _completed:
 				if entry.stride >= band and entry.stride < parent.stride and entry.bounds.encloses(cells):
 					parent = entry
-			if parent.stride < WORLD_STEP or not _cover.intersects(cells):
-				_adopt(parent)
+			if departed or parent.stride < _stride: _adopt(parent)
 	_backdrop.visible = not _cover.encloses(cells)
 	_material.set_shader_parameter("exposed_border",_backdrop.visible and _charts.has(WORLD_STEP))
-	# Never pin detailed settlement marks to an enlarged globe texel.
-	_sites.sync(cells.intersection(_cover),origin,width,cell_pixels,enabled and _stride < WORLD_STEP and has_coverage(cells),lighting)
+	_names.sync(cells, origin, width, cell_pixels, enabled and has_coverage(cells))
+	# Settlement records are world coordinates. The resident coast remains
+	# accurate under them while a new relief sheet is in flight.
+	_sites.sync(cells,origin,width,cell_pixels,enabled and has_coverage(cells),lighting)
 	if not enabled and not allow_prewarm: return
 	# Warm the next landscape view while detailed chunks are already visible.
 	# This changes no tree artwork and does not issue simulation subscriptions.
@@ -328,27 +369,32 @@ func sync(cells: Rect2i, origin: Vector2i, enabled: bool, toward: Vector3, tint:
 	if enabled and fallback_only and not _covered_preview and _stride == step and _cover.encloses(cells):
 		return
 	if _matches(required,step,requested_individual,requested_crowns):
-		if world.is_streamed(): world.pages.predict(requested,motion,1 if step <= 2 else step)
-		# Within one wheel tick of a chart boundary, prepare the next
-		# survey with spare network capacity. Never speculate on detail pages.
-		if enabled and not moving and _charts.has(WORLD_STEP) and step >= 2 and step*2 < WORLD_STEP:
-			var next_size = cells.size*5/4
-			if _requested_stride(next_size) > step:
+		# On approach, spend spare bandwidth on the next finer survey
+		# instead of the edge we're zooming past. Skip gameplay pages.
+		if enabled and _charts.has(WORLD_STEP) and (zooming_in or not moving):
+			var next_size = cells.size*4/5 if zooming_in else cells.size*5/4
+			var next_step = _requested_stride(next_size)
+			if next_step != step and next_step >= 4 and next_step < WORLD_STEP:
 				var next = Rect2i(cells.get_center()-next_size/2,next_size)
-				world.pages.prefetch(sample_bounds(next,step*2),step*2)
+				world.pages.prefetch(sample_bounds(next,next_step),next_step)
+				return
+		if world.is_streamed(): world.pages.predict(requested,motion,1 if step <= 2 else step)
 		return
-	if _previous.visible and _cover.encloses(cells): return
+	# Download and rasterise the next sheet while the current pair blends.
+	# Only publication must wait. Never start a redundant job for a cache hit.
+	if enabled and _charts.has(step): return
 	for entry in _completed:
 		if entry.revision == _source_revision(step) and entry.stride == step and (not requested_individual or entry.individual) and (not requested_crowns or entry.crowns_requested) and entry.bounds.grow(-GUARD * step / 2).encloses(required):
+			if not _can_present(entry): return
 			_adopt(entry)
 			cache_hits += 1
 			return
 	# At regional scales the first raster is already the final result.
 	var regional = world.is_streamed() and step > 2
 	if enabled and not regional and not has_coverage(cells) and _preview_job == null:
-		# Reuse the requested pages for an early coat before the expensive
-		# canopy, native ground and building textures are ready.
-		var cover_step = step
+		# A cold island sheet may need over a hundred detail pages.
+		# Show the adjacent coastal scale while those pages arrive.
+		var cover_step = 4 if step == 2 and _survey else step
 		_preview_job = _new_job(requested,cover_step,false,false)
 		_preview_job.preview_only = true
 		_preview_job.schedule(true)
@@ -357,6 +403,12 @@ func sync(cells: Rect2i, origin: Vector2i, enabled: bool, toward: Vector3, tint:
 		# Finishing a useful neighbouring scale is cheaper than repeatedly
 		# throwing away geography as a smooth zoom crosses its padded bounds.
 		return
+	if _survey and _survey.stride == step: return
+	# Retain the full viewport and borrow up to a quarter screen on the
+	# leading edge. A quick drag should not outrun a newly requested sheet.
+	if enabled and _overlapping_view and world.is_streamed() and step >= 4 and step < WORLD_STEP:
+		var ahead = (motion * 24).clamp(-requested.size/4,requested.size/4)
+		requested = requested.merge(Rect2i(requested.position+ahead,requested.size))
 	_start_job(requested,step,requested_individual,requested_crowns)
 
 # The chart depends only on the bound world seed and generation profile.
@@ -405,7 +457,7 @@ func _entry(job: OverviewMapJob, textures: Dictionary = {}) -> Dictionary:
 		used += source.get_data_size()
 	var coverage = job.bounds
 	var basin: ImageTexture
-	if job.basin and job.stride >= OverviewMapJob.CHART_STRIDE:
+	if job.streamed and job.stride >= OverviewMapJob.CHART_STRIDE:
 		if not _basin_texture: _basin_texture = ImageTexture.create_from_image(job.basin)
 		basin = _basin_texture
 	elif job.basin:
@@ -455,7 +507,7 @@ func _finish_job() -> void:
 		# A wheel reversal can finish an obsolete level after its replacement.
 		# Cache it, but only present a result that brings the view closer to target.
 		var goal = _requested_stride(_map_area(_cells).size)
-		var useful = entry.stride == goal or (entry.stride > mini(goal,_stride) and entry.stride < maxi(goal,_stride))
+		var useful = entry.stride == goal or (not _charts.has(WORLD_STEP) and entry.stride > mini(goal,_stride) and entry.stride < maxi(goal,_stride))
 		if entry.bounds.encloses(_cells) and (useful or not _cover.intersects(_cells)):
 			_adopt(entry)
 		last_build_msec = _job.elapsed_msec
@@ -475,11 +527,22 @@ func _set_geography(material: ShaderMaterial, entry: Dictionary) -> void:
 	material.set_shader_parameter("map_contours",entry.contours)
 	material.set_shader_parameter("cell_stride",float(entry.stride))
 
+func _can_present(entry: Dictionary) -> bool:
+	return not _previous.visible or _previous.texture == entry.fields or not _cover.intersects(_cells)
+
 func _adopt(entry: Dictionary) -> void:
+	# On a wheel reversal both sheets are already on screen. Swap their
+	# weights instead of finishing the unwanted fade and starting over.
+	var progress = 1.0 - _blend if _previous.texture == entry.fields else 0.0
 	if _previous.visible: _finish_blend()
-	if active and _display.texture and _cover.intersects(_cells) and _display.texture != entry.fields:
+	# A jump to a disjoint viewport has no old on-screen pixels to blend.
+	# Never cover a cached destination with the outgoing globe for a frame.
+	if active and _overlapping_view and _display.texture and _cover.intersects(_cells) and _display.texture != entry.fields:
 		if _stride != entry.stride or _covered_preview or _revision != entry.revision:
 			_keep_previous(entry)
+			if progress > 0.0:
+				_blend = progress
+				_advance_blend(0.0)
 	_display.texture = entry.fields
 	_set_geography(_material,entry)
 	_backdrop.hide()
@@ -493,7 +556,8 @@ func _adopt(entry: Dictionary) -> void:
 	_material.set_shader_parameter("architecture",entry.architecture)
 	_material.set_shader_parameter("roof_coverage",entry.roof_coverage)
 	_material.set_shader_parameter("architecture_uv",entry.architecture_uv)
-	_material.set_shader_parameter("tree_lookup",entry.trees)
+	_tree_lookup = entry.trees
+	_material.set_shader_parameter("tree_lookup",_tree_lookup if individual_trees else _backdrop.texture)
 	_material.set_shader_parameter("tree_grid",entry.tree_grid)
 	_material.set_shader_parameter("crown_summary",entry.crowns)
 	_material.set_shader_parameter("crown_summary_uv",entry.crown_uv)
@@ -523,12 +587,20 @@ func _new_job(cells: Rect2i, step: int, trees: bool, crowns: bool) -> OverviewMa
 	job.known_identity = str(world.get_instance_id()) + ":" + str(world.revision)
 	job.seed_value = world.world_seed
 	job.streamed = world.is_ocean() and world.is_streamed()
+	# Every regional sheet uses the same deep sea. Once it is on the
+	# GPU, a zoom should never reread the evicted planet-wide depth page.
+	job.needs_basin = _basin_texture == null
 	job.wrapped = job.streamed and (step == OverviewMapJob.BAND_STRIDE or _eager and step >= WORLD_STEP)
 	if job.streamed and not job.wrapped and step >= 2 and not trees and not crowns:
 		# The gateway sends complete pages. Keep their outer samples for
 		# zooming instead of trimming them to the first camera rectangle.
 		var page = MapPages.span(1 if step == 2 else step)
 		var area = job.bounds.grow(48) if step == 2 else job.bounds
+		if step == 2 and _survey:
+			# Until the atlas can cover the edges, leave room to pan a
+			# page and zoom out one wheel step on the same island sheet.
+			var margin = cells.size / 8 + Vector2i.ONE * page
+			area = Rect2i(cells.position - margin, cells.size + 2 * margin)
 		var first = Vector2i(WorldTypes.floor_div(area.position.x,page),WorldTypes.floor_div(area.position.y,page))
 		var last = Vector2i(ceili(float(area.end.x)/page),ceili(float(area.end.y)/page))
 		job.bounds = Rect2i(first*page,(last-first)*page)
@@ -660,6 +732,19 @@ func _map_area(cells: Rect2i, warm_size: Vector2i = Vector2i.ZERO) -> Rect2i:
 
 func _requested_stride(size: Vector2i) -> int:
 	var step = sample_stride(size)
+	if _charts.has(WORLD_STEP):
+		# At 40 km the shader uses only global soundings and the shared
+		# coast. A 128 m regional upload would draw the same map.
+		if size.x >= 40000 and (step >= 128 or _stride == WORLD_STEP): return WORLD_STEP
+		# Keep a 4% overlap between adjacent scales, smaller than a
+		# wheel notch. Never delay the transition to native tree detail.
+		if _stride >= 2 and step >= 2:
+			var span = maxf(float(size.x)/TARGET_SIZE.x,float(size.y)/TARGET_SIZE.y)
+			if span > 0.48*_stride and span <= 1.04*_stride: return _stride
+	# While the global chart is in flight, cover the last regional zoom
+	# with a double-size local sheet. Wider views share the existing job.
+	if _eager and not _charts.has(WORLD_STEP) and step == WORLD_STEP: return WORLD_STEP / 2
+	if _eager or _charts.has(WORLD_STEP): return mini(step,WORLD_STEP)
 	return mini(step,OverviewMapJob.BAND_STRIDE) if world.is_streamed() else step
 
 static func sample_bounds(cells: Rect2i, step: int) -> Rect2i:
@@ -672,7 +757,7 @@ func is_idle(cells: Rect2i = Rect2i()) -> bool:
 	if world == null: return true
 	if not cells.has_area(): cells = _cells
 	cells = _map_area(cells)
-	return _job == null and not _previous.visible and _sites.is_idle() and not _covered_preview and _cover.encloses(cells) and _stride == _requested_stride(cells.size) and _revision == _source_revision(_stride) and (not individual_trees or _covered_individual) and (not _crowns_requested or _covered_crowns)
+	return _job == null and not _previous.visible and _sites.is_idle() and _matches(cells,_requested_stride(cells.size),individual_trees,_crowns_requested)
 
 func stats() -> Dictionary:
 	var tree_bytes = 0

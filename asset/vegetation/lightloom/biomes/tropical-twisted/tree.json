@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-twisted",
   "native_size": [
-    44,
-    38
+    30,
+    32
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    19,
-    38
+    14,
+    32
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-twisted/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-twisted/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "c7af643591f123ff7c811b0f0cc82cf02d7bcf6c258b0fecb0fe69dff2ddb7c3",
-  "native_rgba_sha256": "920c0764a1053ca58cf8e3204760459f096ed68cb5c00c0559efae4ccf8c6491",
+  "source_sha256": "4e84626f43308c07fc32af93a8b165a1270c7cafa1dde6c846a63dddb3bccc1b",
+  "native_rgba_sha256": "52abffbd8f765ebde3c8f864356302679784f5f44dfc114802a2de54dc37d2bd",
   "daylight_pigment": true
 }

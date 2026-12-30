@@ -3,15 +3,15 @@
   "id": "temperate:conifer-spire",
   "native_size": [
     18,
-    21
+    25
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    8,
-    21
+    9,
+    25
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-spire/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-spire/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "c1b9e2af3c2d46e363a7a555af96d00676118af8532a957836763d1a5cea9c44",
-  "native_rgba_sha256": "038a4dcc2398e337c7923a9b6bda2ccae3088fad8dd41b9143c4ee7443e7bf8f",
+  "source_sha256": "f50f22ccd6331d93ad84e8fcc0fd8a8bf71b7466f585c4b2fe268dd061ec7fa6",
+  "native_rgba_sha256": "f5eadae0681631e6943b31a279e7cc2c7f6061be8e35422473e7faf09d237776",
   "daylight_pigment": true
 }

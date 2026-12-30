@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-silkwood",
   "native_size": [
-    30,
-    68
+    44,
+    73
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    10,
-    68
+    19,
+    73
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-silkwood/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-silkwood/geometry.json",
@@ -30,7 +30,7 @@
       -68
     ]
   },
-  "source_sha256": "161fff98d131a9422d772a4baf2edb9258fc98fc9cad81d479c2296b9d336b55",
-  "native_rgba_sha256": "4068f56769a22d4baa7f54f2038223a0f56b1de4cbb59568fc0293fddbed8218",
+  "source_sha256": "d36ccf923b2ceac22685fcf568c07576b1ba8f3fc2c16f358bc6bd86a2487fc0",
+  "native_rgba_sha256": "fad8d04ef234f40c060a60993e55bf6393270ab67da1192c99c90ac056dcb94d",
   "daylight_pigment": true
 }

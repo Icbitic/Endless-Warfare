@@ -7,7 +7,41 @@ func check(condition: bool, message: String) -> void:
 		failures += 1
 		push_error("WATER: " + message)
 
+func _intakes() -> void:
+	const Details = preload("res://core/rendering/settlement_details.gd")
+	const Art = preload("res://core/world/settlement_art.gd")
+	const SIDE = WorldTypes.CHUNK_SIZE
+	const L = WorldTypes.Layer
+	const T = WorldTypes.Tile
+	for i in Art.FLOW_STEPS.size():
+		var world := WorldData.new(64, 37)
+		for key in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+			var chunk := WorldChunkData.new()
+			chunk.terrain.fill(T.LAND)
+			world.install_chunk(key, chunk)
+		var step: Vector2i = Art.FLOW_STEPS[i]
+		var root := Vector2i(31,31) - step.min(Vector2i.ZERO)
+		var p := root + step
+		var piece: WorldChunkData = world.chunks[WorldData.chunk_at(root)]
+		var index := posmod(root.y, SIDE) * SIDE + posmod(root.x, SIDE)
+		piece.decorate(index, Art.Finish.NONE, Art.exterior_id("sluice" if i%2 else "mill-wheel"))
+		check(Art.water_outlet(world,root) == -1, "a dry gate has no wake")
+		world.set_cell(p.x,p.y,L.TERRAIN,T.WATER)
+		var kernel := RenderKernel.new()
+		for key in [WorldData.chunk_at(p), WorldData.chunk_at(root)]:
+			var surface: PackedByteArray = WaterSurfaceBuilder.build(world, key, kernel).surface
+			var expected := surface.duplicate()
+			var pixel: Vector2i = p - key * SIDE + Vector2i.ONE
+			var at := (pixel.y * 34 + pixel.x) * 4 + 3
+			check(expected[at] == 0, "unused marks start clear")
+			expected[at] = i + 1
+			Details.new(world,key).stamp_outlets(world,key * SIDE,surface)
+			check(surface == expected, "both sides stamp only one water byte in direction %s" % step)
+		world.set_cell(root.x,root.y,L.WALL,T.WALL)
+		check(Art.water_outlet(world,root) == -1, "a wall at the intake blocks the flow")
+
 func _initialize() -> void:
+	_intakes()
 	var world = WorldData.new(64, 37)
 	for cy in range(2):
 		for cx in range(2):

@@ -20,9 +20,6 @@ func layer_for(tile: int) -> int:
 func source_for(tile: int) -> int:
 	return BuiltinContent.RECORDS[tile].visual.source if is_valid(tile) else -1
 
-func visual_layer_for(tile: int) -> int:
-	return BuiltinContent.RECORDS[tile].visual.atlas_layer if is_valid(tile) else -1
-
 func visual_for(tile: int) -> Dictionary:
 	return BuiltinContent.RECORDS[tile].visual if is_valid(tile) else {}
 

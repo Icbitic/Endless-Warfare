@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-canopy",
   "native_size": [
-    48,
-    41
+    34,
+    30
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    22,
-    41
+    17,
+    30
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-canopy/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-canopy/geometry.json",
@@ -30,7 +30,7 @@
       -48
     ]
   },
-  "source_sha256": "34dbe363015828a401b1ca5cef0a8219efdc0903d6edfb6a73a0dc676c4b4993",
-  "native_rgba_sha256": "ace38644a8520904d9ea35e80647da65e911770c49256d33a6a109ac73e22f70",
+  "source_sha256": "67e6fc0978635571931eebcb3f08120f5f5fd9b413e30a0a3820402935e4f9ba",
+  "native_rgba_sha256": "3055b9b3ae2d62bcf202587cebae109da09d6dc79a148e6349653b99579a6bd4",
   "daylight_pigment": true
 }

@@ -237,6 +237,34 @@ vec3 weather_wet_pigment(vec2 point, vec3 pigment, float exposure, float hard_su
 	return pigment * (1.0 - damp);
 }
 
+// Darker ground and a brief splash on the exposed side of a roof. The
+// hard mask always wins, including single panels and broken buildings.
+// On a straight run the two box filters in roof_shelter lose about 1/22
+// of their cover per native texel. Use that gradient to find the drip line.
+vec2 weather_eave(vec2 point, vec3 roof, float clock) {
+	if (weather_rain <= 0.0 || roof.x > 0.0 || roof.y < 0.08 || roof.y >= 0.5) { return vec2(0.0); }
+	int side = int(round(roof.z * 255.0));
+	if ((side & 1) == 0) { return vec2(0.0); }
+	vec2 p = floor(point * 2.0);
+	if (side == 1 || side == 5) { p = p.yx; }
+	float depth = floor((0.5 - roof.y) * 22.0);
+	float edge = p.y - depth * (side <= 3 ? 1.0 : -1.0);
+	// One irregular outlet per two metres. Use its fixed address for
+	// every frame and both halves of a roof split by a chunk boundary.
+	ivec2 slot = ivec2(floor(vec2(p.x,mod(edge,131072.0)) / 32.0));
+	vec4 source = rain_tile_drop(slot);
+	float dx = abs(mod(p.x,32.0) - floor(5.0 + 22.0 * source.x));
+	float dy = abs(depth - floor(3.0 + 4.0 * source.y));
+	float wet = (1.0 - smoothstep(0.0,9.0,dx + 2.0 * dy)) * weather_rain;
+	float splash = 0.0;
+	if (dx <= 2.0 && dy <= 1.0) {
+		float phase = rain_field_phase(source,clock);
+		if (phase < 0.06 && dy == 0.0 && dx <= 1.0) { splash = 0.72; }
+		if (phase >= 0.06 && phase < 0.15 && dx == 2.0 && dy == 1.0) { splash = 0.42; }
+	}
+	return vec2(wet,splash * rain_field_density(source,weather_rain));
+}
+
 float weather_impact(vec2 point, float facing, float clock) {
 	if (weather_rain <= 0.00001 || facing <= 0.35) { return 0.0; }
 	vec4 data = rain_field_drop(point);

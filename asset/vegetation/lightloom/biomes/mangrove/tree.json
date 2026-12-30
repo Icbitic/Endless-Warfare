@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:mangrove",
   "native_size": [
-    36,
-    25
+    30,
+    33
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     15,
-    25
+    33
   ],
   "art": "res://asset/vegetation/lightloom/biomes/mangrove/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/mangrove/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "0ee9fad8c7f8736bae8f0784342bd8dcf4fd99c0af8a1821a119536bccf60007",
-  "native_rgba_sha256": "20ef77853dcfceab5c0199377f3ea9354dce5450d2139796ce6123abdf3f5ded",
+  "source_sha256": "b5cfb92c3e1d48c8b4e3b3941fbea0416b68096f893ede7dbe902713301f5f99",
+  "native_rgba_sha256": "1fb93f028eedbf054ea9ac27f6b38c868f414a72a0f265bcef684485ba36c3c9",
   "daylight_pigment": true
 }

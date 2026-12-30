@@ -105,7 +105,7 @@ impl State {
 async fn run(config: Config) -> anyhow::Result<()> {
     let (accept, tls) = config.tls()?;
     let db = Arc::new(Database::open(&config)?);
-    let manifest = match db.initialize(&config).await {
+    let (manifest, original) = match db.initialize(&config).await {
         Err(err) if err.code == "build_mismatch" => {
             println!("\nWORLD_BUILD_MISMATCH");
             return Err(err.into());
@@ -120,7 +120,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
         db.register(config.endpoint()).await?;
     }
     let generation = Generation::new(
-        manifest["seed"].as_i64().unwrap(),
+        ew_terrain::World::with_saved_islands(manifest["seed"].as_i64().unwrap(), original),
         config.generation_workers.unwrap_or(1),
     );
     let state = Arc::new(State {
@@ -171,6 +171,10 @@ async fn run(config: Config) -> anyhow::Result<()> {
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args_os().skip(1);
     let mode = args.next();
+    if mode.as_deref() == Some(std::ffi::OsStr::new("--prepare-chart")) {
+        let output = args.next().context("Expected a new chart directory")?;
+        return local::prepare_chart(Path::new(&output));
+    }
     if mode.as_deref() == Some(std::ffi::OsStr::new("--local")) {
         let pid = args
             .next()

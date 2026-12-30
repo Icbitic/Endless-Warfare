@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-round-fan",
   "native_size": [
-    34,
-    22
+    26,
+    24
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    16,
-    22
+    13,
+    24
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-round-fan/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-round-fan/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "27232057b948fd96ee6f668b7c86c1b78bd7163c88bcf960867a3513171f9766",
-  "native_rgba_sha256": "e0b03f7a0fe137da40a5c9f5850d1dbf31c4fa3d2e5a801a554b0da32f30303a",
+  "source_sha256": "088dd802393785a182a96b1a240fa9eca4f50f9bff29094128377de9f1c465e9",
+  "native_rgba_sha256": "49cebc310b456e992045459e40a65c99b14d380f8a178a83f5eb1b11d36cc748",
   "daylight_pigment": true
 }

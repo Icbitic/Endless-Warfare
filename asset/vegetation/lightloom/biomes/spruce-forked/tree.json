@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-forked",
   "native_size": [
-    32,
-    35
+    26,
+    40
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    18,
-    35
+    13,
+    40
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-forked/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-forked/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "4f2cfe2359508b174710e474f6fa86a2fd800d3eb97165a6ad40f494151c9ade",
-  "native_rgba_sha256": "3b8e6508e09d51163bab7906f875afdae4f252f411917d886eece507f2ba6cd0",
+  "source_sha256": "ce3a99e2b7099d16bde1c224b1a1a0815f7ba0b3fb96e5a552550ad4d0d5284e",
+  "native_rgba_sha256": "24a4abb784b1ce1c6eb019a1d8f2b934ac7c253a14acd168cf7b2e387119ae91",
   "daylight_pigment": true
 }

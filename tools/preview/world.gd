@@ -363,9 +363,6 @@ func _apply_request(request: Dictionary) -> void:
 		renderer.weather.elapsed = 1.0
 		renderer.weather.duration = 0.0
 		renderer.weather.revision += 1
-		renderer.weather._trim_pending = weather_blend >= 1.0
-		var reserve = renderer.cloud_coverage + maxf(sampled_weather.values.cloud + sampled_weather.values.softness * 0.5,sampled_weather._target.cloud + sampled_weather._target.softness * 0.5)
-		renderer.set_presentation_parameter("cloud_cover_reserve",clampf(reserve,0.0,1.0))
 		renderer.weather.apply()
 		# Manual snow/ice controls still update the geographic surface state.
 		renderer.environment.invalidate()

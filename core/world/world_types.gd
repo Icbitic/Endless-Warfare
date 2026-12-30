@@ -20,11 +20,11 @@ const OCEAN_COORD_LIMIT = 1000000000
 
 static func floor_div(value: int, divisor: int) -> int:
 	@warning_ignore("integer_division")
-	var result = value / divisor
+	var result := value / divisor
 	return result - 1 if value < 0 and value % divisor != 0 else result
 
 static func coordinate_hash(x: int, y: int, salt: int) -> int:
-	var value = (x * 73856093 ^ y * 19349663 ^ salt * 83492791) & 0x7fffffff
+	var value := (x * 73856093 ^ y * 19349663 ^ salt * 83492791) & 0x7fffffff
 	value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff
 	return value ^ (value >> 16)
 

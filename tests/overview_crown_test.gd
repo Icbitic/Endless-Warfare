@@ -167,7 +167,9 @@ func _offscreen_roots(library: MeshObjectLibrary, crowns: Array, indices: Dictio
 	job.build()
 	check(job.crown_summary.get_size() == Vector2i.ONE,"close views allocate no unused offscreen crown map")
 
-	var snapshot = IslandFixture.create(99,null,true).world
+	# Keep this coastline fixed when a different island gets the first
+	# settlement. We need trees in reach of the south edge of the survey.
+	var snapshot = IslandFixture.survey().world
 	var recipe = {"bounds":Rect2i(0,0,snapshot.map_size,snapshot.map_size)}
 	var source = {"chunks":{}}
 	for coords in snapshot.chunks:

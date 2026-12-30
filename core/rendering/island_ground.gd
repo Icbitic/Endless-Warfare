@@ -39,6 +39,7 @@ var pools = PackedByteArray()
 var trails: Array[Dictionary] = []
 var beds: Dictionary[Vector2i, bool] = {}
 var _springs: Array[Dictionary] = []
+var _thermal_pool := Vector3.ZERO
 var _scuffs: Dictionary[Vector2i, Vector2i] = {}
 var _treads: Array[Dictionary] = []
 # Coarse material beneath a narrower native track or small soil mark.
@@ -384,6 +385,29 @@ func _approach(root: Vector2i, fixtures: Dictionary = {}) -> Vector2i:
 # and traffic wears a short walk between things used together.
 # Inner and outer materials, radius at the root, possible other ends.
 const SITES = {
+	"ore-chute": [Kind.SHALE, Kind.OCHRE, 2.7, ["copper-lode", "ore-cart"]],
+	"mill-wheel": [Kind.DAMP_SOIL, Kind.WET, 2.1, ["sluice"]],
+	"grape-vine": [Kind.LITTER_LIGHT, Kind.SCRUB, 1.65, []],
+	"fallen-mill": [Kind.GRAVEL, Kind.DRY, 2.45, ["beams"]],
+	"sulphur": [Kind.CHALK, Kind.OCHRE, 2.25, ["hot-spring"]],
+	"sun-gate": [Kind.GRAVEL, Kind.HEATH, 2.1, []],
+	"hollow-root": [Kind.LITTER_DEEP, Kind.LITTER, 2.3, ["old-growth"]],
+	"torn-canopy": [Kind.DRY, Kind.GRAVEL, 2.1, []],
+	"hoist": [Kind.GRAVEL, Kind.DRY, 1.9, ["cargo"]],
+	"quarry-face": [Kind.ROCK, Kind.SHALE, 3.4, ["copper-lode", "adit"]],
+	"hot-spring": [Kind.CHALK, Kind.SHALE, 2.65, ["mudpot"]],
+	"basalt-spires": [Kind.CINDER, Kind.SHALE, 3.5, ["basalt", "pillow-lava"]],
+	"old-growth": [Kind.LITTER_DEEP, Kind.LITTER, 2.75, ["nurse-log"]],
+	"broken-snag": [Kind.LITTER, Kind.HEATH, 1.9, ["windthrow"]],
+	"wrecked-beacon": [Kind.GRAVEL, Kind.ROCK, 2.35, ["fallen-signal", "beams"]],
+	"guardian": [Kind.GRAVEL, Kind.HEATH, 1.45, []],
+	"adit": [Kind.SHALE, Kind.OCHRE, 3.3, ["copper-lode", "scree"]],
+	"copper-lode": [Kind.OCHRE, Kind.SHALE, 2.35, ["scree"]],
+	"apple-tree": [Kind.LITTER_LIGHT, Kind.SCRUB, 1.55, []],
+	"pear-tree": [Kind.LITTER_LIGHT, Kind.SCRUB, 1.6, []],
+	"sluice": [Kind.WET, Kind.RUSH, 1.5, []],
+	"sun-shrine": [Kind.GRAVEL, Kind.LITTER_LIGHT, 1.9, ["column"]],
+	"windthrow": [Kind.LITTER, Kind.DRY, 2.25, ["drift-root"]],
 	"travertine": [Kind.RUSH, Kind.WET, 2.45, []],
 	"mudpot": [Kind.CINDER, Kind.SHALE, 2.05, []],
 	"salt-crust": [Kind.CHALK, Kind.GRAVEL, 2.15, []],
@@ -454,11 +478,26 @@ func _spring(root: Vector2i, key: int) -> Vector2i:
 				if heights[j] > height + .65: break
 				height = minf(height,heights[j])
 				route.append(p)
-	_springs.append({"root":root,"end":end,"points":points,"phase":key%31})
+	# Use the same chunk-local native bounds for painting and reflection
+	# culling, including a mouth or a source in a neighbouring chunk.
+	var anchor := (root - origin) * N
+	var center := anchor + Vector2i(N/2,N+4)
+	var bounds := Rect2i(center-Vector2i(22,14), Vector2i(45,34))
+	if not points.is_empty():
+		bounds = bounds.merge(Rect2i(anchor + Vector2i(points[-1]) - Vector2i(19,18), Vector2i(39,37)))
+	_springs.append({"root":root,"end":end,"points":points,"phase":key%31,"bounds":bounds})
 	return end
 
 func _place_site(root: Vector2i, kind: String, fixtures: Array[Dictionary]) -> void:
 	var site: Array = SITES[kind]
+	if kind == "hot-spring":
+		# The paired outlets straddle a single basin. Both are within the
+		# 16-cell halo of every chunk that touches the water.
+		for other in fixtures:
+			if other.kind == "mudpot" and root.distance_squared_to(other.cell) <= 13 * 13:
+				var middle := Vector2(root - origin) + Vector2(other.cell - root) * 0.5 + Vector2(0.5, 0.5)
+				_thermal_pool = Vector3(middle.x, middle.y, 1.0)
+				break
 	var key = WorldTypes.coordinate_hash(root.x,root.y,world.world_seed + 61501)
 	var side = -1 if key & 1 else 1
 	var end = Vector2i(side * 2, 1 if key & 2 else -1)
@@ -602,7 +641,7 @@ func texture_field(borders: TerrainTransitionMasks, compact: bool = false) -> Di
 	var pigments = PackedVector3Array()
 	for colour: Color in palette: pigments.append(Vector3(colour.r,colour.g,colour.b))
 	return {"values": data, "size": Vector2i(row_bytes / 4, side + FIELD_SIZE), "counts": counts, "slope_cells": slopes,
-		"transition_family": "TerrainTransitionMasks", "palette": pigments}
+		"transition_family": "TerrainTransitionMasks", "palette": pigments, "thermal_pool": _thermal_pool}
 
 func _build_trails() -> PackedInt32Array:
 	var thresholds = PackedInt32Array()
@@ -685,10 +724,8 @@ func _paint_rills(data: PackedByteArray, side: int, channels: int) -> void:
 		var phase: int = spring.phase
 		var points: PackedVector2Array = spring.points
 		var center := anchor + Vector2i(N/2,N+4)
-		var full := Rect2i(center-Vector2i(22,14),Vector2i(45,34))
-		if not points.is_empty():
-			var mouth := anchor+Vector2i(points[-1])
-			full = full.merge(Rect2i(mouth-Vector2i(19,18),Vector2i(39,37)))
+		var full: Rect2i = spring.bounds
+		full.position += Vector2i.ONE * MARGIN * N
 		var rect := full.intersection(bounds)
 		if not rect.has_area(): continue
 		var mask := PackedByteArray()
@@ -786,6 +823,9 @@ func _paint_beds(data: PackedByteArray, side: int, channels: int) -> void:
 		var right = N if beds.has(cell + Vector2i.RIGHT) else N - 2
 		var top = 0 if beds.has(cell + Vector2i.UP) else 3
 		var bottom = not beds.has(cell + Vector2i.DOWN)
+		# Low dry-stone riser on the exposed front of broad planted
+		# benches. Single-row trellises stay flush with the soil.
+		var bench = bottom and top == 0 and has_layer(cell, WorldTypes.Layer.FLOOR)
 		for y in range(top, N):
 			var rim = (top and y == top) or (bottom and y == N - 1)
 			var curve = 4 if rim else int((top and y < top + 3) or (bottom and y >= N - 3)) * 2
@@ -795,7 +835,15 @@ func _paint_beds(data: PackedByteArray, side: int, channels: int) -> void:
 			for x in range(x0, x1):
 				var colour = Kind.TILLED
 				var clod = (key >> (x / 3 + y / 2)) & 7
-				if (rim and y > top) or (y == 8 and clod < 6) or (y == 9 and clod < 2):
+				if bench and y >= N - 4:
+					var joint = (x + (key & 3)) % 7
+					if y == N - 1 or joint == 0:
+						colour = Kind.FURROW
+					elif y == N - 4:
+						colour = Kind.PAVER if joint < 5 else Kind.PAVER_LIP
+					else:
+						colour = Kind.PAVER_LIP if clod < 6 else Kind.DAMP_SOIL
+				elif (rim and y > top) or (y == 8 and clod < 6) or (y == 9 and clod < 2):
 					colour = Kind.FURROW
 				elif (y == 6 or y == 13) and clod < 2:
 					colour = Kind.TRAIL

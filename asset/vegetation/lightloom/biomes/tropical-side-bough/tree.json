@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-side-bough",
   "native_size": [
-    40,
-    40
+    28,
+    34
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    21,
-    40
+    15,
+    34
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-side-bough/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-side-bough/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "35b671e0f4d30c2a7e091342c5a01d32b43644ae158b1b4139e936185997708a",
-  "native_rgba_sha256": "445e01d12308fa5bd0e6aac6134c6f8a17fd7361255a8f2f5f109f44f347f4fa",
+  "source_sha256": "859d556b2dc9d87fc43617f0dc0d7010ea6ec33eb959d4edc84bfac49fb48edb",
+  "native_rgba_sha256": "60c56a2136538e706d2c954136f68008f3670387e7252adef80dc390dd0658e6",
   "daylight_pigment": true
 }

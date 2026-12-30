@@ -7,7 +7,24 @@ extends RefCounted
 const Art = preload("res://core/world/settlement_art.gd")
 const L = WorldTypes.Layer
 const T = WorldTypes.Tile
-enum Site { OPEN, VILLAGE, RUIN, CAMP }
+enum Site { OPEN, VILLAGE, RUIN, CAMP, ORCHARD, STONE }
+const SOURCES = {
+	"hot-spring": "vent", "mudpot": "vent", "adit": "cavern",
+	"wrecked-beacon": "timber", "torn-canopy": "timber", "fallen-mill": "timber",
+	"hoist": "timber", "sun-shrine": "chime",
+	"crane": "timber", "post-bell": "chime", "storm-bell": "chime",
+	"madder-rail": "cloth", "dye-rail": "cloth", "sails": "cloth",
+	"flag": "cloth", "laundry": "cloth", "cloth-awning": "cloth",
+	"sluice": "sluice", "mill-wheel": "sluice",
+}
+# The same breeze can reach a loaded gantry, drying silk or a small bell.
+# These are quieter than a broken axle or the suspended temple chimes.
+const LIGHT_SOURCES = {
+	"crane": 0.33, "post-bell": 0.26, "storm-bell": 0.40,
+	"madder-rail": 0.55, "dye-rail": 0.55,
+}
+const GARDEN = ["sage", "cabbages", "radishes", "citrus", "taro", "pumpkin"]
+const LOCAL_SOUNDS = ["vent", "cavern", "timber", "chime", "cloth", "sluice"]
 const SITE_REACH := 10
 const REACH := 12
 const SPRING_RADIUS := 7
@@ -19,10 +36,18 @@ const SIDE := WorldTypes.CHUNK_SIZE
 static func _site(id: int, outside: String) -> Site:
 	if Art.indoor(id):
 		match id - Art.INTERIOR:
-			Art.Part.DOOR, Art.Part.SIDE_DOOR, Art.Part.STOVE, Art.Part.FORGE, Art.Part.LAMP:
+			Art.Part.DOOR, Art.Part.SIDE_DOOR, Art.Part.STOVE, Art.Part.FORGE, Art.Part.LAMP, Art.Part.HALL, Art.Part.WORKSHOP:
 				return Site.VILLAGE
-			Art.Part.JAMB, Art.Part.SIDE_JAMB, Art.Part.COLD_STOVE, Art.Part.RUINED:
+			Art.Part.JAMB, Art.Part.SIDE_JAMB, Art.Part.COLD_STOVE, Art.Part.RUINED, Art.Part.REMAINS:
 				return Site.RUIN
+	elif outside in ["apple-tree", "pear-tree", "sluice", "fruit-crate", "mill-wheel", "grape-vine", "rice", "barley"]:
+		return Site.ORCHARD
+	elif outside in ["hot-spring", "basalt-spires", "adit", "quarry-face", "sun-gate", "sun-shrine", "guardian"]:
+		return Site.STONE
+	elif outside in ["wrecked-beacon", "fallen-mill", "torn-canopy"]:
+		return Site.RUIN
+	elif outside in ["market-scales", "cloth-awning", "hoist"]:
+		return Site.VILLAGE
 	elif outside == "trail-tent":
 		return Site.CAMP
 	elif outside in ["column", "arch", "ivy-post", "rubble", "debris", "fallen-signal"]:
@@ -62,6 +87,29 @@ static func _transmission(world: WorldData, center: Vector2i, delta: Vector2i) -
 		prev = p
 	return level
 
+static func _audible(key: String, world: WorldData, p: Vector2i, roof: int) -> bool:
+	if key == "cloth": return not world.content.has_flag(roof, BuiltinContent.Flag.PROVIDES_SHELTER)
+	return key != "sluice" or Art.water_outlet(world, p) >= 0
+
+# Adjacent pieces share one voice. Its position follows their weighted
+# centre, while its level comes from the strongest audible piece.
+static func _source(sources: Dictionary[String, Vector3], key: String, level: float, dx: int) -> void:
+	var sum: Vector3 = sources.get(key, Vector3.ZERO)
+	sources[key] = Vector3(maxf(sum.x, level), sum.y + level, sum.z + level * dx)
+
+# The front in foliage_wind travels two cells east for one south. A lane
+# can be open overhead and still lie in the lee of the neighbouring houses.
+# Follow a narrow fan upwind. A gap or the end of a wall admits some air.
+static func _windbreak(world: WorldData, point: Vector2i) -> float:
+	var shelter := 0.0
+	for slope in [0.0, 0.5, 1.0]:
+		for step in range(1, 7):
+			var wall := point - Vector2i(step, roundi(step * slope))
+			if world.get_cell(wall.x, wall.y, L.WALL) >= 0:
+				shelter += (7.0 - step) / 18.0
+				break
+	return shelter
+
 static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 	var shore := 0.0
 	var pond := 0.0
@@ -70,7 +118,12 @@ static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 	var spring_x := 0.0
 	var trees := 0.0
 	var grass := 0.0
+	var crops := 0.0
+	var paving := 0.0
 	var site := Site.OPEN
+	var tradition := 0
+	var nearest_land := REACH * REACH
+	var nearest_room := SITE_REACH * SITE_REACH
 	var nearest := SITE_REACH * SITE_REACH
 	var marker := false
 	var thatch := Vector2i.MAX
@@ -83,8 +136,10 @@ static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 	var fire_x := 0.0
 	var shore_x := 0.0
 	var pond_x := 0.0
+	var sources: Dictionary[String, Vector3] = {}
 	var total := 0.0
 	var roof := 0.0
+	var eave := 0.0
 	if world.contains(center):
 		# A small listener footprint gives a soft threshold across a doorway.
 		for off: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
@@ -115,6 +170,19 @@ static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 						shore_x += weight * d.x
 						continue
 					var i := local.y * SIDE + local.x
+					if distance_sq > 0 and distance_sq < 25 and roof < 1.0:
+						var cover := chunk.get_cell(local, L.ROOF)
+						if world.content.has_flag(cover, BuiltinContent.Flag.PROVIDES_SHELTER):
+							eave = maxf(eave, 1.0 - sqrt(distance_sq) * 0.2)
+					# A trading house can have its own tradition. Elsewhere
+					# use the nearest loaded land, including unbuilt islands.
+					if distance_sq <= nearest_room and not chunk.settlement.is_empty() and chunk.settlement[i] >= Art.FIRST_REGIONAL:
+						tradition = chunk.settlement[i] - Art.FIRST_REGIONAL + 1
+						nearest_room = distance_sq
+						nearest_land = 0
+					elif distance_sq < nearest_land and chunk.terrain[i] != T.WATER:
+						tradition = chunk.tradition
+						nearest_land = distance_sq
 					if not chunk.settlement.is_empty() and chunk.settlement[Art.CELLS + i] > Art.YARD:
 						var id: int = chunk.settlement[Art.CELLS + i]
 						var outside := Art.exterior(id)
@@ -125,13 +193,26 @@ static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 								"stele": marker = true
 								"thatch": thatch = d
 								"fire-ring": ring = d
+						# A cook's pot of herbs alone doesn't turn a camp into a farm.
+						var planted := outside in GARDEN and chunk.get_cell(local, L.FLOOR) == T.TILLED_SOIL
 						if distance_sq <= nearest:
-							var clue := _site(id, outside)
+							var clue := Site.ORCHARD if planted else _site(id, outside)
 							# Debris can rest on surviving floorboards. Rebuilding
 							# the cell clears the fitting along with its drawing.
 							if clue != Site.OPEN:
 								site = clue
 								nearest = distance_sq
+						if outside in ["apple-tree", "pear-tree", "old-growth", "citrus"]: trees += weight
+						elif planted or outside in ["barley", "rice", "grape-vine"]: crops += weight
+						if distance_sq < SITE_REACH * SITE_REACH and SOURCES.has(outside) and chunk.get_cell(local, L.WALL) < 0:
+							var key: String = SOURCES[outside]
+							if _audible(key, world, Vector2i(x, y), chunk.get_cell(local, L.ROOF)):
+								var proximity := 1.0 - float(distance_sq) / (SITE_REACH * SITE_REACH)
+								var level := proximity * proximity * _transmission(world, center, d)
+								level *= float(LIGHT_SOURCES.get(outside, 1.0))
+								if key == "cloth" or outside in LIGHT_SOURCES:
+									level *= 1.0 - 0.75 * _windbreak(world, Vector2i(x, y))
+								_source(sources, key, level, d.x)
 						# The eye is one cell below the rock, even when no
 						# channel reaches a pond. Only the bubbling source pans.
 						if outside in ["wellspring", "travertine"]:
@@ -142,7 +223,7 @@ static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 								spring = maxf(spring, flow)
 								spring_weight += flow
 								spring_x += flow * eye.x
-						elif outside == "trail-tent" and distance_sq < CANVAS_RADIUS * CANVAS_RADIUS:
+						elif outside in ["trail-tent", "cloth-awning"] and distance_sq < CANVAS_RADIUS * CANVAS_RADIUS:
 							var falloff := 1.0 - float(distance_sq) / (CANVAS_RADIUS * CANVAS_RADIUS)
 							var drops := falloff * falloff * _transmission(world, center, d)
 							canvas = maxf(canvas, drops)
@@ -157,14 +238,24 @@ static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 								fire_weight += gain
 								fire_x += gain * d.x
 					if chunk.terrain[i] == T.WATER:
+						# A short creak close to exposed timber over the water.
+						# Keep a sound pier much quieter than a broken mill.
+						if distance_sq < 36 and not chunk.objects.is_empty() and chunk.get_cell(local, L.PATH) == T.BRIDGE:
+							var near := 1.0 - float(distance_sq) / 36.0
+							_source(sources, "timber", 0.23 * near * near * _transmission(world, center, d), d.x)
 						if not chunk.water_bodies.is_empty() and chunk.water_bodies[i] == WorldTypes.WaterBody.POND:
 							pond += weight
 							pond_x += weight * d.x
 						else:
 							shore += weight
 							shore_x += weight * d.x
-					elif chunk.terrain[i] == T.LAND and chunk.get_cell(local, L.FLOOR) < 0:
-						grass += weight
+					else:
+						var path := chunk.get_cell(local, L.PATH)
+						if path == T.STONE_ROAD or path == T.CEMENT_ROAD:
+							if not world.content.has_flag(chunk.get_cell(local, L.ROOF), BuiltinContent.Flag.PROVIDES_SHELTER):
+								paving += weight
+						elif path < 0 and chunk.terrain[i] == T.LAND and chunk.get_cell(local, L.FLOOR) < 0:
+							grass += weight
 					match chunk.get_cell(local, L.PLANT):
 						T.TREE: trees += weight
 						T.BUSH: trees += weight * 0.35
@@ -184,15 +275,22 @@ static func surroundings(world: WorldData, center: Vector2i) -> Dictionary:
 		"hearth": _balance(fire_x, fire_weight, 8),
 		"canvas": _balance(canvas_x, canvas_weight, CANVAS_RADIUS),
 	}
-	return {"hearth": hearth, "sea": shore * norm, "pond": pond * norm, "spring": spring,
-		"canvas": canvas, "leaves": trees * norm,
-		"grass": grass * norm, "roof": roof, "site": site, "balance": balance}
+	var levels := {}
+	for key in LOCAL_SOUNDS:
+		var sum: Vector3 = sources.get(key, Vector3.ZERO)
+		levels[key] = sum.x
+		balance[key] = _balance(sum.z, sum.y, SITE_REACH)
+	var music: String = BuiltinContent.REGIONAL_MUSIC[tradition - 1] if tradition else ""
+	return {"music": music, "local": levels, "hearth": hearth, "sea": shore * norm, "pond": pond * norm, "spring": spring,
+		"canvas": canvas, "leaves": trees * norm, "paving": paving * norm,
+		"grass": grass * norm, "crops": crops * norm, "roof": roof, "eave": eave, "lee": _windbreak(world, center),
+		"site": site, "balance": balance}
 
 static func _balance(moment: float, weight: float, radius: int) -> float:
 	if weight <= 0.0: return 0.0
 	return clampf(0.68 * moment / (weight * radius), -0.26, 0.26)
 
-static func gains(nearby: Dictionary, weather: Dictionary, sea_ice: float, overview: float, wind_strength := 1.0) -> Dictionary:
+static func gains(nearby: Dictionary, weather: Dictionary, sea_ice: float, overview: float, wind_strength := 1.0, climate: Dictionary = {}) -> Dictionary:
 	var forest := smoothstep(0.0, 0.048, nearby.leaves)
 	var near_sea := smoothstep(0.0, 0.43, nearby.sea)
 	# At sea the nearest breaking wave recedes. A pond has its own quieter lapping.
@@ -204,17 +302,42 @@ static func gains(nearby: Dictionary, weather: Dictionary, sea_ice: float, overv
 	var distance := 1.0 - overview
 	var outside: float = distance * (1.0 - 0.77 * nearby.roof)
 	var breeze := clampf(weather.wind * wind_strength, 0.0, 1.6)
+	var local_wind: float = breeze * (1.0 - 0.52 * nearby.lee * distance)
 	var shower := distance * sqrt(float(weather.rain))
 	var canvas: float = nearby.canvas * (1.0 - nearby.roof)
+	# Open paving and the canopy trade places with a share of the broad
+	# rain bed. After a cold night a thaw can keep the trees dripping.
+	var wet_stone: float = smoothstep(0.0, 0.19, nearby.paving) * (1.0 - weather.snow_cover)
+	var thaw := smoothstep(0.0, 4.0, climate.get("temperature_now", 0.0)) * float(weather.snow_cover)
+	var canopy := forest * lerpf(0.50, 1.0, climate.get("moisture", 0.5)) * (1.0 - wet_stone)
+	# Rain can still fall from the eaves onto paving or drip in a thaw.
+	# Crossfade the same recording when a crown meets the edge of a roof.
+	var drips := maxf(canopy, nearby.eave * 0.78)
+	var flow := float(nearby.local.sluice) * (1.0 - smoothstep(0.08, 0.30, weather.ice))
+	# Wind through planted rows replaces the quieter open-grass recording
+	# level locally. Damp leaves respond less than dry heads of grain.
+	var field := smoothstep(0.002, 0.052, nearby.get("crops", 0.0))
+	var warmth := smoothstep(-2.0, 12.0, climate.get("temperature_now", 15.0))
+	var rustle := lerpf(0.56, 0.35, climate.get("moisture", 0.5)) * warmth
+	var meadow := lerpf(nearby.grass * 0.38, rustle, field)
+	var open_air: float = (1.0 - nearby.roof) * (1.0 - canvas)
 	return {
+		"cloth": distance * (1.0 - nearby.roof) * (1.0 - 0.6 * weather.rain) * (1.0 - 0.6 * weather.snow_cover) * nearby.local.cloth * smoothstep(0.23, 1.15, breeze) * 0.50,
+		"sluice": outside * flow * 0.53,
+		"paving": shower * open_air * wet_stone * 0.97,
+		"runoff": distance * open_air * drips * maxf(sqrt(weather.rain), thaw * 0.55) * 0.72,
 		"hearth": distance * nearby.hearth * 0.89,
+		"vent": outside * nearby.local.vent * 0.61,
+		"cavern": outside * nearby.local.cavern * (0.56 + 0.21 * weather.rain),
+		"timber": outside * nearby.local.timber * smoothstep(0.12, 1.0, breeze) * 0.37,
+		"chime": outside * nearby.local.chime * smoothstep(0.05, 0.70, breeze) * 0.46,
 		"eaves": shower * nearby.roof * 0.77,
-		"leaves": outside * forest * breeze * 0.72 * (1.0 - weather.snow_cover * 0.63) * (1.0 - weather.rain * 0.38),
-		"meadow": outside * nearby.grass * (1.0 - forest) * breeze * 0.38 * (1.0 - weather.snow_cover) * (1.0 - weather.rain),
+		"leaves": outside * forest * local_wind * 0.72 * (1.0 - weather.snow_cover * 0.63) * (1.0 - weather.rain * 0.38),
+		"meadow": outside * meadow * (1.0 - forest) * local_wind * (1.0 - weather.snow_cover) * (1.0 - weather.rain),
 		"wash": outside * shore * (0.66 + 0.14 * breeze),
-		"pond": outside * pool * (0.29 + 0.10 * breeze) * (1.0 - 0.38 * spring),
+		"pond": outside * pool * (0.29 + 0.10 * breeze) * (1.0 - 0.38 * maxf(spring, flow)),
 		"spring": outside * spring * 0.61 * (1.0 - 0.4 * weather.rain),
 		"canvas": shower * canvas * 0.85,
-		"rain": shower * (1.0 - nearby.roof * 0.83 - canvas * 0.32),
-		"wind": (0.135 + outside * (0.18 + 0.35 * weather.snow - 0.14 * forest)) * breeze,
+		"rain": shower * (1.0 - nearby.roof * 0.83 - canvas * 0.32) * (1.0 - open_air * (wet_stone * 0.35 + drips * 0.24)),
+		"wind": (0.135 + outside * (0.18 + 0.35 * weather.snow - 0.14 * forest)) * local_wind,
 	}

@@ -1,28 +1,36 @@
-use crate::{
-    noise::{background, smooth},
-    random::Rng,
-    relief::Relief,
-};
+use crate::{noise::smooth, random::Rng, relief::Relief, seabed::Seabed};
 use glam::{IVec2, Vec2, ivec2};
 
 pub const REACH: i32 = 6400;
-pub const SPAN: i32 = 24576;
+// A cell is one metre. The grid indexes positions; group footprints do not
+// have to align with its boundaries.
+pub const CIRCUMFERENCE: i32 = 1_572_864;
+pub const HALF_HEIGHT: i32 = 196_608;
+pub const SPAN: i32 = 12_288;
+pub const COLUMNS: i32 = CIRCUMFERENCE / SPAN;
+pub const HALF_ROWS: i32 = HALF_HEIGHT / SPAN;
+pub(crate) const ORIGINAL_SPAN: i32 = 24_576;
 pub const STEP: i32 = 16;
 
-fn identity(mut a: IVec2) -> IVec2 {
-    a.x = (a.x + 16).rem_euclid(32) - 16;
+pub(crate) fn identity(mut a: IVec2) -> IVec2 {
+    a.x = (a.x + COLUMNS / 2).rem_euclid(COLUMNS) - COLUMNS / 2;
     a
+}
+// The frozen address space is only needed to reconstruct an occupied
+// field from a generation 56 save.
+pub(crate) fn original_key(a: IVec2) -> IVec2 {
+    ivec2((a.x + 16).rem_euclid(32) - 16, a.y)
 }
 fn proposal(addr: IVec2, seed: i64) -> Option<(IVec2, i64)> {
     if addr.y.abs() >= 4 {
         return None;
     }
-    let at = identity(addr);
+    let at = original_key(addr);
     let mut r = Rng::region(seed, at, "anchors-v2");
     if r.unit() as f64 > 0.72 && at != IVec2::ZERO {
         return None;
     }
-    let center = addr * SPAN + ivec2(r.int(-6000, 6000), r.int(-6000, 6000));
+    let center = addr * ORIGINAL_SPAN + ivec2(r.int(-6000, 6000), r.int(-6000, 6000));
     Some((
         center,
         if at == IVec2::ZERO {
@@ -32,7 +40,7 @@ fn proposal(addr: IVec2, seed: i64) -> Option<(IVec2, i64)> {
         },
     ))
 }
-pub fn plan(addr: IVec2, seed: i64) -> Option<(IVec2, i32)> {
+fn original_plan(addr: IVec2, seed: i64) -> Option<(IVec2, i32)> {
     let (center, priority) = proposal(addr, seed)?;
     for dy in -1..=1 {
         for dx in -1..=1 {
@@ -49,32 +57,16 @@ pub fn plan(addr: IVec2, seed: i64) -> Option<(IVec2, i32)> {
     }
     Some((
         center,
-        Rng::region(seed, identity(addr), "regional-geography-v3").int(0, i32::MAX),
+        Rng::region(seed, original_key(addr), "regional-geography-v3").int(0, i32::MAX),
     ))
 }
 pub fn address(p: IVec2) -> IVec2 {
     (p + IVec2::splat(SPAN / 2)).div_euclid(IVec2::splat(SPAN))
 }
-pub fn spiral(index: usize) -> Option<IVec2> {
-    std::iter::once(IVec2::ZERO)
-        .chain((1..=16).flat_map(|r| {
-            (0..8 * r).map(move |n| {
-                let t = 8 * r - 1 - n;
-                match t / (2 * r) {
-                    0 => ivec2(r - t, -r),
-                    1 => ivec2(-r, -r + t - 2 * r),
-                    2 => ivec2(-r + t - 4 * r, r),
-                    _ => ivec2(r, r - t + 6 * r),
-                }
-            })
-        }))
-        .filter(|p| p.x < 16 && p.y.abs() < 4)
-        .nth(index)
-}
-
 #[derive(Clone)]
 pub struct Island {
     pub home: IVec2,
+    pub traditions: [u8; 2],
     pub origin: IVec2,
     pub side: i32,
     pub chunks: Vec<IVec2>,
@@ -84,6 +76,9 @@ pub struct Island {
     pub seed: i32,
 }
 pub struct Region {
+    pub(crate) seabed: std::sync::Arc<Seabed>,
+    pub key: IVec2,
+    pub province: IVec2,
     pub seed: i32,
     pub center: IVec2,
     pub reach: i32,
@@ -102,7 +97,12 @@ pub struct Region {
     pub components: usize,
     pub rejected: usize,
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Parameters {
+    pub tradition: u8,
+    pub key: IVec2,
+    pub province: IVec2,
+    pub bearing: Option<f64>,
     pub seed: i64,
     pub center: IVec2,
     pub reach: i32,
@@ -113,9 +113,13 @@ pub struct Parameters {
     pub erosion: f64,
 }
 impl Parameters {
-    pub fn at(seed: i64, addr: IVec2) -> Option<Self> {
-        let (center, land_seed) = plan(addr, seed)?;
+    pub(crate) fn original(seed: i64, addr: IVec2) -> Option<Self> {
+        let (center, land_seed) = original_plan(addr, seed)?;
         Some(Self {
+            key: addr,
+            province: center,
+            tradition: 0,
+            bearing: None,
             seed,
             center,
             reach: REACH,
@@ -147,29 +151,69 @@ pub(crate) fn neighbors(i: usize, side: i32) -> impl Iterator<Item = usize> {
 pub(crate) fn square(d: i32) -> impl Iterator<Item = IVec2> {
     (-d..=d).flat_map(move |y| (-d..=d).map(move |x| ivec2(x, y)))
 }
+// Resolve shelves at 64 m and the entire shallow band at 16 m. The result
+// is the same retained lattice for chart, island geometry and simulation.
+// Generation 56 fields always use their original full survey.
+fn survey(form: &Relief, args: Parameters, seabed: &Seabed, origin: IVec2, side: i32) -> Vec<f32> {
+    let sample = |p: IVec2| {
+        let cell = origin + p * STEP;
+        form.height((cell - args.center).as_vec2(), seabed.at(cell)) as f32
+    };
+    let n = (side * side) as usize;
+    if args.bearing.is_none() {
+        return (0..n).map(|i| sample(xy(i, side))).collect();
+    }
+    const RATE: i32 = 4;
+    let edge = (side + RATE - 1) / RATE + 1;
+    let shelf: Vec<_> = (0..(edge * edge) as usize)
+        .map(|i| sample(xy(i, edge) * RATE))
+        .collect();
+    let mut result = vec![0.; n];
+    for y in (0..side).step_by(RATE as usize) {
+        for x in (0..side).step_by(RATE as usize) {
+            let j = index(ivec2(x, y) / RATE, edge);
+            let (a, b, c, d) = (
+                shelf[j],
+                shelf[j + 1],
+                shelf[j + edge as usize],
+                shelf[j + edge as usize + 1],
+            );
+            let refine = a.max(b).max(c).max(d) > -72.;
+            for v in 0..RATE.min(side - y) {
+                let t = v as f32 / RATE as f32;
+                let lo = a + (c - a) * t;
+                let hi = b + (d - b) * t;
+                for u in 0..RATE.min(side - x) {
+                    let p = ivec2(x + u, y + v);
+                    result[index(p, side)] = if refine && (u != 0 || v != 0) {
+                        sample(p)
+                    } else {
+                        lo + (hi - lo) * (u as f32 / RATE as f32)
+                    };
+                }
+            }
+        }
+    }
+    result
+}
+
 impl Region {
-    pub fn new(args: Parameters) -> Self {
+    pub(crate) fn new(args: Parameters, seabed: std::sync::Arc<Seabed>) -> Self {
         let Parameters {
+            key,
+            province,
             seed,
             center,
             reach,
             land_seed,
-            scale,
-            family,
-            composition,
-            erosion,
+            ..
         } = args;
-        let form = Relief::new(land_seed, scale, reach as f64, family, composition, erosion);
+        let form = Relief::new(&args);
         let origin = (center - IVec2::splat(reach)).div_euclid(IVec2::splat(STEP)) * STEP;
         let side = (reach * 2 + STEP - 1) / STEP + 2;
         let chunk_side = (side * STEP + 31) / 32 + 2;
         let chunk_origin = origin.div_euclid(IVec2::splat(32));
-        let mut heights: Vec<_> = (0..(side * side) as usize)
-            .map(|i| {
-                let p = origin + xy(i, side) * STEP;
-                form.height((p - center).as_vec2(), background(p, seed as i32)) as f32
-            })
-            .collect();
+        let mut heights = survey(&form, args, &seabed, origin, side);
         // Grow complete connected components before reserving chunks. A
         // non-habitable skerry never displaces a larger island's domain.
         let mut seen = vec![false; heights.len()];
@@ -216,6 +260,11 @@ impl Region {
                 cells,
                 Island {
                     home,
+                    traditions: if habitable {
+                        [args.tradition, 0]
+                    } else {
+                        [0; 2]
+                    },
                     origin: mid - IVec2::splat(radius),
                     side: 2 * radius + 1,
                     samples,
@@ -265,7 +314,7 @@ impl Region {
         let mut owners = vec![0; (chunk_side * chunk_side) as usize];
         let mut islands = Vec::with_capacity(candidates.len());
         let mut domain = 0;
-        let mut rng = Rng::region(seed, identity(address(center)), "regional-geography-v3");
+        let mut rng = Rng::region(seed, identity(key), "regional-geography-v3");
         rng.int(0, i32::MAX);
         let mut distance = vec![36; heights.len()];
         for (cells, mut island) in candidates {
@@ -314,6 +363,9 @@ impl Region {
             }
         }
         Self {
+            seabed,
+            key,
+            province,
             seed: land_seed,
             center,
             reach,

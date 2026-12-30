@@ -129,14 +129,19 @@ func _run() -> void:
 	check(snow_loop.get_data() == (await image()).get_data(),"snowfall descent and lateral flutter close exactly over the shared weather loop")
 	renderer.set_animation_time(0.0)
 	renderer.cloud_speed = 12.0
-	var before_pool = renderer._foliage_pass.clouds.pool_builds
+	var sky = renderer._foliage_pass.clouds
+	var previous_pose = sky.pose_cache
+	var first_batch = sky.instances[0]
 	renderer.set_weather("cloudy",2.0)
-	var reserved = renderer._foliage_pass.clouds.pool_builds
 	for frame in range(120):
-		renderer.weather.advance(1.0 / 60.0)
+		renderer.weather.advance(1.0/60.0)
 		renderer.weather.apply()
-		if frame == 60: check(renderer._foliage_pass.clouds.pool_builds == reserved,"clouds reuse the reserved pool throughout the blend")
-	check(renderer._foliage_pass.clouds.pool_builds <= reserved + 1 and reserved - before_pool <= 1,"cloud blend permits only one final pool trim")
+		check(sky.pose_cache == previous_pose and sky.instances[0] == first_batch, "weather retains the seeded cloud meshes and poses")
+	for preset in ["clear", "snowy", "rain", "foggy", "cloudy"]:
+		renderer.set_weather(preset,4.0)
+		renderer.weather.advance(0.1)
+		renderer.weather.apply()
+	check(sky.pose_cache == previous_pose and sky.instances[0] == first_batch, "a rapid pan across weather fronts also reuses the sky")
 	renderer.set_weather("clear",0.0)
 	check(baseline.get_data() == (await image()).get_data(),"clear restores the exact dry artwork and shadows")
 	check(world.snapshot() == snapshot,"weather never edits simulation state")

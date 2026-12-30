@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:juniper-twin",
   "native_size": [
-    28,
-    28
+    38,
+    29
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    13,
-    28
+    20,
+    29
   ],
   "art": "res://asset/vegetation/lightloom/biomes/juniper-twin/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/juniper-twin/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "723f174a05edda8b86ec7a6ae8710d9c6bd5eca903865313e315b4d4545436b0",
-  "native_rgba_sha256": "96e77d339c7ad5f32cd220b7bde1395e3ea2914778c788951926b802aea750f1",
+  "source_sha256": "b6f9c39338a52e81c22aa950b78c79933a9b6c6e6af25555cb84738ddb3c990d",
+  "native_rgba_sha256": "f03574ef956ff9c41a27594bdee03711c6cd32cbe7bb68c4fd9ba7f26e30d8af",
   "daylight_pigment": true
 }

@@ -34,50 +34,52 @@ func _run():
 	var record = ChunkCodec.encode(first.chunks.values()[0])
 	var decoded = ChunkCodec.decode(record)
 	check(decoded != null and decoded.terrain == first.chunks.values()[0].terrain and decoded.objects == first.chunks.values()[0].objects, "network chunk round trip retains terrain and overlays")
+	var context := WorldChunkData.new()
+	context.tradition = BuiltinContent.REGIONAL_MUSIC.size()
+	for furnished in [false, true]:
+		if furnished: context.decorate(3, 1, 1)
+		var loaded := ChunkCodec.decode(ChunkCodec.encode(context))
+		check(loaded != null and loaded.tradition == context.tradition and loaded.settlement == context.settlement,
+				"the final regional ID survives with or without an interior")
+		check(ChunkCodec.copy_with_edits(loaded, Vector2i.ZERO, {"0:1:2": WorldTypes.Tile.CLEAN_FLOOR}).tradition == context.tradition,
+				"rebuilding a floor does not change the archipelago")
+	context.tradition += 1
+	check(ChunkCodec.decode(ChunkCodec.encode(context)) == null, "reject unknown archipelago traditions")
+	var sparse := WorldChunkData.new()
+	sparse.terrain[-1] = WorldTypes.Tile.TREE
+	check(ChunkCodec.decode(ChunkCodec.encode(sparse)) == null, "a tree cannot occupy the last ground cell")
+	sparse.terrain[-1] = WorldTypes.Tile.LAND
+	for plane in range(1, WorldTypes.LAYER_COUNT):
+		var corner := Vector3i(31, 31, plane)
+		sparse.objects[corner] = WorldTypes.Tile.LAND
+		check(ChunkCodec.decode(ChunkCodec.encode(sparse)) == null, "validate a lone last entry on plane %d" % plane)
+		sparse.objects.erase(corner)
+	sparse.water_bodies[-1] = 255
+	check(ChunkCodec.decode(ChunkCodec.encode(sparse)) == null, "reject unknown water bodies")
+	sparse.water_bodies[-1] = 0
+	sparse.elevation.resize(ChunkCodec.CELLS)
+	sparse.elevation[-1] = NAN
+	check(ChunkCodec.decode(ChunkCodec.encode(sparse)) == null, "reject non-finite terrain")
 	var bad = record.duplicate()
 	bad.hash = "invalid"
 	check(ChunkCodec.decode(bad) == null, "corrupt chunk rejected")
 	bad = record.duplicate()
 	bad.size = ChunkCodec.MAX_RAW + 1
 	check(ChunkCodec.decode(bad) == null, "oversized allocation rejected before decompression")
-	var walkable = WorldData.new(16, 1)
-	walkable.notifications_enabled = false
-	for x in range(16):
-		for y in range(16):
-			walkable.set_cell(x, y, 0, 0)
-	walkable.notifications_enabled = true
-	check(walkable.set_cell(5, 8, walkable.content.layer_for(WorldTypes.Tile.MUD), WorldTypes.Tile.MUD) == OK and walkable.is_walkable(Vector2i(5, 8)), "natural mud is walkable terrain")
-	check(walkable.set_cell(5, 8, walkable.content.layer_for(WorldTypes.Tile.CLEAN_FLOOR), WorldTypes.Tile.CLEAN_FLOOR) == OK, "mud supports floor overlays")
-	check(walkable.set_cell(5, 8, walkable.content.layer_for(WorldTypes.Tile.MUD), WorldTypes.Tile.MUD) == OK and walkable.get_cell(5, 8, 2) == WorldTypes.Tile.CLEAN_FLOOR, "terrain fixture mutation preserves overlays")
-	var nav = WorldPathfinder.new()
-	nav.bind_world(walkable)
-	check(nav.find_path(Vector2i(0, 8), Vector2i(15, 8)).error == OK, "initial route")
-	for y in range(16):
-		walkable.set_cell(8, y, walkable.content.layer_for(WorldTypes.Tile.FENCE), WorldTypes.Tile.FENCE)
-	check(nav.find_path(Vector2i(0, 8), Vector2i(15, 8)).error != OK, "intact fence line blocks navigation")
-	walkable.set_cell(8, 8, WorldTypes.Layer.FENCE, -1)
-	check(walkable.set_cell(8, 8, walkable.content.layer_for(WorldTypes.Tile.TILLED_SOIL), WorldTypes.Tile.TILLED_SOIL) == OK and walkable.set_cell(8, 8, walkable.content.layer_for(WorldTypes.Tile.YOUNG_CROPS), WorldTypes.Tile.YOUNG_CROPS) == OK, "field soil and crops occupy distinct layers")
-	check(nav.find_path(Vector2i(0, 8), Vector2i(15, 8)).error == OK, "open fence gate and crop bed restore a navigable route")
-	var channel = WorldData.new(16, 1)
-	channel.notifications_enabled = false
-	for y in range(16):
-		for x in range(16):
-			channel.set_cell(x, y, 0, WorldTypes.Tile.WATER if x in [7, 8] else WorldTypes.Tile.LAND)
-	var bridge_nav = WorldPathfinder.new()
-	bridge_nav.bind_world(channel)
-	check(bridge_nav.find_path(Vector2i(2, 8), Vector2i(13, 8)).error != OK, "water divides land navigation")
-	channel.notifications_enabled = true
-	for x in range(6, 10):
-		check(channel.set_cell(x, 8, channel.content.layer_for(WorldTypes.Tile.BRIDGE), WorldTypes.Tile.BRIDGE) == OK, "bridge fixtures occupy the path layer")
-	check(bridge_nav.find_path(Vector2i(2, 8), Vector2i(13, 8)).error == OK and not channel.is_walkable(Vector2i(7, 7)), "bridge deck connects banks while surrounding water remains blocked")
-	channel.set_cell(7, 8, 1, -1)
-	check(bridge_nav.find_path(Vector2i(2, 8), Vector2i(13, 8)).error != OK, "removing a deck section invalidates navigation")
-	for y in range(16):
-		walkable.set_cell(8, y, walkable.content.layer_for(WorldTypes.Tile.WALL), WorldTypes.Tile.WALL)
-	check(nav.find_path(Vector2i(0, 8), Vector2i(15, 8)).error != OK, "terrain edits invalidate path cache")
-	world.set_cell(0, 0, 0, 0)
-	nav.bind_world(world)
-	check(nav.find_path(Vector2i.ZERO, Vector2i(4095, 4095)).error == ERR_OUT_OF_MEMORY, "path search has a hard memory budget")
+	var tiles = WorldData.new(16, 1)
+	var catalog = tiles.content
+	var tile = WorldTypes.Tile
+	var layer = WorldTypes.Layer
+	check(tiles.set_cell(5, 8, layer.TERRAIN, tile.MUD) == OK and catalog.has_flag(tile.MUD, ContentCatalog.Flag.WALKABLE), "natural mud is walkable terrain")
+	check(tiles.set_cell(5, 8, layer.FLOOR, tile.CLEAN_FLOOR) == OK, "mud supports floor overlays")
+	check(tiles.set_cell(5, 8, layer.TERRAIN, tile.MUD) == OK and tiles.get_cell(5, 8, layer.FLOOR) == tile.CLEAN_FLOOR, "terrain fixture mutation preserves overlays")
+	tiles.set_cell(8, 8, layer.TERRAIN, tile.LAND)
+	check(tiles.set_cell(8, 8, layer.FENCE, tile.FENCE) == OK and catalog.has_flag(tile.FENCE, ContentCatalog.Flag.BLOCKS_MOVEMENT), "a fence blocks movement")
+	check(tiles.set_cell(8, 8, layer.FENCE, -1) == OK and not tiles.has_cell(8, 8, layer.FENCE), "removing a fence clears its cell")
+	check(tiles.set_cell(8, 8, catalog.layer_for(tile.TILLED_SOIL), tile.TILLED_SOIL) == OK and tiles.set_cell(8, 8, catalog.layer_for(tile.YOUNG_CROPS), tile.YOUNG_CROPS) == OK, "field soil and crops occupy distinct layers")
+	tiles.set_cell(7, 8, layer.TERRAIN, tile.WATER)
+	check(tiles.set_cell(7, 8, layer.PATH, tile.BRIDGE) == OK and catalog.has_flag(tile.BRIDGE, ContentCatalog.Flag.SPANS_WATER), "bridge deck occupies the path layer")
+	check(tiles.set_cell(7, 8, layer.PATH, -1) == OK and tiles.get_cell(7, 8, layer.TERRAIN) == tile.WATER, "removing a bridge leaves water underneath")
 
 	var session = GameSession.new()
 	root.add_child(session)

@@ -18,6 +18,41 @@ use tokio::{
     time::sleep,
 };
 
+const LOCAL_SEED: i64 = 12345;
+
+/// Build the immutable globe once, off the player's startup path. Regional
+/// pages, local terrain and all simulation state still come from the server.
+pub fn prepare_chart(directory: &Path) -> Result<()> {
+    use ew_terrain::{
+        Page, World,
+        region::{CIRCUMFERENCE, HALF_HEIGHT},
+    };
+    const STEP: i32 = 256;
+    const SPAN: i32 = 128 * STEP;
+    const DX: i32 = CIRCUMFERENCE / (2 * SPAN);
+    const DY: i32 = HALF_HEIGHT / SPAN;
+
+    fs::create_dir(directory)?;
+    let world = World::new(LOCAL_SEED);
+    let source = format!(
+        "{}:{}:{LOCAL_SEED}:{}",
+        crate::protocol::VERSION,
+        ew_terrain::SURVEY_VERSION,
+        world.geography_id
+    );
+    let atlas = (-DY..DY).flat_map(|y| (-DX..DX).map(move |x| (STEP, x, y)));
+    for (step, x, y) in [(0, 0, 0), (-4, 0, 0)].into_iter().chain(atlas) {
+        let key = Page::new(step, [x, y]).context("Invalid chart extent")?;
+        let mut record = crate::generation::encode_page(&world, key)?;
+        record["source"] = json!(format!("{source}:{step}:{x}:{y}"));
+        fs::write(
+            directory.join(format!("map_{step}_{x}_{y}.chart")),
+            serde_json::to_vec(&record)?,
+        )?;
+    }
+    Ok(())
+}
+
 fn port() -> Result<u16> {
     Ok(TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
 }
@@ -175,7 +210,7 @@ impl Local {
         let secret = token()?;
         let gateway = port()?;
         self.progress("Starting gateway")?;
-        self.start("gateway",json!({"role":"control","port":gateway,"seed":12345,"world":"ocean","dsn":dsn,"secret":secret,"workers":1})).await?;
+        self.start("gateway",json!({"role":"control","port":gateway,"seed":LOCAL_SEED,"world":"ocean","dsn":dsn,"secret":secret,"workers":1,"generation_workers":2})).await?;
         // A crashed host keeps its lease. Never bypass fencing on a quick restart.
         let (conn, io) = tokio_postgres::connect(&dsn, tokio_postgres::NoTls).await?;
         tokio::spawn(io);
@@ -187,7 +222,10 @@ impl Local {
         }
         self.progress("Starting host-1")?;
         self.start("host-1",json!({"role":"host","id":"host-1","port":port()?,"world":"ocean","dsn":dsn,"secret":secret,"workers":1,"generation_workers":2})).await?;
-        write(&self.save.join("map.json"), &crate::config::manifest(12345))?;
+        write(
+            &self.save.join("map.json"),
+            &crate::config::manifest(LOCAL_SEED),
+        )?;
         write(
             &self.save.join("running.json"),
             &json!({"gateway":gateway,"database_port":db_port,"pids":self.children.iter().map(Child::id).collect::<Vec<_>>()}),

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:tropical-tree-fern",
   "native_size": [
-    48,
+    38,
     32
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    22,
+    18,
     32
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-tree-fern/art.png",
@@ -30,7 +30,7 @@
       -48
     ]
   },
-  "source_sha256": "af46c12a26d526ee9f5ba0a6c1acfea59f1e262e817c15a8c8c9a0545b7c13d9",
-  "native_rgba_sha256": "fd2a2672337cffd981231fd723b571516603df70ac7d3f9e68cced24b8c930e7",
+  "source_sha256": "554727c843d3281cf7a2540cf09ea5927adc487758f221edc63fbc227cd97d98",
+  "native_rgba_sha256": "a171581f8148a911e1f5ae925364d1bdeac0c4b35933fc8f41d40e0ed68c593d",
   "daylight_pigment": true
 }

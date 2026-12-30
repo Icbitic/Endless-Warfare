@@ -11,6 +11,13 @@ func check(condition: bool, message: String):
 		failures += 1
 		push_error("CLIENT: " + message)
 
+func check_landing(world: WorldData, cell: Vector2i):
+	var terrain = world.get_cell(cell.x, cell.y, WorldTypes.Layer.TERRAIN)
+	check(world.content.has_flag(terrain, ContentCatalog.Flag.WALKABLE), "landing at %s has solid ground" % cell)
+	for layer in range(1, WorldTypes.LAYER_COUNT):
+		var overlay = world.get_cell(cell.x, cell.y, layer)
+		check(not world.content.has_flag(overlay, ContentCatalog.Flag.BLOCKS_MOVEMENT), "landing at %s is clear on layer %d" % [cell, layer])
+
 func wait_until(predicate: Callable, seconds: float = 45.0) -> bool:
 	var deadline = Time.get_ticks_msec() + int(seconds * 1000)
 	while Time.get_ticks_msec() < deadline:
@@ -26,7 +33,11 @@ func _run():
 	root.add_child(game)
 	current_scene = game
 	game.session.local_player_token = Crypto.new().generate_random_bytes(32).hex_encode()
-	game.session.world_replaced.connect(func(_world): welcomes += 1)
+	# Exercise the first visit without reading or changing the player's cache.
+	game.session.world_replaced.connect(func(incoming):
+		incoming.pages.archive_dir = ""
+		welcomes += 1
+	)
 	game.session.command_finished.connect(func(_id, result): responses.append(result))
 	var ca = args[1] if args.size() > 1 else ""
 	check(game.session.connect_to_server("127.0.0.1", int(args[0]), not ca.is_empty(), ca) == OK, "production client connects")
@@ -39,9 +50,14 @@ func _run():
 	check(await wait_until(func(): return game.session.world.is_area_loaded(Rect2i(center - Vector2i.ONE, Vector2i.ONE * 3))), "client receives its home from authoritative chunks")
 	var coords = WorldData.chunk_at(center)
 	var world: WorldData = game.session.world
+	var tradition: int = world.chunks[coords].tradition
+	check(tradition > 0 and tradition <= BuiltinContent.REGIONAL_MUSIC.size(), "server supplies a valid home tradition")
 	var area = Rect2i(coords*32,Vector2i(32,32))
 	var pages = {}
-	check(await wait_until(func(): return world.pages.collect(area,1,pages)), "home detail page arrives over the network")
+	if not await wait_until(func(): return world.pages.collect(area,1,pages)):
+		check(false, "home detail page deadline %s" % world.pages.stats())
+		quit(1)
+		return
 	var fields = RenderKernel.new().map_fields(area,1,pages)
 	var base = fields.chunks[coords]
 	check(base.terrain == world.chunks[coords].terrain and base.objects == world.chunks[coords].objects and base.settlement == world.chunks[coords].settlement, "authoritative map and gameplay agree on terrain, planting and settlement")
@@ -58,7 +74,7 @@ func _run():
 		var count = world.pages.request_count
 		check(world.pages.collect(window,step,{}) and world.pages.request_count == count,"warm view uses cache at %d" % step)
 	print("MAP_STREAMING: ",world.pages.stats())
-	check(game.session.world.is_walkable(center), "home has a usable clear interior")
+	check_landing(world, center)
 	check(game.session.request_command({"type": "place_tile", "position": [center.x, center.y], "tile": WorldTypes.Tile.CLEAN_FLOOR}) == OK, "client submits a construction intention")
 	check(await wait_until(func(): return not responses.is_empty()) and responses[0].get("ok", false), "server acknowledges durable construction")
 	check(await wait_until(func(): return game.session.world.get_cell(center.x, center.y, 2) == WorldTypes.Tile.CLEAN_FLOOR), "replication refreshes the changed chunk")
@@ -68,11 +84,11 @@ func _run():
 		game.camera.teleport_to_cell(center + Vector2i(step * 128, step * 64))
 		await create_timer(0.03).timeout
 	var settled_at = Time.get_ticks_msec()
-	var distant = Vector2i(-291360, 50496) # seed 12345, island -12:2/3
+	var distant = Vector2i(-726384, 50864) # seed 12345, island -59:4/6
 	game.camera.teleport_to_cell(distant)
 	check(await wait_until(func(): return game.session.world.is_area_loaded(Rect2i(distant, Vector2i.ONE))), "distant signed terrain streams without intervening world allocation")
 	check(await wait_until(func(): return game.session.world.is_area_loaded(game.map.renderer.visible_cell_rect())), "the final viewport fills after rapid camera travel")
-	check(game.session.world.chunks.has(WorldData.chunk_at(distant)) and game.session.world.is_walkable(distant),"jump lands on the distant island")
+	check_landing(world, distant)
 	var terrain_msec = Time.get_ticks_msec() - settled_at
 	check(await wait_until(func(): return game.map.renderer.stats().visible_missing == 0), "visible meshes complete after rapid camera travel")
 	check(game.session.world.chunks.size() <= TerrainStream.MAX_CHUNKS and game.session.terrain_stream.desired.size() <= TerrainStream.MAX_DESIRED, "travel retains only a bounded terrain working set")
@@ -81,13 +97,14 @@ func _run():
 	check(await wait_until(func(): return welcomes >= 2), "production client automatically reconnects")
 	check(game.session.home == home, "reconnection preserves its permanent island claim")
 	check(await wait_until(func(): return game.session.world.get_cell(center.x, center.y, 2) == WorldTypes.Tile.CLEAN_FLOOR), "reconnection restores committed construction")
+	check(game.session.world.chunks[coords].tradition == tradition, "reconnection preserves the regional identity")
 	if DisplayServer.get_name() != "headless":
 		check(await wait_until(func(): return game.map.renderer.is_idle()), "production renderer settles")
 		for _frame in range(6):
 			await process_frame
 		RenderingServer.force_draw(false)
 		var image = root.get_texture().get_image()
-		var path = args[2] if args.size() > 2 else "/tmp/endless-cluster-client.png"
+		var path = args[2] if args.size() > 2 else "/tmp/ew-cluster-client.png"
 		check(image.save_png(path) == OK, "connected game screenshot saved")
 		for width in [64, 400, 1200, 1400, 6000, 120000]:
 			if width == 1400:
@@ -113,7 +130,16 @@ func _run():
 				await process_frame
 				frames.append(Time.get_ticks_usec()-before)
 			frames.sort()
-			print("PAN width=",width, " median_us=",frames[60], " p95_us=",frames[114], " map=",game.session.world.pages.stats())
+			var elapsed := 0
+			var over_budget := 0
+			for usec in frames:
+				elapsed += usec
+				if usec > 1000000.0 / 60.0: over_budget += 1
+			var count := frames.size()
+			print("PAN_FPS ", width, " ", count * 1000000.0 / elapsed,
+				" p99=", frames[ceili(count * 0.99) - 1], " over=", over_budget, " cap=", Engine.max_fps)
+			print("PAN width=", width, " median_us=", frames[count >> 1],
+				" p95_us=", frames[ceili(count * 0.95) - 1], " map=", game.session.world.pages.stats())
 	print("CLIENT_RESULT: ", "PASS" if failures == 0 else "FAIL", "; failures=", failures)
 	game.queue_free()
 	await process_frame

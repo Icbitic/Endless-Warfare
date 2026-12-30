@@ -17,11 +17,11 @@ fn ramp(t: f32) -> f32 {
     let x = t.clamp(0., 1.);
     x * x * (3. - 2. * x)
 }
-fn countryside(p: IVec2, period: i32, seed: i32) -> Vec3 {
+fn countryside(p: IVec2, period: i32, seed: i32, width: i32) -> Vec3 {
     let at = p.div_euclid(IVec2::splat(period));
     let t = (p - at * period).as_vec2() / period as f32;
     let sample = |d: IVec2| {
-        let q = (at + d).rem_euclid(IVec2::splat(786432 / period));
+        let q = (at + d).rem_euclid(IVec2::splat(width / period));
         let h = hash(q.x, q.y, seed);
         Vec3::new(
             (h & 1023) as f32,
@@ -40,9 +40,14 @@ fn district(t: &Terrain, i: usize, cover: f64, gain: f64, gap: f64) -> f64 {
     let p = t.island.origin + xy(i, t.side);
     let (x, y) = (p.x, p.y);
     let seed = t.seed as i32;
-    let weather = countryside(ivec2(2 * x + y, 2 * y - x), 128, seed ^ 14377);
-    let local = countryside(ivec2(x - y, x + y), 32, seed ^ 72973);
-    let wind = countryside(p, 192, seed ^ 12829);
+    let weather = countryside(
+        ivec2(2 * x + y, 2 * y - x),
+        128,
+        seed ^ 14377,
+        t.climate.period,
+    );
+    let local = countryside(ivec2(x - y, x + y), 32, seed ^ 72973, t.climate.period);
+    let wind = countryside(p, 192, seed ^ 12829, t.climate.period);
     let field = weather + local * 0.42 + wind * 0.48;
     let low = 1. - ramp(t.h[i] / 24.);
     let high = ramp((t.h[i] - 12.) / 61.);
@@ -70,10 +75,23 @@ fn district(t: &Terrain, i: usize, cover: f64, gain: f64, gap: f64) -> f64 {
         }
     }
     let opening = ramp((peak - 0.43) * 1.68 + gap as f32 * 0.65) as f64;
-    cover + change * opening * if change > 0. { gain - cover } else { cover }
+    let base = cover + change * opening * if change > 0. { gain - cover } else { cover };
+    use crate::stories::History::*;
+    // The same wind and drainage that chose each district also shape the
+    // surrounding stands. Leave the old generator and its draw order intact.
+    let adjustment = match t.history {
+        Some(Storm) => -0.92 * sea * (1. - shelter),
+        Some(Mine) => -0.67 * high * ramp(rock + 0.18),
+        Some(Caldera) => 0.55 * low * ramp(moisture) - 0.72 * high,
+        Some(Orchard) => -0.41 * low * (1. - fresh),
+        Some(Wild) => 0.42 * ramp(grove + 0.22),
+        Some(Sanctuary) => 0.35 * ramp(shelter + high),
+        _ => return base,
+    };
+    base + adjustment as f64 * if adjustment < 0. { base } else { gain - base }
 }
 
-pub fn plant(t: &mut Terrain) {
+pub fn plant(t: &mut Terrain, keep_lanes_open: bool) {
     let wet = t.climate.wet;
     let band = t.climate.band;
     let forest = t.climate.forest;
@@ -117,6 +135,7 @@ pub fn plant(t: &mut Terrain) {
     let wy = t.noise(61, (scale * 0.8) as f32, 2);
     let gaps = t.noise(53, (scale * mix(0.55, 0.36, rain)) as f32, 2);
     let mut offers = vec![];
+    let mut lanes = Vec::new();
     let s = t.side;
     let mut blocked = vec![false; t.cells.len()];
     let mut tall = blocked.clone();
@@ -132,7 +151,20 @@ pub fn plant(t: &mut Terrain) {
         let p = xy(i, s);
         let delta = p - t.center;
         let cell = t.cells[i];
+        if keep_lanes_open {
+            let equipment = t.pass.streets()
+                && (cell[3] == 8 || matches!(cell[8], 2..=121 | 229..=231 | 243 | 246 | 254));
+            if cell[1] != 255 || cell[4] == 9 || equipment {
+                lanes.push((p, equipment));
+            }
+        }
         if cell[5] == 10 {
+            // Neighbouring planted groves can meet. Reserve each surviving
+            // root in dry-cell order before considering wild seedlings.
+            if blocked[i] {
+                t.cells[i][5] = 255;
+                continue;
+            }
             for &d in &roots {
                 if inside(p + d, s) {
                     blocked[index(p + d, s)] = true
@@ -220,7 +252,7 @@ pub fn plant(t: &mut Terrain) {
         if roll < tree {
             let geo = p + t.island.origin;
             let species = hash(
-                (geo.x + 393216).rem_euclid(786432) - 393216,
+                (geo.x + t.climate.period / 2).rem_euclid(t.climate.period) - t.climate.period / 2,
                 geo.y,
                 (t.seed as i32).wrapping_add(811),
             ) as f64
@@ -237,6 +269,24 @@ pub fn plant(t: &mut Terrain) {
                 * if beach { 0.05 } else { 1. };
             if roll < tree + shrubs {
                 t.cells[i][5] = 12
+            }
+        }
+    }
+    // A crown rises above its root in the projection. Keep overhanging
+    // wild trees off the roadway and out of doors, but keep low plants
+    // and orchard rows. The back side of the street can still be wooded.
+    for (p, equipment) in lanes {
+        for y in 0..=3 {
+            for x in -2i32..=2 {
+                let q = p + ivec2(x, y);
+                if !inside(q, s) {
+                    continue;
+                }
+                let i = index(q, s);
+                tall[i] = true;
+                if equipment || x.abs() <= 1 && y <= 2 {
+                    blocked[i] = true;
+                }
             }
         }
     }

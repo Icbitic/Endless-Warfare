@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-citrus",
   "native_size": [
-    38,
-    38
+    44,
+    44
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    18,
-    37
+    22,
+    44
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-citrus/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-citrus/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "e74acc66e2c1b73656d9b3dbb84715322b4df83db00d771ff411396217e9d434",
-  "native_rgba_sha256": "88d22802f2791e8c5956369334d209f27542875f06c8e515438fa7ab3bb6f735",
+  "source_sha256": "7bab80f7878624593c108aa1514650c07a33cb615fd8d6ce92c01b1c5968c5b3",
+  "native_rgba_sha256": "7193db73e3a854590f5b03a3e51b737eda841324e730c18d749a36a57d34299a",
   "daylight_pigment": true
 }

@@ -1,0 +1,20 @@
+{
+  "id": "detail:basalt-spires",
+  "kind": "basalt-spires",
+  "native_size": [
+    40,
+    40
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/basalt-spires/art.png",
+  "geometry": "res://asset/structures/settlements/basalt-spires/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

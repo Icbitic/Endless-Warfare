@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-sprout",
   "native_size": [
-    28,
-    19
+    20,
+    18
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    11,
-    19
+    10,
+    18
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-sprout/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-sprout/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "2f19f08368b24795214f95c87d87c2f0634fa4bb00afd3c23abdf4b31082b8b5",
-  "native_rgba_sha256": "870c69fe3f75180157937448d16f3a08250a050ed861a09c45c87c6039bf806f",
+  "source_sha256": "954366b996677c59692eb3fae64a927469b641f696b2b051131a02baeeba0fa0",
+  "native_rgba_sha256": "718d9e16ef24e7175b2b7bee26e875b112fda47f712161dcb8d4b721f5182fea",
   "daylight_pigment": true
 }

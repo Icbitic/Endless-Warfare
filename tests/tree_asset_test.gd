@@ -2,6 +2,7 @@ extends SceneTree
 
 # The active family is the sole tree contract. Check every registered receiver,
 # caster and spawn part without loading historical artwork or shader pipelines.
+const SpriteShadow = preload("res://core/rendering/sprite_shadow.gd")
 var failures = 0
 
 func check(condition: bool, message: String) -> void:
@@ -10,6 +11,7 @@ func check(condition: bool, message: String) -> void:
 		push_error("TREE_ASSET: " + message)
 
 func _initialize() -> void:
+	_check_canopy_mask()
 	var visuals = TileVisuals.new()
 	var library = visuals.mesh_objects
 	var preset: Dictionary = library.presets["woodland:tree"]
@@ -30,13 +32,32 @@ func _initialize() -> void:
 		if key != "woodland:tree" and not key.begins_with("biome:"): continue
 		for drawing: Dictionary in library.presets[key].variants:
 			drawings[drawing.art] = drawing
-			if leader_ranges.has(key): crown_family[drawing.art] = key
+			# Mature and young trees share a drawing family.
+			var family := key.trim_suffix("-young")
+			if leader_ranges.has(family): crown_family[drawing.art] = family
 	check(drawings.size() == library.lightloom_entries.size(), "every registered regional drawing has a matching lookup and shadow caster")
 	var used = {}
 	for definition: Dictionary in library.presets.values():
 		for variant: Dictionary in definition.variants:
 			for part: int in variant.parts: used[part] = true
 	check(used.size() == library.batches.size(), "every compiled batch is referenced by an active preset")
+	# Closed volumes alone do not prevent holes. If two neighbouring
+	# patches lie on opposite sides of the sprite, a low sun can shine
+	# between them. Every paired face must straddle the same plane.
+	var casters := 0
+	for part in library.batches:
+		if part.role != "shadow" or part.material.shader != preload("res://core/rendering/tree_canopy_shadow.gdshader"): continue
+		var points: PackedVector3Array = part.caster_arrays[Mesh.ARRAY_VERTEX]
+		var solid := true
+		for i in range(0, points.size(), 2):
+			var front := points[i]
+			var back := points[i + 1]
+			if front.x != back.x or front.y != back.y or front.z < 0.0 or back.z > 0.0:
+				solid = false
+				break
+		check(solid, "all patches share the painted cross-section for oblique sunlight")
+		casters += 1
+	check(casters > drawings.size(), "shadow continuity covers adult trees, saplings and smaller props")
 	var ink_count = 0
 	for index in range(library.lightloom_entries.size()):
 		var bundle: Dictionary = library.lightloom_entries[index].bundle
@@ -56,12 +77,11 @@ func _initialize() -> void:
 		check(not bundle.manifest.has("lighting_atlas"), "single-image trees need no alternate sunlight paintings")
 		check(bundle.material.get_shader_parameter("lightloom_native_size") == bundle.native_size,
 			"the receiver matches the source dimensions")
-		check(variant.art == bundle.id and variant.scale == Vector2.ONE and variant.parts.size() == 3,
-			"the sprite and its crown and trunk casters share a root")
-		check(_attached_stem(bundle, library.batches[variant.parts[-1]]),
-			"%s casts one connected shadow from its foot into a bough" % bundle.id)
-		if variant.art == "biome:tropical-side-bough":
-			check(_covers_low_bough(bundle), "the low rainforest bough casts its own leaf-shaped shadow")
+		check(variant.art == bundle.id and variant.scale == Vector2.ONE and variant.parts.size() == 2,
+			"each drawing has one rooted cast volume")
+		var caster: Dictionary = library.batches[variant.parts[-1]]
+		check(caster.role == "shadow" and caster.mesh == bundle.shadow and not caster.has("impostor_arrays"),
+			"%s uses the same geometry at every zoom" % bundle.id)
 		var ink = art.get_used_rect().size
 		check(art.get_width() % 2 == 0 and ink.x > 0 and ink.y > 0 and art.get_size() == bundle.native_size,
 			"%s preserves its native canvas with a nonempty, editable silhouette" % bundle.id)
@@ -110,71 +130,77 @@ func _initialize() -> void:
 			var up = point.y * cos(deg_to_rad(55)) - point.z * sin(deg_to_rad(55))
 			var native = Vector2(point.x + bundle.pixel_root.x, bundle.pixel_root.y - up)
 			check((native - Vector2.ONE * 0.5).distance_to((native - Vector2.ONE * 0.5).round()) < 0.001, "physical receivers project onto original native pixel centres")
-		for role in ["shadow", "trunk_shadow"]: _check_closed_volume(bundle[role])
-		if LightloomTreeGeometry.is_conifer(bundle.id) or bundle.id.begins_with("biome:palm"):
-			var height = 0.0
-			for shape in bundle.geometry.primitives:
-				if shape.role == "crown": height = maxf(height, shape.center[1] + shape.radii[1])
-			check(is_equal_approx(bundle.shadow.get_aabb().end.y, height),
-				"%s keeps its full physical height in the branch silhouette" % bundle.id)
+		_check_closed_volume(bundle.shadow)
+		var height = 0.0
+		for shape in bundle.geometry.primitives:
+			if shape.role == "crown": height = maxf(height, shape.center[1] + shape.radii[1])
+		var bounds: AABB = bundle.shadow.get_aabb()
+		check(is_equal_approx(bounds.end.y, height) and bounds.position.y <= 0.0,
+			"%s extends from the ground to its full physical height" % bundle.id)
+		var canopy := SpriteShadow.canopy_mask(bundle.geometry.receiver_material, art.get_width())
+		check(_matches_silhouette(caster.caster_arrays, art, bundle.pixel_root.x, bounds, canopy),
+			"%s casts every painted branch and preserves open spaces" % bundle.id)
 		ink_count += opaque
 	for family in leader_ranges:
 		var span: Vector2 = leader_ranges[family]
 		var reach = WorldTypes.CELL_PIXELS * 0.5 if family == "biome:acacia" else 2.0
 		check(span.x <= -reach and span.y >= reach, "%s has upper crowns visibly on both sides of the trunk anchors" % family)
 	check(is_equal_approx(preset.distribution[-1], 1.0), "weighted selection covers its complete sampling interval")
-	print("TREE_ASSET_RESULT: ", "PASS" if failures == 0 else "FAIL", "; variants=", preset.variants.size(), "; native_pixels=", ink_count)
+	print("TREE_ASSET_RESULT: ", "PASS" if failures == 0 else "FAIL", "; variants=", drawings.size(), "; native_pixels=", ink_count, "; solid_casters=", casters)
 	quit(0 if failures == 0 else 1)
 
-func _attached_stem(bundle: Dictionary, part: Dictionary) -> bool:
-	# Recover the joint from the actual batched card. Both poles must
-	# also be vertices of the closed mesh used outside the batch.
-	var card: Array = part.impostor_arrays
-	var sizes: PackedFloat32Array = card[Mesh.ARRAY_CUSTOM0]
-	var vertices: PackedVector3Array = part.caster_arrays[Mesh.ARRAY_VERTEX]
-	for first in range(0, sizes.size(), 16):
-		if sizes[first + 3] == 0.0: continue
-		var center: Vector3 = card[Mesh.ARRAY_VERTEX][first >> 2]
-		var half_axis = Vector3(center.x, sizes[first + 1], center.z)
-		var foot = center - half_axis
-		var tip = center + half_axis
-		if foot.y >= 0.0 or tip.y <= 0.0: return false
-		var rooted = false
-		var joined = false
-		for point in vertices:
-			if point.distance_to(foot) < 0.001: rooted = true
-			if point.distance_to(tip) < 0.001: joined = true
-		if not rooted or not joined: return false
-		for bough: Dictionary in bundle.geometry.primitives:
-			if bough.role != "crown": continue
-			var c = Vector3(bough.center[0], bough.center[1], bough.center[2])
-			var r = Vector3(bough.radii[0], bough.radii[1], bough.radii[2])
-			if ((tip - c) / r).length() < 0.6: return true
-	return false
+func _check_canopy_mask() -> void:
+	var tags := [
+		1,1,1,1,1,1,1,
+		1,0,1,0,1,2,1,
+		1,2,1,0,1,1,1,
+		1,1,1,2,1,0,0,
+	]
+	var filled := SpriteShadow.canopy_mask(tags, 7)
+	check(filled == PackedByteArray([
+		1,1,1,1,1,1,1,
+		1,1,1,0,1,1,1,
+		1,1,1,0,1,1,1,
+		1,1,1,0,1,0,0,
+	]), "only enclosed leaf gaps are filled, including isolated warm fruit")
+	check(tags[8] == 0 and tags[12] == 2, "the cast mask leaves paint and receivers intact")
 
-func _covers_low_bough(bundle: Dictionary) -> bool:
-	var tip: Array = []
-	for shape: Dictionary in bundle.geometry.primitives:
-		if shape.role == "crown" and (tip.is_empty() or shape.projection[0] > tip[0]):
-			tip = shape.projection
-	if tip.is_empty(): return false
-	var intersection = 0
-	var union_pixels = 0
-	var size = Vector2i(bundle.native_size)
-	# Beyond the fork the right-hand spray is isolated against the sky.
-	for y in range(size.y):
-		for x in range(ceili(bundle.pixel_root.x + size.x * 0.2), size.x):
-			var leaf = bundle.geometry.receiver_material[y * size.x + x] == 1
-			var offset = (Vector2(x, y) + Vector2(0.5, 0.5) - Vector2(tip[0], tip[1])) / Vector2(tip[2], tip[3])
-			var cast = offset.length_squared() <= 1.0
-			union_pixels += int(leaf or cast)
-			intersection += int(leaf and cast)
-	return intersection > 0 and intersection >= union_pixels * 0.7
+# Compare the projected mesh with the union of the paint and solid canopy.
+func _matches_silhouette(arrays: Array, art: Image, root_x: float, bounds: AABB, canopy: PackedByteArray) -> bool:
+	var rect = art.get_used_rect()
+	var points = PackedVector2Array()
+	for vertex: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+		var p = Vector2(vertex.x + root_x, rect.position.y + (bounds.end.y - vertex.y) * rect.size.y / bounds.size.y)
+		if p.distance_to(p.round()) > 0.001: return false
+		points.append(p.round())
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var mask = Image.create(art.get_width(), art.get_height(), false, Image.FORMAT_L8)
+	var area = 0.0
+	for i in range(0, indices.size(), 3):
+		var a = points[indices[i]]
+		var b = points[indices[i+1]]
+		var c = points[indices[i+2]]
+		var twice = (b - a).cross(c - a)
+		if twice <= 0.0: continue
+		area += 0.5 * twice
+		var start = a.min(b).min(c)
+		var end = a.max(b).max(c)
+		for y in range(start.y, end.y):
+			for x in range(start.x, end.x):
+				var sample = Vector2(x + 0.5, y + 0.5)
+				if (b-a).cross(sample-a) >= 0.0 and (c-b).cross(sample-b) >= 0.0 and (a-c).cross(sample-c) >= 0.0:
+					mask.set_pixel(x, y, Color.WHITE)
+	var count = 0
+	for y in art.get_height():
+		for x in art.get_width():
+			var covered = art.get_pixel(x, y).a >= 0.5 or canopy[y * art.get_width() + x] != 0
+			if covered != (mask.get_pixel(x, y).r > 0.5): return false
+			count += int(covered)
+	return area == count
 
 func _check_closed_volume(mesh: ArrayMesh) -> void:
-	# Imported primitives duplicate vertices at UV seams and hard edges. Weld
-	# positions before checking that every triangle edge has a matching edge.
-	# Overlapping closed root boxes may share an edge more than twice.
+	# Check closure by position, including diagonal pixel contacts where more
+	# than two sides can meet at the same edge.
 	var arrays = mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]

@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:tropical-crook",
   "native_size": [
-    38,
-    38
+    28,
+    34
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     13,
-    37
+    34
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-crook/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-crook/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "fe922f5ac29aceca77e3e972ac2072f1fdde806090249c7424acab81c0efcecd",
-  "native_rgba_sha256": "074e151bc2ab833c369db6b1956d8a2a431f3235c4448cfe7baf8613c8a6a447",
+  "source_sha256": "ef0ef967a90016e9962275692aa0d63856619a9f8b1c456836ad093ad83b5758",
+  "native_rgba_sha256": "180d675e309d62b2a8514ba12255c288339d8028d709c049cec29d628ababde1",
   "daylight_pigment": true
 }

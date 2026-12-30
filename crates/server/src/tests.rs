@@ -21,7 +21,7 @@ fn activity_and_wakes() {
 
 #[test]
 fn reject_bad_shapes_before_admission() {
-    for (x, t) in [(-393217, 5), (393216, 5), (0, 0), (0, 1), (0, 999)] {
+    for (x, t) in [(-786433, 5), (786432, 5), (0, 0), (0, 1), (0, 999)] {
         let m = json!({"type":"place_tile","position":[x,0],"tile":t});
         assert!(Command::parse(&m, false).is_err());
     }
@@ -32,17 +32,21 @@ fn reject_bad_shapes_before_admission() {
         )
         .is_err()
     );
-    for step in [i32::MIN, -4, 2, 3, 2048, i32::MAX] {
+    for step in [i32::MIN, -6, 2, 3, 2048, i32::MAX] {
         assert!(Page::new(step, [0, 0]).is_none());
     }
-    assert!(Page::new(1, [3072, 0]).is_none());
-    assert!(Page::new(1, [-3072, -768]).is_some());
+    assert!(Page::new(-4, [0, 0]).is_some());
+    assert!(Page::new(-4, [1, 0]).is_none());
+    assert!(Page::new(-5, [191, -48]).is_some());
+    assert!(Page::new(-5, [192, -48]).is_none());
+    assert!(Page::new(1, [6144, 0]).is_none());
+    assert!(Page::new(1, [-6144, -1536]).is_some());
     assert!(Page::new(1024, [0, i32::MAX]).is_none());
 }
 
 #[tokio::test]
 async fn concurrent_map_reads_are_bounded_and_repeatable() {
-    let g = Generation::new(99, 1);
+    let g = Generation::new(ew_terrain::World::new(99), 1);
     let key = Page::new(1, [4, 2]).unwrap();
     let (a, b, c) = tokio::join!(g.page(key), g.page(key), g.encode([16, 8], vec![]));
     let page = a.unwrap();

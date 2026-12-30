@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:palm-coconut",
   "native_size": [
-    38,
-    42
+    36,
+    43
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     17,
-    42
+    43
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-coconut/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-coconut/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "47d0b189c3d010838bc935b4287f5bcfe8c63d3c8f285caf6283924ff22fe7ac",
-  "native_rgba_sha256": "8b05e278d64c996073bb0677fcce9196653d31adb554b6301d1a604173861c14",
+  "source_sha256": "d294fdd28b1e32013826ef0cc229ed3a4f952598837e50c379d7dedf141dfd45",
+  "native_rgba_sha256": "3b44931ca91f359ea9524280706bc386ce4a73a08ba64cec78231dda8509cb0b",
   "daylight_pigment": true
 }

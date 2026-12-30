@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:spruce",
   "native_size": [
-    32,
-    36
+    28,
+    43
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     14,
-    36
+    43
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "d98e107828bf6e1371255bc873ad33c88c52a1820713f8788833871564db708f",
-  "native_rgba_sha256": "044167e14bd7076af1717f0d80eb2fcc3997d93004bc65c9a357df3ddb6df082",
+  "source_sha256": "068ea2168facb431da2781c6ccc6df7fb9d13917a61deabeed9c6d481be19b4d",
+  "native_rgba_sha256": "d6b8a09fe6918219fab7e5fa43ce15b16d76bcba7e384b4b14a94fac960e51a7",
   "daylight_pigment": true
 }

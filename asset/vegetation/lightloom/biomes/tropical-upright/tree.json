@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-upright",
   "native_size": [
-    24,
-    49
+    18,
+    40
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    11,
-    48
+    9,
+    40
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-upright/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-upright/geometry.json",
@@ -30,7 +30,7 @@
       -52
     ]
   },
-  "source_sha256": "e6a9e1f309ef74d56798c1353edc02b13174e942f1371615bba91b801bfdb430",
-  "native_rgba_sha256": "f42213037b0550c7ada3a9cb3be81dc381e2d466e36c7d7cec7cbe8955b887c8",
+  "source_sha256": "875e7ae2b1bfd8f0bf2f88fdc9b3aa3c6e4e122251b708504876eb98b5c05396",
+  "native_rgba_sha256": "dd67244db6bf533a6fcce61a7636cfd8408253413b78a7da64197cc45ecd2fc5",
   "daylight_pigment": true
 }

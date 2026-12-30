@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-forked",
   "native_size": [
-    58,
-    41
+    38,
+    34
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    25,
-    41
+    20,
+    34
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-forked/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-forked/geometry.json",
@@ -30,7 +30,7 @@
       -60
     ]
   },
-  "source_sha256": "17b609f790705012d003a62247dd89f4209f446a1ad2caafe8e93750d3b382ff",
-  "native_rgba_sha256": "8751f9a1766f8dc5d5583553dda0375538a12cb6df34a841086d62a85ffc4eed",
+  "source_sha256": "c74942b5edf0f527066f32ad6603ae6509b1d3e2d9bf5b9b53accce9cb955c40",
+  "native_rgba_sha256": "2c04347684b35e4152ce767876150df70338942d42f5dc7f4a044f3ae1b516c4",
   "daylight_pigment": true
 }

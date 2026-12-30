@@ -20,7 +20,7 @@ GODOT_DEFAULT = Path.home() / 'Library/Application Support/Steam/steamapps/commo
 
 
 class WorldBuildMismatch(RuntimeError):
-    """Only the gateway's explicit manifest mismatch permits a local save reset."""
+    """An incompatible database stays intact for a compatible build."""
 
 
 def godot() -> str:
@@ -120,28 +120,10 @@ class Cluster:
                 key.chmod(0o600)
             self.tls_ca = cert
             common.update(tls_certificate=str(cert), tls_key=str(key), tls_ca=str(cert), tls_name='localhost')
-        self.configs['control'] = dict(common, role='control', port=self.port, seed=self.seed, workers=1)
+        self.configs['control'] = dict(common, role='control', port=self.port, seed=self.seed, workers=1, generation_workers=min(2, self.workers))
         env = dict(os.environ, PGHOST='127.0.0.1', PGPORT=str(self.pgport), PGUSER='endless',
                    PGPASSWORD=db['password'], PGDATABASE='postgres', PGCONNECT_TIMEOUT='3')
-        try:
-            self.start_process('control')
-        except WorldBuildMismatch:
-            self.checkpoint('Discarding incompatible local save and creating the current world')
-            control = self.processes.pop('control')
-            if control.poll() is None:
-                control.terminate()
-            try:
-                control.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                control.kill()
-                control.wait(timeout=5)
-            # This launcher exclusively owns this private PostgreSQL instance.
-            # Stop the only started server before atomically clearing its data.
-            subprocess.run([pg_binary('psql'), '-Xq', '--single-transaction', '-v', 'ON_ERROR_STOP=1',
-                '-c', 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'], env=env,
-                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, check=True)
-            self.checkpoint()
-            self.start_process('control')
+        self.start_process('control')
         record_map(self.directory, self.seed)
         # A quick stop/restart must respect the same fencing as physical hosts.
         # Wait out old registrations rather than weakening their lease checks.

@@ -220,6 +220,11 @@ func _compile_content(registry: ContentCatalog) -> void:
 		# together with its caster. Small stumps/logs now supply deadwood detail.
 		var retired_dead_tree = tile == WorldTypes.Tile.DEAD_TREE
 		_shadow_profiles[tile] = shadows["none" if retired_dead_tree else visual.shadow]
+		# A bridge carries a raised plank surface. The supports extend
+		# towards the camera below the joint between neighbouring planks.
+		if visual.kind == "bridge" and visual.shadow == "none":
+			_shadow_profiles[tile] = ShadowCasterProfile.new({"anchor": [4, 7], "parts": [
+				{"kind": "box", "center": [0, 2.75, 0], "size": [8, 0.5, 8]}]})
 		_spatial_bushes[tile] = int(visual.spatial_bush)
 		if _shadow_profiles[tile].casts_shadow() and not shadow_layers.has(layer):
 			shadow_layers.append(layer)
@@ -399,7 +404,7 @@ func _compile_sprite_bottoms() -> void:
 			continue
 		if is_farm_row(tile):
 			for region in _farm_lookup[_farm_stages[tile] - 1]:
-				regions[region] = true
+				regions[animation_region(region).region] = true
 		elif _regions.has(tile):
 			regions[_regions[tile]] = true
 		else:

@@ -27,32 +27,63 @@ maps with light sources. See [object lighting](OBJECT_LIGHTING.md).
 ## Zoom coverage
 
 The Rust gateway supplies [multiresolution pages](TERRAIN_GENERATION.md).
-Local play prepares charts at strides of 256, 512 and 1024 cells alongside
-the home island. The three views wrap around the date line and share the
-same 768×192 depth field. Only compressed world pages and the depth field
-are retained on disk. At most three cached pages are read per frame.
+A single survey at 256 metres per sample supplies every world zoom level.
+Its 6,144 × 1,536 grid wraps at the date line and shares a 1,536 × 384
+depth field with regional maps. The client packs sparse 16-metre coastal
+samples into a separate texture and uses the same contour through each
+wide zoom. Mip levels integrate land coverage as islands shrink on screen.
+A survey uses at most three of the five outstanding requests so interactive
+traffic can still proceed.
 
-The client requests up to five geographic pages at a time. Panning looks
-ahead by half a page when there is spare capacity. A 48 MiB memory cache
-bounds the raw geographic data independently of mesh and texture budgets.
+For the default standalone world, the server prepares a compressed atlas at
+build time. A single worker loads the depth field and 576 survey pages from
+the local cache or package. It checks the seed, geography, generator,
+protocol, address, size and digest. A missing depth field does not invalidate
+the coast pages. The main thread requests only absent or damaged records
+from the gateway. Changing worlds cancels the old survey before publication.
+The package also contains the archipelago name directory. It is fetched
+when labels come into range. The directory and its priorities are stable
+across zoom levels. The client draws the names and symbols locally.
+
+A regional page lists permanent sites over 4,096 metres. The closer page
+covers 2,048 metres and includes camps. A shared, bounded cache stores the
+marks from each island so an overlapping page or a change of scale can
+reuse the result without generating the entire island again. At either
+scale the server can skip islands whose settlement roll is below the
+minimum. Previously occupied islands retain their saved rules.
+
+The client requests up to five geographic pages at a time. A drag uses one
+spare slot for the first missing page along its leading edge. A replacement
+regional sheet extends up to a quarter screen in the direction of travel.
+A 48 MiB memory cache bounds the raw geographic data independently of
+mesh and texture budgets.
 A job retains completed pages until its viewport is ready for publication.
+The archive reader keeps its pages separate from the camera cache. Once the
+world chart is visible, regional views reuse its depth texture.
 At strides 4 and 8 the renderer keeps the sampled depth grid alongside
 the coastal mask so depths beyond the mask's 256-unit range still affect
 the water color.
 
-While zooming, the client keeps the current survey registered to its world
-coordinates. It uses the outer samples from the same downloaded pages and
-looks for a cached parent before exposing the global atlas in the margins.
+While dragging, the current survey stays in world coordinates. Only uncovered
+margins expose the resident atlas. A cached coarser survey can help on arrival
+at a distant destination, but crossing a page edge keeps the detail in view.
+Adjacent scales overlap by 4% on either side of the nominal switch point.
+The next survey can load during a fade. Reversing that fade reuses both sheets
+with their current contributions to the image.
 Near a zoom threshold, an idle connection can request one page at a time
-from the next wider level. This never requests speculative gameplay chunks.
+from the next wider level while stationary or the next finer level on
+approach. This never requests speculative gameplay chunks.
 The overview reports a settled view only when the requested scale covers
 the screen. A wheel reversal cancels a redundant expansion.
 
 Adjacent surveys interpolate their signed distances to sea level before
 the shader strokes the shoreline. This keeps one line through the handoff.
+Between 16 and 40 km the chart gradually adopts the global depth and relief
+data. Beyond 40 km a landscape viewport can draw directly from the atlas.
 The local graphics test `chart_zoom_test` pauses page delivery, checks the
 island and the water channel, measures the ink across the south beach and
-compares the returned frame with the starting frame.
+compares the returned frame with the starting frame. It also pauses just
+past a page edge with a coarser chart cached and reverses an active fade.
 
 A wider view can use the same map with its individual trees turned off.
 Returning to a closer view still requires individual trees. Terrain
@@ -179,6 +210,15 @@ wait for them to finish before presenting the frame. The project uses
 16,384 instances as the threshold so ordinary stands can be culled directly.
 This leaves the drawn set and the shadow and reflection layers unchanged.
 
+Chunk preparation has four stages. A worker builds the tiles, places
+plants, fills lighting and habitat fields, then assembles the objects
+and shadows. Each stage admits one chunk at a time. Two chunks can
+occupy different stages concurrently, with no nested locks or waits
+in the camera loop. This avoids a Godot 4.8 race when two workers first
+execute the same dynamically typed operation. `island_details_test`
+starts two cold jobs on separate snapshots and compares their meshes,
+grass, contact occlusion, ground fields and shadow casters.
+
 The island uses a directional sun and paints room lighting into a terrain
 field. Direct light, bounced light and window placement reuse the worker's
 existing island layer masks. The native kernel handles the fourteen steps of
@@ -219,32 +259,148 @@ races. Worker stress and raster/reference parity checks protect these rules.
 
 ## Local streaming measurements
 
-This run used the release Rust services, PostgreSQL, two gateways and three
-simulation hosts on one Apple M2 machine. Godot 4.8 rendered a 1280×800
-Metal window over loopback TLS. The connected client panned for 120 frames
-per width after the view settled. Figures below come from one run.
+These local runs used an Apple M2, Godot 4.8 with Metal, two Godot
+workers and release Rust services with PostgreSQL. Each result describes
+one run unless stated otherwise. Display sync, other applications and latency
+affect the frame times.
 
-| Visible width in cells | Median frame (ms) | 95th percentile (ms) |
-| ---: | ---: | ---: |
-| 64 | 16.67 | 17.99 |
-| 400 | 16.67 | 18.04 |
-| 1,200 | 16.66 | 18.04 |
-| 1,400 | 16.67 | 18.27 |
-| 6,000 | 16.66 | 18.36 |
-| 120,000 | 16.66 | 18.33 |
+### Multiplayer and recovery
 
-A cold camera jump took 1.30 s for visible terrain and 1.90 s through
-mesh readiness. The initial survey received 269 pages with 3.10 MB of
-encoded payloads. After reconnecting, the six-width sweep received 169 pages
-with 3.57 MB of payloads and recorded 893 page cache hits. The test also
-reversed zoom across the 1,280-cell boundary before the 1,400-cell sample.
-That transition is checked for chart coverage and excluded from the timing
-of settled panning. The payload counts
-exclude JSON envelopes, TLS, gameplay chunks and other traffic. The test
-does not measure internet latency or establish a minimum frame rate.
+The test ran two gateways and three simulation hosts over
+loopback TLS. After reconnecting, the client panned for 120 frames per width in
+a 1,280 × 800 window as the client streamed pages in the background. The test
+also reversed the zoom between 1,240 and 1,550 cells, checking coverage
+on each frame before the 1,400-cell sample. Three independent runs used a
+120 FPS cap with display synchronization disabled. The normal game retains
+its original 60 FPS limit. The last two columns show the worst 99th
+percentile of the three runs and the total number of frames above budget.
 
-Reproduce with `python3 tools/test_cluster.py --tls --visual`. Look for
-`MAP_STREAMING`, `CAMERA_STREAMING` and `PAN` in the client log.
+| Width in cells | Average FPS per run | Slowest p99 (ms) | Frames over 16.67 ms |
+| ---: | ---: | ---: | ---: |
+| 64 | 120.0 / 120.1 / 119.4 | 12.45 | 0 of 360 |
+| 400 | 120.8 / 120.4 / 120.9 | 9.91 | 0 of 360 |
+| 1,200 | 120.9 / 120.6 / 102.5 | 33.36 | 8 of 360 |
+| 1,400 | 120.8 / 120.7 / 116.1 | 18.34 | 2 of 360 |
+| 6,000 | 120.6 / 120.5 / 119.4 | 10.83 | 0 of 360 |
+| 120,000 | 120.3 / 120.2 / 117.4 | 12.68 | 1 of 360 |
+
+The three sweeps recorded 11 of 2,160 frames over budget.
+The final run also measured loading separately.
+A cold jump took 0.48 s for visible terrain and 0.89 s through mesh readiness.
+Before reconnecting, the first map probe received 1.85 MB in encoded page
+payloads. After reconnecting the camera sweep used 13.55 MB and recorded
+734 page cache hits. The byte counts measure Base64 page data.
+JSON envelopes, TLS, gameplay chunks and other traffic are excluded.
+
+### Nautical chart
+
+The seed 18 chart benchmark used one private host on an Apple M2 and a 1,600 × 1,000
+window with a 1,280 × 800 canvas. The client waited for global coverage,
+then timed seven routes at a 120 FPS cap, excluding 140 warmup frames per
+route. A fresh connection took 29.12 s and transferred 19.30 MB
+of page data. Reusing the archive took 3.67 s and 0.50 MB. The default
+standalone world ships with its own prebuilt survey.
+
+The fresh run preceded the additional zoom-in prefetch. The cached run
+includes it. These are individual runs, not a measure of the speedup.
+
+| Route | Frames | First run FPS | Cached FPS | Cached 99th percentile (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed | 480 | 120.0 | 119.9 | 11.73 |
+| Whole world | 800 | 120.0 | 119.1 | 12.59 |
+| Wrap and zoom | 540 | 120.0 | 120.0 | 10.17 |
+| Harbour zoom | 520 | 119.5 | 120.0 | 11.75 |
+| Island sweep | 420 | 120.0 | 120.0 | 10.26 |
+| Local refinement | 420 | 119.2 | 118.9 | 14.07 |
+| Harbour drag | 275 | 120.1 | 116.6 | 26.85 |
+
+Both passes kept map coverage on every measured frame. Of 3,455 frames
+per pass, 7 exceeded 16.67 ms with a fresh archive and 10 with a cached one.
+The harbour drag primes the 5.2 km and 2.6 km views before crossing a page
+edge at fixed zoom. Both passes held 8 m samples for all 275 frames. The
+benchmark fails if a drag switches scale or any route loses coverage.
+
+### Local island views
+
+The seven [history locations](TERRAIN_GENERATION.md) use real seed 12345
+terrain at a width of 60 cells. The uncapped benchmark draws to a
+1,600 × 1,000 viewport in clear weather at 14:00, with a fixed sun.
+Timing starts after initial loading and readback. The camera pans in a
+figure eight. This includes building any further meshes the pan brings
+into range. The client reads the terrain locally, without network traffic.
+
+| Location | Stationary FPS | Moving FPS | Moving 99th percentile (ms) |
+| --- | ---: | ---: | ---: |
+| Mine | 223.9 | 212.9 | 9.66 |
+| Orchard | 182.6 | 167.6 | 13.87 |
+| Storm | 235.9 | 222.4 | 9.31 |
+| Caldera | 218.0 | 200.7 | 10.05 |
+| Sanctuary | 148.0 | 141.7 | 15.01 |
+| Wild | 211.5 | 198.7 | 9.67 |
+| Port | 189.9 | 143.6 | 48.18 |
+
+In total 8 of 3,360 frames exceeded 16.67 ms. The slowest
+measured frame took 103.90 ms at the port. A longer repeat of the port,
+sanctuary and orchard routes used 1,440 stationary and 1,440 moving frames
+per location. Every frame at the port finished within budget on that run.
+The longest frame was 103.94 ms with the camera stationary at the orchard.
+Moving p99 times were 7.53, 14.75 and 9.16 ms respectively. The average
+rates leave headroom for 60 FPS, with occasional stalls during these tests.
+
+To investigate those stalls, a further run timed the update and draw
+steps separately for 1,720 frames per view and camera mode. The longest
+frame was 245 ms at the stationary orchard. The mesh count stayed at 20
+and 229 ms elapsed inside the forced draw. The native viewport reported
+6.6 ms of GPU time. That measurement covers one viewport and can lag the
+current frame. It does not explain the full delay. The history benchmark
+now reports `meshes_built` for each sample to distinguish stationary
+stalls from frames that include new geometry.
+
+At 07:30 in rain the camera moved past four buildings with windows at a
+width of 42 cells. The moving averages ranged from 250 to 292 FPS. All
+1,920 stationary and moving frames finished within 16.67 ms.
+
+### Daylight in the packaged scenes
+
+The hidden Metal harness loaded the standalone resource pack and native
+framework, then connected to two local simulation hosts. At six locations
+the images at 07:30, 13:15, 16:30 and 21:00 matched the development
+client's 24 PNGs byte for byte. A moving test used **Play day** while
+panning and zooming between 29 and 43 cells. With a 90 FPS limit, the
+six averages ranged from 88.7 to 90.0 FPS. Coverage was complete for
+2,520 frames. Of these, 41 exceeded 16.67 ms and the longest took 49 ms.
+
+### Travel between settlements
+
+A separate live client visited one hall per tradition on seed 12345.
+Four sessions of 32 jumps each used two local simulation hosts, a
+1,280 × 800 view, a 29-cell span and a 100 FPS cap. Times start when
+the console moves the camera. Visible detail requires terrain and meshes
+for the whole view, a fully faded overview and a ready native output.
+The renderer can still be working on neighbouring chunks at that point.
+
+| Milestone | Median | 95th percentile | Slowest |
+| --- | ---: | ---: | ---: |
+| Visible terrain received | 207 ms | 360 ms | 505 ms |
+| First mesh installed | 292 ms | 467 ms | 592 ms |
+| Visible detail ready | 561 ms | 872 ms | 1,031 ms |
+| Renderer idle | 626 ms | 1,108 ms | 1,708 ms |
+
+During these jumps, 76 of 8,649 frames exceeded 16.67 ms. The longest
+frame took 195 ms. An earlier pass capturing four lighting conditions
+at each stop measured up to 3.02 s to idle. That pass did not time
+visible detail separately.
+
+### Run the benchmarks
+
+For the repeatable streaming and rendering tests, start with an empty output directory
+for the chart and repeat the same command for the cached run.
+
+```sh
+python3 tools/test_cluster.py --tls --visual --fps 120
+python3 tools/benchmark_chart.py --output builds/chart
+python3 tools/macos_render.py histories builds/histories 240 60 clear 14.0
+```
 
 ## Reproduce measurements
 

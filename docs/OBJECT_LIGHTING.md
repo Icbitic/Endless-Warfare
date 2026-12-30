@@ -72,17 +72,31 @@ floor between pieces of a fixture receives ordinary room lighting.
 
 ## Windows and interior daylight
 
-A small, intact rectangular room can have one two-pane window on each
-outside wall away from the doorway. The worker checks the actual roof,
-floor and perimeter before placing a window. It prefers a clear inside
-sill and excludes shared walls. A window is a detail in the wall paint.
-It leaves collision, saved tiles and the door layout unchanged.
+`SettlementDetails.locate_windows` makes one list of openings for the
+wall art, the shadow pass and the room light field. An explicit casement
+belongs to a straight run of wall. Surviving roof and floor can tell us
+which way the sill faces. A missing door, floor, roof or opposite wall
+doesn't close the panes. For small plans with a fitted entrance and no
+explicit casements the worker looks for unbroken wall runs backed by
+floor, preferring an empty sill away from the doorway. Collision, saved
+tiles and the positions of doors stay unchanged.
+
+On each window cell the standard solid caster contains the base below
+the sill, the lintel, two jambs and the centre bar. The lintel closes
+the top of the opening in place of the overlapping roof tile. Two
+five-pixel openings, a two-pixel bar and the original sill and head
+heights of 0.36 and 1.16 cells preserve the pane shapes. Sunlight and
+moonlight pass through the gaps in that geometry. The same shadow map
+handles neighbouring walls, outside obstructions, exposed ground and
+furniture, including across chunk boundaries.
 
 The full ground texture has space for one more RGBA texel per cell in its
 coarse strip. The channels face north, west, east and south. Zero means
 closed and 255 marks the wall opening. Each other byte encodes distance to
-the wall and signed offset to the opening. The 13-cell interior limit
-keeps the room and its outside neighbours in the 16-cell halo.
+the wall and signed offset to the closest reachable opening on that side.
+For diffuse light the worker follows connected rows of floor and narrows
+the span at obstructions. The 13-cell limit keeps that search and its
+outside neighbours in the 16-cell halo.
 
 The interior receives both diffuse sky light and a moving sunbeam. Each
 floor or furniture pixel sees a share of the sky through the openings. The
@@ -97,13 +111,12 @@ would reach furniture or a wall. The angle of each window sets its
 share of the fill. This approximation uses the existing opening bytes
 and tapers off at dusk. Lamps and the moon keep their own falloff.
 
-For direct light the shader traces from that same pixel toward the sun
-or moon. The sill, lintel and centre bar shape the beam. Distance softens
-it and furniture absorbs it. At night the pane facing the moon catches
-a cool glint. Both the pane and its patch of light follow the outdoor
-light's colour and strength, including lunar phase and cloud cover. Rain
-and snow further dim the pair. Lamps also warm the glass from inside.
-This approximation covers the native island view.
+The shader retains the original sheltered floor and furniture response
+where the shadow map admits direct light. At night the pane facing the
+moon catches a cool glint. Both the pane and its patch of light follow
+the outdoor light's colour and strength, including lunar phase and
+cloud cover. Rain and snow further dim the pair. Lamps can warm the
+glass from inside.
 
 The first two rows outside a warm window can receive light. Each eligible
 yard cell stores the direction, depth and lateral offset to one window in R
@@ -131,13 +144,20 @@ field while every instance continues sampling the same art texture.
 
 ## Verification
 
-`settlement_test` checks source removal, closed doors, arches and the point
-where four chunks meet. `settlement_render_test` checks the wick against
+`settlement_render_test` checks the wick against
 the surrounding boards, a dark exterior, a lit corner and a stool casting a
 shadow across a chunk boundary. It also compares sun from opposite sides,
 sky fill in sun and rain, lit and unlit windows, moonlight on opposite
-panes and floorboards, and light across a chunk boundary over the flame cycle. `overview_architecture_test` checks
-both map densities. `sky_menu_test` exercises travel into a local village,
+panes and floorboards, and light across a chunk boundary over the flame
+cycle. It checks both panes from all four directions in a roofed room,
+a three-sided room and over bare ground. Solid walls, wall returns and
+an outside obstruction serve as controls. A high sun exposes any gap
+between the lintel and roof. The test also holds the sun at an oblique
+angle and compares the same shadow pixels through three camera scales
+for open and roofed rooms. `shadow_profile_test` checks the dimensions
+of the opening and the roof junction in all four orientations.
+`overview_architecture_test` checks both map densities.
+`sky_menu_test` exercises travel into a local village,
 cancellation, restoring the camera and protecting the session from edits.
 `seasonal_lighting_test` and `seasonal_lighting_render_test` check solar
 continuity, both hemispheres and lighting across the world seam.

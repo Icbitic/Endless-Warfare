@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:spruce-offset",
   "native_size": [
-    40,
-    44
+    26,
+    47
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     13,
-    44
+    47
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-offset/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-offset/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "65d91ea54699aa2b68bf1876f60f7cc6ae5ce5abcc8b9ca873ac3e367b3b68d2",
-  "native_rgba_sha256": "699965cefc1650047ddf49cf18326d7fb03afb578b1ecfc541c366d779ffc965",
+  "source_sha256": "81132de62ca501b2a467679356b7a6c27590dd2e15522f2cf09bf16fbde027a1",
+  "native_rgba_sha256": "1bea058b49a291978ee6ea9a4cfef4e595f60e2ac249fc4dc20a2cbb5c9265e7",
   "daylight_pigment": true
 }

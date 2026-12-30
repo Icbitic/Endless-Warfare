@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-rising",
   "native_size": [
-    54,
-    45
+    34,
+    38
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    26,
-    45
+    17,
+    38
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-rising/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-rising/geometry.json",
@@ -30,7 +30,7 @@
       -56
     ]
   },
-  "source_sha256": "46ca2d8e4c991c0c07105b3f35ff92276bf111d8915189a324cdbad3e5dba0a2",
-  "native_rgba_sha256": "dc1e1a6755503929926433f972f90a2079af38bf616f32fe771ad6a5559719b4",
+  "source_sha256": "0ed3ededb5236bd06b07d372678bed9bb5f7b6a9d4de85f582cb4aabc671ea83",
+  "native_rgba_sha256": "85a9aec06e25fd4a8748d7799e29f103b41d3a3bc8ca5d10e4be2a15278a32e2",
   "daylight_pigment": true
 }

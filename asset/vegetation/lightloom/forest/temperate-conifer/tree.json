@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "temperate:conifer",
   "native_size": [
-    28,
-    45
+    38,
+    49
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    14,
-    45
+    19,
+    49
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer/geometry.json",
@@ -30,7 +30,7 @@
       -48
     ]
   },
-  "source_sha256": "92bdb79578db3c22abed1fbd94d6884b80611a81f42cb9b20e35dadd24a41496",
-  "native_rgba_sha256": "b136cec820a72b2f1d61b33aec0d032a2eac5ca155cf98c73b0b8f9bcd5d3dea",
+  "source_sha256": "229e5d79ab46d8b15ff277394994b2a2fb1f56a80dc4836ba9afa39ce4c234cd",
+  "native_rgba_sha256": "5516acc189ed1f1b10e490acd3d4fcac11180b2e7ef889959842777e303b753c",
   "daylight_pigment": true
 }

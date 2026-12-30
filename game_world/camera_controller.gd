@@ -18,7 +18,7 @@ const MAX_MOTION_STEP := 1.0 / 120.0
 @export var pan_response: float = 54.0
 @export var pan_braking_response: float = 76.0
 @export var minimum_zoom: float = 0.0001
-@export_range(256, 786432) var maximum_view_cells: int = WorldGeography.CIRCUMFERENCE
+@export_range(256, WorldGeography.CIRCUMFERENCE) var maximum_view_cells: int = WorldGeography.CIRCUMFERENCE
 @export var maximum_zoom: float = 6.0
 # Five wheel notches double the size of a painted pixel.
 @export var wheel_zoom_ratio: float = pow(2.0, 1.0 / 5.0)

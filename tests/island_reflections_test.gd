@@ -36,6 +36,16 @@ func _check_scaled_shore_reach() -> void:
 	shore[index] = 75
 	check(WoodlandPropBatch.can_reflect(part, tree, 0, shore), "a tree near water keeps its full conservative reflection reach")
 	shore[index] = 0
+	var job := ChunkMeshJob.new()
+	job.water = WaterSurfaceBuilder.Fields.new()
+	job.water.surface = shore
+	var across := job._foliage_shore([{"bounds": Rect2i(-20, 0, 16, 16)}])
+	check(WoodlandPropBatch.can_reflect(part, tree, 0, across), "nearby spring in the next chunk keeps a mirrored crown")
+	check(not job.water_bounds.has_area(), "the neighbouring chunk owns that pool")
+	var local := job._foliage_shore([{"bounds": Rect2i(-4, 0, 16, 16)}])
+	check(job.water_bounds == Rect2(0, 0, 6, 8), "a spring on dry terrain activates its part of the mirror")
+	check(shore[index] == 0 and local[index] >= 128, "spring clearance does not change sea depth or shore distance")
+	check(local[(WaterSurfaceBuilder.FIELD_SIZE * 31 + 31) * 4 + 1] == 0, "distant dry roots stay culled")
 	tree[5] *= 0.5
 	check(WoodlandPropBatch.can_reflect(part, tree, 0, shore), "unevenly scaled shapes use the conservative reflection path")
 
@@ -301,14 +311,10 @@ func _check_casting_mode(foliage: FoliageViewport) -> void:
 		var caster: MultiMeshInstance3D = foliage._shadow_views[index]
 		if not caster.visible: continue
 		var part: Dictionary = foliage.mesh_objects.batches[index]
-		if not part.has("impostor_arrays"): continue
 		found += 1
-		if part.role == "trunk_shadow" and foliage.mesh_objects.prop_batch.analytic_shadows:
-			check(caster.material_override == foliage.mesh_objects.prop_batch.shadow_material and
-				caster.multimesh.mesh == foliage._shadow_cards.get(part.mesh), "wood casts each fitted lobe directly")
-		else:
-			check(caster.material_override == part.material and
-				caster.multimesh.mesh == foliage._tree_shadow_meshes.facing_mesh(part), "crowns keep their sculpted shadow surfaces across zooms")
+		check(part.role == "shadow" and caster.material_override == part.material and
+			caster.multimesh.mesh == foliage._tree_shadow_meshes.facing_mesh(part),
+			"trunks and crowns retain their shared silhouette across zooms")
 	check(found > 0, "camera includes live tree casters")
 
 func _compare_resting_crowns(foliage: FoliageViewport) -> void:
@@ -456,7 +462,7 @@ func _check_rain_zoom() -> void:
 	renderer.island_ground_enabled = true
 	renderer.overview_enabled = false
 	renderer.set_presentation_parameter("lightloom_cached_receiving", true)
-	renderer.bind_world(IslandFixture.create(99,null,true).world)
+	renderer.bind_world(IslandFixture.woodland_coast().world)
 	renderer.set_weather("rain",0.0)
 	var focus = Vector2(177,201) * WorldTypes.CELL_SIZE
 	var zoom = float(view.size.x) / (76.0 * WorldTypes.CELL_SIZE)
@@ -503,6 +509,8 @@ func _check_rain_zoom() -> void:
 					check(mat.shader == LightloomReceiverCache.PaintAtlas.Program and mat.get_shader_parameter("tree_art") == atlas.paint \
 						and mat.get_shader_parameter("lightloom_cache_visibility") == entry.receiver_cache.visibility,
 						"zoom retains the painting and the live shadow texture at width %s" % width)
+			if width == 72.0 or width == 97.0:
+				_check_tree_paint_receivers(foliage)
 			if width == 72.0:
 				_compare_resting_crowns(foliage)
 			if width == 95.0:
@@ -525,6 +533,16 @@ func _check_rain_zoom() -> void:
 	await _check_distant_raster(focus)
 	RenderingServer.render_loop_enabled = outer_loop
 	renderer.set_process(true)
+	if foliage.receiver_cache.supported:
+		# On this second island crowns reach into both edges of the padded
+		# raster. Compare the entire texture through the cache handoff.
+		renderer.bind_world(IslandFixture.at_index(99, 3, 45.0, false).world)
+		zoom = float(view.size.x) / (95.0 * WorldTypes.CELL_SIZE)
+		renderer.scale = Vector2.ONE * zoom
+		renderer.position = Vector2(view.size) * 0.5 - focus * zoom
+		check(await preload("res://tests/support/native_capture.gd").settle(self, renderer),
+			"edge crowns settle before comparing their coverage")
+		_compare_resting_crowns(foliage)
 
 # A pan that moves the camera's crop by one complete allocation step
 # must preserve the colour as well as the silhouette inside the mirror.
@@ -594,16 +612,22 @@ func _check_water_shadow() -> void:
 	for start in [345,520,660]:
 		var samples = []
 		for x in range(start,start+40):
-			for y in range(371,390):
+			# Follow the actual projected branches across the channel.
+			# A fixed row can miss the crown entirely at the far bank.
+			for y in range(coverage.get_height()):
 				var a = light.get_pixel(x,y)
 				var b = shade.get_pixel(x,y)
-				samples.append(a.get_luminance()-b.get_luminance())
+				var blocked: bool = coverage.get_pixel(x,y).r > 0.99
+				if blocked:
+					samples.append(a.get_luminance()-b.get_luminance())
 				if start == 520 and a.r > 0.56:
-					if coverage.get_pixel(x,y).r > 0.99:
+					if blocked:
 						glints += 1
 						exposed += int(b.r > 0.56)
 					elif coverage.get_pixel(x,y).r < 0.01 and b.r > 0.56:
 						gaps += 1
+		check(samples.size() >= 100, "a substantial cast shadow reaches column %d" % start)
+		if samples.is_empty(): return
 		samples.sort()
 		drop.append(samples[samples.size()/2])
 	check(drop[0] > 0.04 and drop[1] > 0.004 and drop[1] < 0.65*drop[0],"shallows retain a lighter continuation of the land shadow")

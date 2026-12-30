@@ -115,6 +115,7 @@ def export(stage: Path, app: Path):
     project += '\n[threading]\nworker_pool/max_threads=2\n'
     (stage / 'project.godot').write_text(project)
     presets = (ROOT / 'export_presets.cfg').read_text().replace('[preset.0]', '[preset.0]\ncustom_features="local_play"', 1)
+    presets = presets.replace('include_filter="', 'include_filter="charts/*.chart,', 1)
     (stage / 'export_presets.cfg').write_text(presets)
     # Reuse the imported textures when present. The export scan updates changed files.
     cache = ROOT / '.godot/imported'
@@ -135,6 +136,7 @@ def main():
         app = temp / APP.name
         stage = temp / 'project'
         stage.mkdir()
+        run(ROOT / 'builds/cargo/release/ew-server', '--prepare-chart', stage / 'charts')
         with export_lock(read_only=True):
             run(sys.executable, 'tools/export_art.py', '--check-published' if args.published_art else '--check')
             export(stage, app)
@@ -149,6 +151,7 @@ def main():
         database(local / 'Database')
         shutil.copy2(ROOT / 'LICENSE', local)
         shutil.copy2(ROOT / 'fonts/License.txt', local / 'Kenney-Pixel-License.txt')
+        shutil.copy2(ROOT / 'fonts/Lora-OFL.txt', local)
         for name in ('LICENSE.txt','COPYRIGHT.txt'):
             source = Path(godot()).resolve().parents[3] / name
             if source.exists():

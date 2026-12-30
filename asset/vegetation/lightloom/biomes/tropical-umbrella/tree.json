@@ -3,7 +3,7 @@
   "id": "biome:tropical-umbrella",
   "native_size": [
     34,
-    26
+    28
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     17,
-    26
+    28
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-umbrella/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-umbrella/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "f941fcb5e6b3e83ec2a6a1f28fe6a0704de97d325aa3348b4c7214bbb5e42b6a",
-  "native_rgba_sha256": "6bbfdd06f58ecb88b1ec3aad1166f2dc04f93e2612bbc3b3701e6b9b478e78b8",
+  "source_sha256": "5b8f6acaeca7cfd4ec0b75dc467ed4e01baa7a425d5486d849fadce32315d0db",
+  "native_rgba_sha256": "7aee0306b89f5357e111eeee14d958dd2aef9f864ebbe88ca59db7d6441b6bba",
   "daylight_pigment": true
 }

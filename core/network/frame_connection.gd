@@ -4,6 +4,9 @@ extends RefCounted
 # The same bounded byte protocol is used between machines and on loopback.
 const MAX_FRAME = GameProtocol.FRAME_BYTES
 const MAX_QUEUED = 8 * MAX_FRAME
+# A destination can return its entire nine-chunk halo in a single read.
+# 120 decodes/s at 60 FPS covers 80 terrain and 36 chart requests/s.
+const SNAPSHOTS_PER_POLL = 2
 var peer: StreamPeerTCP
 var transport: StreamPeer
 var tls: StreamPeerTLS
@@ -95,7 +98,7 @@ func poll() -> Array[Dictionary]:
 			_offset = 0
 	# TLS can expose a single record per read. Drain ready records up to
 	# the same byte budget, without waiting for another frame per chunk.
-	var read_budget = MAX_FRAME
+	var read_budget = mini(MAX_FRAME, MAX_FRAME + 4 - _input.size())
 	for record in 64:
 		var available = mini(transport.get_available_bytes(),read_budget)
 		if available <= 0: break
@@ -112,9 +115,13 @@ func poll() -> Array[Dictionary]:
 			# backends briefly report CONNECTED before a refused socket settles.
 			peer.set_no_delay(true)
 			_no_delay_set = true
-	if _input.size() > MAX_FRAME * 2 + 4:
-		close("Receive buffer exceeded")
-		return messages
+	return _take_frames()
+
+# Leave the unconsumed suffix in wire order. In particular an event cannot
+# overtake a snapshot. The next read only fills the remaining buffer space.
+func _take_frames() -> Array[Dictionary]:
+	var messages: Array[Dictionary] = []
+	var snapshots = 0
 	while _input.size() >= 4 and messages.size() < 64:
 		var length = 0
 		for i in range(4):
@@ -130,6 +137,9 @@ func poll() -> Array[Dictionary]:
 			break
 		messages.append(parser.data)
 		_input = _input.slice(length + 4)
+		if parser.data.get("type") == "chunk" or str(parser.data.get("id", "")).begins_with("page:"):
+			snapshots += 1
+			if snapshots == SNAPSHOTS_PER_POLL: break
 	return messages
 
 func close(reason: String = ""):

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:acacia-tortilis",
   "native_size": [
-    42,
-    31
+    56,
+    32
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    17,
-    31
+    21,
+    32
   ],
   "art": "res://asset/vegetation/lightloom/biomes/acacia-tortilis/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/acacia-tortilis/geometry.json",
@@ -30,7 +30,7 @@
       -44
     ]
   },
-  "source_sha256": "f4e0cc3db0af33d64af72ef0c38bc38f97502e8b6efdc11f3a358248622e08ea",
-  "native_rgba_sha256": "fe5b7583cd1ba2215cc9063216e99b3239ff059f9dec1962606c99e2c7723896",
+  "source_sha256": "25ba62a98223cb55ef5d0f909a882fe51e7b256925123841a39af3a891ca0fbd",
+  "native_rgba_sha256": "4bde364701461955617decaa6120c35bc116642df5620281d502688f8407a6f7",
   "daylight_pigment": true
 }

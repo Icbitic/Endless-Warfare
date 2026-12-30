@@ -5,7 +5,9 @@ const SettlementArt = preload("res://core/world/settlement_art.gd")
 
 # Span of the supporting frame, in native pixels. A standing sign only
 # needs a thin board. A table or tripod keeps its depth under side light.
-const FRAME_DEPTH = {"herbarium": 12.0, "survey-tripod": 8.0, "waystone": 6.0}
+const FRAME_DEPTH = {"herbarium": 12.0, "survey-tripod": 8.0, "waystone": 6.0,
+	"market-scales": 7.0, "sluice": 5.0, "cloth-awning": 12.0, "wrecked-beacon": 6.0,
+	"grape-vine": 4.0, "sun-gate": 8.0, "torn-canopy": 10.0, "hoist": 7.0}
 
 # Presentation behaviours are shared by a species across all of its paintings.
 const MOTION = {
@@ -50,7 +52,8 @@ static func from_sprite(path: String) -> Dictionary:
 	if FileAccess.file_exists(manifest.art):
 		assert(FileAccess.get_sha256(manifest.art) == geometry.source_sha256)
 	NativePixelGeometry.register_coverage(art, geometry)
-	var is_seedling: bool = manifest.kind in ["broadleaf-seedling", "mangrove-seedling"]
+	var is_tree: bool = manifest.kind in ["broadleaf-seedling", "mangrove-seedling",
+		"apple-tree", "pear-tree", "old-growth", "citrus", "broken-snag", "tree-fern", "creeping-willow"]
 	var surface = Image.create(side, side, false, Image.FORMAT_RGBAF)
 	for y in range(side):
 		for x in range(side):
@@ -89,17 +92,27 @@ static func from_sprite(path: String) -> Dictionary:
 	ground.convert(Image.FORMAT_L8)
 	var ambient = {"rect": Rect2i(Vector2i(-8, -8), ground.get_size()), "values": ground.get_data()}
 	ambient.make_read_only()
+	if is_tree: contacts = LightloomTreeGeometry.SpriteShadow.feet(art, manifest.root[0], units_per_pixel)
 	var contact = ContactOcclusion.compile(contacts)
-	var neighbour = CanopyNeighbours.compile({"centers": centers, "radii": radii, "count": count}, 0.0)
+	var lobes := {"centers": centers, "radii": radii, "count": count}
+	var neighbour = CanopyNeighbours.compile(lobes, 0.0)
 	if not manifest.get("contact_shadow", true):
 		contact = {"rect":Rect2i(),"values":PackedByteArray()}
 		ambient = {"rect":Rect2i(),"values":PackedByteArray()}
 		neighbour = {"bounds":AABB(),"ellipsoids":[]}
 	var upright: bool = geometry.get("upright", false)
-	var shadow = _panel(art, units_per_pixel, FRAME_DEPTH.get(manifest.kind, 2.0)) if upright else LightloomTreeGeometry._volumes(geometry.primitives, units_per_pixel)
-	if upright:
-		# Start the light ray outside the whole panel. Its painted holes and
-		# crossbars do not match the individual lobes used for ambient light.
+	var shadow: ArrayMesh
+	if is_tree:
+		shadow = LightloomTreeGeometry.SpriteShadow.build(art, manifest.root[0], float(geometry.receiver_heights.max()), units_per_pixel)
+	elif upright:
+		shadow = _panel(art,units_per_pixel,FRAME_DEPTH.get(manifest.kind,2.0))
+	else:
+		shadow = EllipsoidShadowGeometry.volumes(geometry.primitives, art, _opaque_runs(art), units_per_pixel)
+	# The complete shadow now also spans the gaps between lobes. Start
+	# external lighting rays outside that whole shape to avoid self-shadow.
+	if upright or is_tree or count > 1:
+		centers = centers.duplicate()
+		radii = radii.duplicate()
 		var box = shadow.get_aabb()
 		var mid = box.get_center()
 		var r = box.size * (sqrt(3.0) * .5)
@@ -110,11 +123,11 @@ static func from_sprite(path: String) -> Dictionary:
 	material.set_shader_parameter("object_lobe_radii", radii)
 	material.set_shader_parameter("object_lobe_count", count)
 	var caster: ShaderMaterial
-	if is_seedling:
+	if is_tree:
 		caster = ShaderMaterial.new()
 		caster.shader = preload("res://core/rendering/tree_canopy_shadow.gdshader")
 	return {"id": manifest.id, "visible": visible, "material": material,
-		"shadow": shadow, "crown_caster": caster, "upright": upright,
+		"shadow": shadow, "crown_caster": caster, "upright": upright, "lobes": lobes,
 		"contact": contact, "ambient": ambient,"neighbour":neighbour,
 		"casts_shadow":bool(manifest.get("casts_shadow", true)),
 		# A floating pad lies on the mirror plane. Upright reeds and stones rise above it.
@@ -122,7 +135,7 @@ static func from_sprite(path: String) -> Dictionary:
 
 # Bake the holes in rails, hanging cloth and the forks of signs into
 # the same static caster batch. Join identical rows into one box.
-static func _panel(art: Image, unit: float, depth: float) -> ArrayMesh:
+static func _opaque_runs(art: Image) -> Array[Rect2i]:
 	var boxes: Array[Rect2i] = []
 	var tails = {}
 	var size = art.get_size()
@@ -141,6 +154,11 @@ static func _panel(art: Image, unit: float, depth: float) -> ArrayMesh:
 			else:
 				tails[run] = boxes.size()
 				boxes.append(Rect2i(start, y, x - start, 1))
+	return boxes
+
+static func _panel(art: Image, unit: float, depth: float) -> ArrayMesh:
+	var boxes := _opaque_runs(art)
+	var size := art.get_size()
 	var vertices = PackedVector3Array()
 	var normals = PackedVector3Array()
 	var indices = PackedInt32Array()

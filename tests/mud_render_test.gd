@@ -2,7 +2,8 @@ extends SceneTree
 const NativeCapture = preload("res://tests/support/native_capture.gd")
 const RenderFixture = preload("res://tests/support/render_fixture.gd")
 
-const MUD = Color8(108, 79, 64)
+const MUD = Color8(115, 87, 59)
+const MUD_HIGHLIGHT = Color8(143, 115, 87)
 var failures = 0
 var renderer: WorldRenderer
 var viewport: SubViewport
@@ -153,7 +154,7 @@ func _check_masks() -> void:
 				invalid += int(atlas.get_pixel(x, y) != MUD)
 			elif mask.get_pixel(x, y).g > 0.1:
 				accents += 1
-				invalid += int(atlas.get_pixel(x, y) != Color8(165,132,90))
+				invalid += int(atlas.get_pixel(x, y) != MUD_HIGHLIGHT)
 	check(marked > 1000 and invalid == 0, "packed mask marks only canonical flat mud texels, protecting authored edges")
 	check(accents > 100 and invalid == 0, "painted mud accents have distinct coverage without claiming banks or overlays")
 

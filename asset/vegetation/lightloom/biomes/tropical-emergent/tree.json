@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-emergent",
   "native_size": [
-    38,
-    70
+    50,
+    78
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    18,
-    70
+    25,
+    78
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-emergent/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-emergent/geometry.json",
@@ -30,7 +30,7 @@
       -72
     ]
   },
-  "source_sha256": "db78025804e83ac634b0747baff370af59fa42e5a29b290c0f49111cf169ee90",
-  "native_rgba_sha256": "221993414c9a307243934e89faad5163678b0d486857891d000435b7e5822918",
+  "source_sha256": "99ed04720cdc8efd7236d9af22adedfd7f83eb5200c593f8f80e076350a01429",
+  "native_rgba_sha256": "90f615b8e620bd1571d9c5b1afd84ae28a9e70f534e280170e54916f50ffca9b",
   "daylight_pigment": true
 }

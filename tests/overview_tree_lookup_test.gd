@@ -21,6 +21,7 @@ func run() -> void:
 		anchors.append(Vector2i(manifest.root[0],manifest.root[1]))
 	var labels = OverviewTreeLookup.new(artwork)
 	var mismatch = 0
+	var expected_format := Image.FORMAT_R8 if labels.palette.size() <= 256 else Image.FORMAT_RG8
 	var near = Rect2i(-16,-16,32,32)
 	var far = Rect2i(near.position+Vector2i(640000000,-640000000),near.size)
 	for index in range(artwork.size()):
@@ -30,15 +31,15 @@ func run() -> void:
 		var image = labels.build(near,{Vector2i.ZERO:true},preset,99,{"tree":index},anchors,func(): return false)
 		var distant = labels.build(far,{far.get_center():true},preset,99,{"tree":index},anchors,func(): return false)
 		check(image.get_data()==distant.get_data(),"signed distant roots preserve exact ink labels")
-		check(image.get_format() == Image.FORMAT_R8, "shipped trees fit a single byte per pixel")
+		check(image.get_format() == expected_format, "tree labels use the smallest lossless format")
 		check(image.get_size()==near.size*8,"lookup uses the eight-pixel world grid")
 		var top = -near.position*8+Vector2i(4,8)-anchors[index]
 		for y in range(art.get_height()):
 			for x in range(art.get_width()):
 				var colour = image.get_pixelv(top+Vector2i(x,y))
-				var label = roundi(colour.r*255)
+				var label = roundi(colour.r*255) + 256*roundi(colour.g*255)
 				var expected = art.get_pixel(x,y)
-				mismatch += int(label != 0 if expected.a < 0.5 else labels.palette[label] != expected)
+				mismatch += int(label != 0 if expected.a < 0.5 else label >= labels.palette.size() or labels.palette[label] != expected)
 		# A tree clipped by the padded view edge still copies only its real ink.
 		var clipped = labels.build(Rect2i(0,0,4,4),{Vector2i.ZERO:true},preset,99,{"tree":index},anchors,func(): return false)
 		check(clipped.get_size()==Vector2i(32,32),"clipped stamp stays inside its destination")

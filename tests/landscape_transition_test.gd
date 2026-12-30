@@ -50,7 +50,7 @@ func _run() -> void:
 	view.add_child(renderer)
 	renderer.environment.enabled = false # Manual light comparisons use one fixed owner.
 	renderer.set_animation_time(0.0)
-	var fixture = IslandFixture.create(99,null,true)
+	var fixture = IslandFixture.woodland_coast()
 	renderer.bind_world(fixture.world)
 	show_width(200)
 	await settle("close")

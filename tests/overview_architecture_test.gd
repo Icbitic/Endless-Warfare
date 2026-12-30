@@ -69,7 +69,9 @@ func run() -> void:
 	quit(int(failures>0))
 
 func _job_integration(visuals: TileVisuals, ink: Image) -> void:
-	var source = IslandFixture.create(99,null,true).world
+	# A general site search can return a roofless camp. Use the same
+	# surviving chapel as the close-range roof and lighting checks.
+	var source: WorldData = IslandFixture.woodland_ruin().world
 	var roof_cell = Vector2i.ZERO
 	var found = false
 	for coords: Vector2i in source.chunks:
@@ -84,7 +86,7 @@ func _job_integration(visuals: TileVisuals, ink: Image) -> void:
 	var job = OverviewMapJob.new()
 	job.bounds = Rect2i(roof_cell-Vector2i.ONE*16,Vector2i.ONE*32)
 	job.stride = 2
-	job.seed_value = 99
+	job.seed_value = source.world_seed
 	job.finite_size = source.map_size
 	job.island_survey = source.island_survey
 	job.individual_trees = false
@@ -147,7 +149,7 @@ func _check_trail(visuals: TileVisuals, ink: Image) -> void:
 	var world = WorldData.new(96, 819)
 	world.climate_enabled = true
 	world.climate_seed = 37
-	world.climate_offset = WorldGeography.cell_at(0, 76) - Vector2i.ONE * 32
+	world.climate_offset = WorldGeography.cell_at(0, 76) + Vector2i(-768, 0) - Vector2i.ONE * 32
 	# Put the party's instrument and supplies on opposite sides of a chunk
 	# corner. Deliberately load the supply chest before the instrument.
 	var anchor = WorldChunkData.new()

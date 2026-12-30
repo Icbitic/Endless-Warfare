@@ -120,9 +120,9 @@ if __name__ == '__main__':
     from cluster import ROOT, godot
 
     parser = argparse.ArgumentParser(description='Run a forced-draw benchmark with an invisible Metal surface.')
-    parser.add_argument('test', choices=['weather', 'zoom'])
+    parser.add_argument('test', choices=['weather', 'zoom', 'histories'])
     parser.add_argument('output', type=Path)
-    parser.add_argument('options', nargs='*', help='Additional weather benchmark arguments')
+    parser.add_argument('options', nargs='*', help='Additional benchmark arguments')
     request = parser.parse_args()
     if not is_bundle(godot()):
         parser.error('Set GODOT_BIN to the executable in Godot.app on macOS')

@@ -3,15 +3,15 @@
   "id": "biome:spruce-young",
   "native_size": [
     20,
-    27
+    25
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    9,
-    27
+    10,
+    25
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-young/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-young/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "059d2b3bceaef9a2d5526b016d168941613dcbcf999c73353d235291b54e5e0d",
-  "native_rgba_sha256": "a72f79cb79f5d3b07972ca806c27bc8cacd855d28ffc7c4894b19a9d89add0e3",
+  "source_sha256": "6b04bdbf22b08266533f4d82aebfd14da972e5c9a4915956a78784748c15da3e",
+  "native_rgba_sha256": "39658d19255e236ac6f4c2e71b09841abcda04c15563553a6164b37261e35111",
   "daylight_pigment": true
 }

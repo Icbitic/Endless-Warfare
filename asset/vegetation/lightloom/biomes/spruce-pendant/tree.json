@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-pendant",
   "native_size": [
-    18,
-    23
+    20,
+    22
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    9,
-    23
+    11,
+    22
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-pendant/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-pendant/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "57a7fc19ae8582c05aa10f0b3473bd0b5b34678e9032f44c1d0bf8682d4632d1",
-  "native_rgba_sha256": "b44ee48b580bfa19b59f866ef1ed0dc673b04020a183a1b9e3edaa4823c5a7f0",
+  "source_sha256": "747cc913f849e091cb15ba65da95043ad49b7fd15fbfc143dcbe405649f51cd4",
+  "native_rgba_sha256": "f11cb9aed271c59e6097004591430b4b07f3dc888ce95f02850625041a187a66",
   "daylight_pigment": true
 }

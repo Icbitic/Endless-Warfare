@@ -10,6 +10,7 @@ func _initialize() -> void:
 	assert(loaded.valid and loaded.batches.size() == compiled.batches.size())
 	_check_prop_rows(loaded.prop_batch, compiled.prop_batch)
 	_check_tree_rows(loaded)
+	_check_shadow_sections(loaded)
 	for variety in loaded.lightloom_entries + loaded.detail_lightloom_entries:
 		_check_painted_slots(variety.bundle)
 	assert(loaded.crown_shadows == compiled.crown_shadows,"Baking preserves physical shadow heights and source assignments")
@@ -57,6 +58,34 @@ static func _same_surface(baked: Array, fresh: Array) -> bool:
 		for i in a.size():
 			if not (a[i].distance_to(b[i]) <= 1.0e-12): return false
 	return true
+
+# Both render paths must shade the same painted material. The optimized
+# quad reads only this sprite's area of the existing pigment atlas.
+func _check_shadow_sections(library: MeshObjectLibrary) -> void:
+	var batch: WoodlandPropBatch = library.prop_batch
+	assert(batch.shadow_material.get_shader_parameter("prop_atlas") == batch.material.get_shader_parameter("prop_atlas"))
+	var checked := 0
+	var pitch := deg_to_rad(FoliageChunkBuilder.CAMERA_PITCH)
+	for preset in library.presets.values():
+		for variant in preset.variants:
+			var part: Dictionary = library.batches[variant.parts[-1]]
+			if not part.has("impostor_arrays"): continue
+			var source: Dictionary = batch.sources[library.batches[variant.parts[0]].prop_variant]
+			var vertices: PackedVector3Array = part.impostor_arrays[Mesh.ARRAY_VERTEX]
+			if vertices.size() == 4: continue
+			var uv: PackedVector2Array = part.impostor_arrays[Mesh.ARRAY_TEX_UV]
+			var flags: PackedFloat32Array = part.impostor_arrays[Mesh.ARRAY_CUSTOM0]
+			assert(source.count == 1, "A single lighting envelope encloses every piece of the caster")
+			var rect: Rect2i = source.art.get_used_rect()
+			assert(uv[-4] == Vector2(source.origin + rect.position) and uv[-2] == Vector2(source.origin + rect.end))
+			for i in range(-4, 0):
+				var p := vertices[i] * WorldTypes.PIXELS_PER_UNIT
+				var up := p.y * cos(pitch) - p.z * sin(pitch)
+				var pixel := Vector2(p.x + source.side * 0.5, source.side - up)
+				assert(flags[i * 4 + 3] == 1.0 and (uv[i] - Vector2(source.origin)).distance_to(pixel) < 0.001)
+			checked += 1
+	assert(checked > 0)
+	print("Compound shadow sections checked: ", checked)
 
 func _check_prop_rows(batch: WoodlandPropBatch, reference: WoodlandPropBatch) -> void:
 	assert(ChunkMeshBuffer.quad_indices(8) == PackedInt32Array([0,1,2,0,2,3,4,5,6,4,6,7]))

@@ -4,38 +4,11 @@
 
 Each cell spans 16×16 art pixels and 8×8 world units. A tree can span several
 cells. Its native painting retains its own rectangular grid and root position.
-The temperate family in `asset/vegetation/lightloom/forest/family.json`
-mixes 21 green conifer silhouettes. The table gives each drawing’s opaque
-bounds and its relative selection weight.
-
-| Crown | Painted pixels | Weight |
-| --- | --- | --- |
-| Upright fir | 26×44 | 0.126 |
-| Full crown | 31×36 | 0.061 |
-| Windswept fir | 29×43 | 0.068 |
-| Bell-shaped fir | 34×48 | 0.093 |
-| Domed crown | 39×49 | 0.082 |
-| Split spire | 38×49 | 0.039 |
-| Leaning fir | 30×30 | 0.043 |
-| Twin leader | 43×50 | 0.042 |
-| Low shelf | 37×32 | 0.052 |
-| Tassel | 25×31 | 0.051 |
-| Crooked leader | 24×28 | 0.051 |
-| Flag | 22×28 | 0.053 |
-| Pommel | 15×18 | 0.056 |
-| Short spire | 15×20 | 0.065 |
-| Seedling | 13×23 | 0.040 |
-| Narrow spruce | 19×39 | 0.066 |
-| Candle | 20×29 | 0.060 |
-| Balsam | 24×31 | 0.092 |
-| Raised arm | 25×33 | 0.049 |
-| Button | 28×26 | 0.057 |
-| Column | 28×48 | 0.064 |
-
-The windswept fir grows left from its trunk and carries a short bough to the
-right. Each trunk has its own ground pivot. Short trees use the same leaf
-and bark swatches as the mature firs. The small pommel and spire have their
-own 18- and 20-pixel silhouettes.
+The [temperate family](../asset/vegetation/lightloom/forest/family.json)
+sets the selection weights for 21 conifers. The [tree catalogue](../art/catalogue.html#trees/conifers)
+shows their current canvases and pivots. All 123 drawings use their own
+root and cast geometry. The overview reads both bytes of each palette
+address so colours above index 255 survive the transition to a wide view.
 A tree’s cell address and world seed select its crown. Removing a neighbour
 leaves the standing silhouettes and their lighting geometry stable.
 
@@ -217,8 +190,8 @@ seedlings favour the opening and ferns and moss occupy the shaded end.
 Away from wet banks, flowering shrubs grow at the fringe and give way
 to short grass and smaller wildflowers in direct sun.
 The compact umbrella broadleaf has an exposed trunk fork beneath a raised
-right bough. Gaps between the leaves of the five tropical seedling drawings
-also let sunlight through their shadows.
+right bough. Gaps open to the edge of a crown let sunlight through.
+Enclosed leaf gaps are sealed in the cast silhouette alone.
 Mid-sized rainforest trees include a tall left crown with a separate low
 right bough. Check disconnected patches against the fitted shadow volumes.
 Palm stands mix shorter arched and fan-shaped crowns with taller feather
@@ -344,9 +317,9 @@ tones in the same places as broadleaf crowns. The field is sampled at
 each root. Evergreens and
 bark keep their pigment. The map and the native view apply the
 seasonal ground palette before snow. The effect fades at the equator.
-Short grass uses a height multiplier of 0.72 before regional scaling. This reduces
-bright tips along deep wall shadows while keeping a fringe of lit blades
-near shadow boundaries. The native generator orders broad tufts first, then
+Short grass uses a height multiplier of 0.72 before regional scaling. A blade samples
+the sun at its raised height up to a horizontal displacement of one tuft
+width. This keeps the lit fringe close to the edge of a long shadow. The native generator orders broad tufts first, then
 finer blades in seeded groups. Roots and projected tips must fit the authored
 grass mask. This keeps green bars off the
 sand. As the camera pulls back, a shorter prefix draws without replacing

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-hummock",
   "native_size": [
-    22,
-    18
+    24,
+    16
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    9,
-    18
+    12,
+    16
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-hummock/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-hummock/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "ad599ee62bf17cbaf927ded41b8dbfafb356d3351631f986affe118ebc4ff613",
-  "native_rgba_sha256": "de006c28da76e4b034c87479cab1917be277258d9a9ce9a9a320f1b0acaa49fd",
+  "source_sha256": "0e1ba37c16bdf27c6c2559d2c1dde798673935fee0f182ae8607bcbf3e08c94a",
+  "native_rgba_sha256": "fe95b165543b1cee1c9997be12b022c158d6d9911bac707b591206e891e0c323",
   "daylight_pigment": true
 }

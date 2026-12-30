@@ -3,15 +3,15 @@
   "id": "biome:tropical-fig",
   "native_size": [
     22,
-    19
+    22
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    10,
-    19
+    11,
+    22
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-fig/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-fig/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "510f6f3ef4fca000c5fcf4fc63dcfe7496da74f5d6a160d5feead1f8925c3c8c",
-  "native_rgba_sha256": "2672c31ccb689170d061026455c559faff5c46eb18dec72767fe34c5d5e6889b",
+  "source_sha256": "1f764e6bbfc4f9cc3c7784fa16812dd0ed816e62ecb3cfc88e49eb7ad67cf31b",
+  "native_rgba_sha256": "736f0e4bed24b7cea151ded876912eb475f78175f8588d50955523db130c2b35",
   "daylight_pigment": true
 }

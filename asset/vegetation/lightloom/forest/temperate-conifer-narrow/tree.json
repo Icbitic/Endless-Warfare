@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    10,
+    11,
     40
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-narrow/art.png",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "c620b65882d1774bb16e7ae325902445a26d9ba3b74629d91d2520c537996542",
-  "native_rgba_sha256": "69ec1c9e68fbe14aab247dcea6b44cab5e040a0378c739d264bb98bba8b7b01f",
+  "source_sha256": "ee003efa920a254e8cff3d56d0b34ea32539579241eb2a80fdbff385934e49b3",
+  "native_rgba_sha256": "a6b227aa6148a7ea05c878fc30cf11c69b03333931ad149e69af7ed867f310be",
   "daylight_pigment": true
 }

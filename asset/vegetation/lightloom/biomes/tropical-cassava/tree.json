@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "biome:tropical-cassava",
   "native_size": [
-    48,
+    30,
     35
   ],
   "logical_cell_size": [
@@ -10,7 +10,7 @@
     16
   ],
   "root": [
-    24,
+    14,
     35
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-cassava/art.png",
@@ -30,7 +30,7 @@
       -48
     ]
   },
-  "source_sha256": "60624def9aa712c635c69ae0fa3783e09d59ff6dd4417a363b78289b730c256c",
-  "native_rgba_sha256": "d6232a86f97b7ea04f8b82f75fdcaf4da6e42bb3a53f11422edeb51408772160",
+  "source_sha256": "f851c8bc6fe97179881f18b71bd6a0fc4ef4236cf2269a62c8143ad429ed2ec1",
+  "native_rgba_sha256": "924cf28d19f3c44f0614b1ebb8f69b9fd302a0add7e57c6a8a62a5fda7bb7999",
   "daylight_pigment": true
 }

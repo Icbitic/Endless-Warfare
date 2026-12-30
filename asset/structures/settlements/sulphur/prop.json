@@ -1,0 +1,20 @@
+{
+  "id": "detail:sulphur",
+  "kind": "sulphur",
+  "native_size": [
+    32,
+    32
+  ],
+  "root": [
+    16,
+    32
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/sulphur/art.png",
+  "geometry": "res://asset/structures/settlements/sulphur/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

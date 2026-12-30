@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-swept",
   "native_size": [
-    34,
-    34
+    32,
+    39
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    13,
-    34
+    9,
+    39
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-swept/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-swept/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "d6f57d5fd8c48f05514b6e5bbc249777f5b0377bd9898a2cafca4c3fd4245a1a",
-  "native_rgba_sha256": "aeff0148a3e0910a834a6976d361c4b3d75d0b9d230277a73b5d00da01da2272",
+  "source_sha256": "f7fa32f7ad99188aa2bf158c55ffaa7574019f9406669a363af08ada73142f7e",
+  "native_rgba_sha256": "56ef3e1db2c4c353927c8bc546351a2724629a53b05d18e8d9461adbed15a26b",
   "daylight_pigment": true
 }

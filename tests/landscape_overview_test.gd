@@ -55,7 +55,7 @@ func _run() -> void:
 	show_width(300,chapel.report.ruins[0].bounds.get_center())
 	await settle("chapel")
 	await _check_architecture()
-	var fixture = IslandFixture.create(99, null, true)
+	var fixture = IslandFixture.woodland_coast()
 	renderer.bind_world(fixture.world)
 	var records = []
 	# At width 600 the visible ocean alone fits stride one. Including the
@@ -175,7 +175,7 @@ func _run() -> void:
 	await settle("continuous-zoom-finished")
 	check(renderer._overview.discarded-cancellations <= 2,"smooth zoom retains useful work instead of cancelling at every step")
 	await _check_eager_chart(ocean)
-	var report = {"failures": failures, "production_renderer": true, "maximum_width_cells": 736000, "records": records}
+	var report = {"failures": failures, "production_renderer": true, "maximum_width_cells": WorldGeography.CIRCUMFERENCE, "records": records}
 	FileAccess.open(directory.path_join("qa.json"), FileAccess.WRITE).store_string(JSON.stringify(report, "\t") + "\n")
 	print("LANDSCAPE_OVERVIEW_RESULT: ", "PASS" if failures == 0 else "FAIL", " ", JSON.stringify(report))
 	quit(0 if failures == 0 else 1)
@@ -199,9 +199,9 @@ func _check_eager_chart(ocean: WorldData) -> void:
 			renderer.bind_world(ocean, directory.path_join("charts"))
 			check(old_survey.cancelled() and layer._charts.is_empty(), "rebinding cancels a partial survey before publication")
 			previous = 0.0
-	check(renderer.chart_progress() == 1.0 and layer._charts.size() == 3, "all globe scales ready before local play")
-	for width in [107000, 232000, 736000, 79700, 18000, 4600, 107000]:
-		for focus in [Vector2i(31000,-66000), Vector2i(380000,-62800), Vector2i(-389000,67000)]:
+	check(renderer.chart_progress() == 1.0 and layer._charts.has(LandscapeOverview.WORLD_STEP) and layer._charts[LandscapeOverview.WORLD_STEP].fields.get_image().get_mipmap_count() >= 2, "resident globe and both coarser scales ready before local play")
+	for width in [107000, 232000, 736000, WorldGeography.CIRCUMFERENCE, 79700, 18000, 4600, 107000]:
+		for focus in [Vector2i(31000,-66000), Vector2i(783000,-187900), Vector2i(-784000,190500)]:
 			renderer.set_origin(focus)
 			show_width(width,focus)
 			await process_frame

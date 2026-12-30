@@ -1,0 +1,20 @@
+{
+  "id": "detail:grape-vine",
+  "kind": "grape-vine",
+  "native_size": [
+    40,
+    40
+  ],
+  "root": [
+    20,
+    40
+  ],
+  "logical_cell_size": [
+    16,
+    16
+  ],
+  "art": "res://asset/structures/settlements/grape-vine/art.png",
+  "geometry": "res://asset/structures/settlements/grape-vine/geometry.json",
+  "adaptive_resolution": false,
+  "motion_mode": 0
+}

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-cacao",
   "native_size": [
-    38,
-    37
+    48,
+    50
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    17,
-    37
+    21,
+    50
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-cacao/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-cacao/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "2e80ce971e7f1eeee0acc2d6a05e08a0d6844cb285944e244815689bdddfaeeb",
-  "native_rgba_sha256": "c5ad17ccfbc9db7c6bc9d001954515cb4799ac2953d8fa6b73be56ffead20a02",
+  "source_sha256": "e109c7635374d49a7dfb3257533346550ac370bfb443a1a801926df043a0f47c",
+  "native_rgba_sha256": "646e67d84e4b1d3e65236f1831593f9c513d028602099596f51f666f2c9b5bd9",
   "daylight_pigment": true
 }

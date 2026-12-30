@@ -13,13 +13,15 @@ const INTERIOR_ORIGIN = Vector2i(0, 656)
 static func compile(seabed: Image, meadow: Image, sand: Image, interiors: RefCounted,
 		fractures: Array[Image]) -> Image:
 	assert(seabed.get_size() == BED_SIZE and meadow.get_size() == MEADOW_SIZE and sand.get_size() == MEADOW_SIZE)
-	var atlas = Image.create(MEADOW_SIZE.x, INTERIOR_ORIGIN.y + 2 * interiors.art.get_height() + 16, false, Image.FORMAT_RGBA8)
+	var settlement = preload("res://core/rendering/settlement_atlas.gd")
+	assert(INTERIOR_ORIGIN.y + 2 * interiors.art.get_height() == settlement.REGIONAL_ORIGIN.y)
+	var height = settlement.REGIONAL_ORIGIN.y + settlement.regional.get_height() + 16
+	var atlas = Image.create(MEADOW_SIZE.x, height, false, Image.FORMAT_RGBA8)
 	atlas.fill(Color.TRANSPARENT)
 	for entry in [[seabed, Vector2i.ZERO], [meadow, MEADOW_ORIGIN], [sand, SAND_ORIGIN]]:
 		var image: Image = entry[0].duplicate()
 		image.convert(Image.FORMAT_RGBA8)
 		atlas.blit_rect(image, Rect2i(Vector2i.ZERO, image.get_size()), entry[1])
-	var settlement = preload("res://core/rendering/settlement_atlas.gd")
 	settlement.paint(atlas)
 	settlement.paint_wear(atlas, fractures)
 	var kit = Rect2i(Vector2i.ZERO, interiors.art.get_size())

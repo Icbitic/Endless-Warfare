@@ -1,4 +1,5 @@
 extends SceneTree
+const RenderFixture = preload("res://tests/support/render_fixture.gd")
 
 var failures = 0
 var renderer: WorldRenderer
@@ -441,7 +442,7 @@ func _check_authored_banks() -> void:
 	for y in range(area.position.y, area.end.y):
 		for x in range(area.position.x, area.end.x):
 			var color = authored.get_pixel(x, y)
-			bank_pixels += int(color.r > color.g and color.g > color.b and color.r < 0.6 and color != Color8(108, 79, 64))
+			bank_pixels += int(color in RenderFixture.BANK_COLOURS)
 			legacy_blue += int(color in submerged)
 			if color != water:
 				protected += 1

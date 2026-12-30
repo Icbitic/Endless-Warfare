@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:juniper-bent",
   "native_size": [
-    38,
-    25
+    40,
+    28
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    16,
-    25
+    32,
+    28
   ],
   "art": "res://asset/vegetation/lightloom/biomes/juniper-bent/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/juniper-bent/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "f75c3dd72da88778e767e2144c8296b3175b875023912b20e91a0af5ae59cf5c",
-  "native_rgba_sha256": "6debec1ec0f686f7a26d25e991ba020d82ea8076cd8d4c64c503cfa9092e378a",
+  "source_sha256": "ab70123f18a0e39ee0748a4beb3573d19a788a626ae709e86e5ed0993ef54959",
+  "native_rgba_sha256": "008e33260a1d86d070575f276d2eba8530d751f021d795dea7659f0e5f1bf148",
   "daylight_pigment": true
 }

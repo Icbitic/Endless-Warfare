@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:spruce-sapling",
   "native_size": [
-    18,
-    24
+    14,
+    25
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    10,
-    23
+    7,
+    25
   ],
   "art": "res://asset/vegetation/lightloom/biomes/spruce-sapling/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/spruce-sapling/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "503db2819febbcfd8cbe41958a09445e73a186de8b9072432178b301b50b12b9",
-  "native_rgba_sha256": "5a74aa732058639caa1bf7c621ecb5b072cddf3e41a0f054bf747d859e62500f",
+  "source_sha256": "59f51775ca39d94c5069aaae1ad3be9df6eade5e7c3abd8978858afda4c95c95",
+  "native_rgba_sha256": "8ea8ac9f063324e0479245a4c1c49c755ef9fd24e262ec8ff5a324e01ae415df",
   "daylight_pigment": true
 }

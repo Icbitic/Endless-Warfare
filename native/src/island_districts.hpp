@@ -35,7 +35,7 @@ inline float ramp(float t) {
 }
 
 inline Vector3 countryside(int64_t x, int64_t y, int period, int64_t seed) {
-    constexpr int circumference = 786432;
+    constexpr int circumference = 1572864;
     auto divide = [period](int64_t a) { return a / period - (a < 0 && a % period != 0); };
     const int64_t ix = divide(x), iy = divide(y);
     const float u = ramp(float(x - ix * period) / period);

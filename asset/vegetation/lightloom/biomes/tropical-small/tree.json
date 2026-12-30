@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "biome:tropical-small",
   "native_size": [
-    30,
-    31
+    28,
+    32
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     14,
-    31
+    32
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-small/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-small/geometry.json",
@@ -30,7 +30,7 @@
       -32
     ]
   },
-  "source_sha256": "f13ee993e52a726473efb039e70d24b86337294d3cd15658060550991172f20b",
-  "native_rgba_sha256": "99b4f2c5d3e957fcdb66c0a3a29d44bc2d86ca02164981ff6d701a12e217de8e",
+  "source_sha256": "5a65e0b849b1e94778e8c9fc8152b0caacb9feb73a2151fbb610ad6a544c5fbe",
+  "native_rgba_sha256": "cfe3d76c09a620d470d6ab8a51f2824df13c987a0eedf43ebdadd6bf075d94be",
   "daylight_pigment": true
 }

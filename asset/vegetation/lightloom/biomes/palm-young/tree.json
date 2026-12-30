@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:palm-young",
   "native_size": [
-    34,
-    32
+    30,
+    33
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    10,
-    32
+    14,
+    33
   ],
   "art": "res://asset/vegetation/lightloom/biomes/palm-young/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/palm-young/geometry.json",
@@ -30,7 +30,7 @@
       -36
     ]
   },
-  "source_sha256": "cf8f2f176e41398970957877e57b7d1e1e53292d789bb02047846d2b8fce9f5e",
-  "native_rgba_sha256": "c7aa5973432410240b0acdb836238c3d72196cc84ab4ebcbb3d0f81ec226f10b",
+  "source_sha256": "f06991afaff9bdbdc95e9caedfe67b9c9cc176a8a656e2d5405d3b8b54bc6864",
+  "native_rgba_sha256": "5e1d75bbd910b17124c560831abd84d7b917dff261c0a41e4aebe6fc1d207e5c",
   "daylight_pigment": true
 }

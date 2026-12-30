@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "temperate:conifer-shelf",
   "native_size": [
-    40,
-    33
+    36,
+    32
   ],
   "logical_cell_size": [
     16,
@@ -11,7 +11,7 @@
   ],
   "root": [
     18,
-    33
+    32
   ],
   "art": "res://asset/vegetation/lightloom/forest/temperate-conifer-shelf/art.png",
   "geometry": "res://asset/vegetation/lightloom/forest/temperate-conifer-shelf/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "c7ff4b08a56a949220796edb3153a9beed7f7f0d73e38863311d737ad9d06cc1",
-  "native_rgba_sha256": "02b347c97980878ee291d7a18947c6a90458def3f7da5b5c4d6ab8135104b51a",
+  "source_sha256": "fd592cb55a043e1d9a7d556c519bf29d03a9c6a995aec5b158ddb773db364892",
+  "native_rgba_sha256": "6d17eb7ea1f2b335bbef92d9e1a2b15dbd1b6866679649d1340e45d41f359d98",
   "daylight_pigment": true
 }

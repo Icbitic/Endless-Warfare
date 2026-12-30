@@ -45,7 +45,6 @@ func check_weather_transition(cached: bool, seconds: float) -> void:
 	# At a fixed instant, a denser sky may gain cloud footprints but must not
 	# drag existing ones backwards along the wind path, even after a wrap.
 	renderer.set_presentation_parameter("cloud_cached_deformation", cached)
-	renderer.set_presentation_parameter("cloud_cover_reserve", 1.0)
 	renderer.set_presentation_parameter("cloud_cover_softness", 0.28)
 	var previous = PackedByteArray()
 	var gained = 0
@@ -61,7 +60,6 @@ func check_weather_transition(cached: bool, seconds: float) -> void:
 	print("CLOUD_COVER cached=", cached, " gained=", gained, " lost=", lost)
 	check(gained > 500 and lost == 0, "increasing cover keeps cloud positions (cached %s, gained %d, lost %d)" % [cached, gained, lost])
 	renderer.set_presentation_parameter("cloud_cover_softness", 0.0)
-	renderer.set_presentation_parameter("cloud_cover_reserve", 0.0)
 	renderer.set_presentation_parameter("cloud_cached_deformation", false)
 	renderer.set_presentation_parameter("cloud_coverage", renderer.cloud_coverage)
 

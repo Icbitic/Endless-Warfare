@@ -14,16 +14,18 @@ ivec2 island_ground_pixel(vec2 point) {
 	return clamp(ivec2(floor((point + vec2(16.0)) * 2.0)), ivec2(0), ivec2(ISLAND_GROUND_PIXELS - 1));
 }
 
-float island_ground_shelter(vec2 point) {
-	if (!island_ground_available || island_ground_compact()) { return 0.0; }
+vec3 island_roof_field(vec2 point) {
+	if (!island_ground_available || island_ground_compact()) { return vec3(0.0); }
 	ivec2 pixel = island_ground_pixel(point);
-	return texelFetch(island_ground_field,pixel,0).g;
+	return texelFetch(island_ground_field,pixel,0).gba;
+}
+
+float island_ground_shelter(vec2 point) {
+	return island_roof_field(point).x;
 }
 
 vec3 island_ground_snow_field(vec2 point) {
-	if (!island_ground_available || island_ground_compact()) { return vec3(1.0,0.0,0.0); }
-	ivec2 pixel = island_ground_pixel(point);
-	vec2 edge = texelFetch(island_ground_field,pixel,0).ba;
+	vec2 edge = island_roof_field(point).yz;
 	float direction = round(edge.y*255.0);
 	float angle = (direction-1.0)*0.7853981634;
 	return vec3(1.0-edge.x,direction > 0.5 ? vec2(cos(angle),sin(angle)) : vec2(0.0));

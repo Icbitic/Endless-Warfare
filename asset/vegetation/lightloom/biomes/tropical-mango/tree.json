@@ -2,16 +2,16 @@
   "schema_version": 1,
   "id": "biome:tropical-mango",
   "native_size": [
-    40,
-    32
+    52,
+    41
   ],
   "logical_cell_size": [
     16,
     16
   ],
   "root": [
-    19,
-    32
+    15,
+    41
   ],
   "art": "res://asset/vegetation/lightloom/biomes/tropical-mango/art.png",
   "geometry": "res://asset/vegetation/lightloom/biomes/tropical-mango/geometry.json",
@@ -30,7 +30,7 @@
       -40
     ]
   },
-  "source_sha256": "4307aa449244a17233e1eff25c349ee947a76bf0e6b75f655dbc00a39d74c151",
-  "native_rgba_sha256": "9e51543650fc441e07b4e13b0a03907b7c671e4fe7780cbd19c58fed387a190e",
+  "source_sha256": "122b37c4c48ee69d3ed59b339c8eaf8f0a045bbbe00ef7312499707a0d1c4061",
+  "native_rgba_sha256": "507dc56be1ba0024fe7b0f03af290aeb83299c2ffa2c141484a0d85637d4b714",
   "daylight_pigment": true
 }
