@@ -192,8 +192,8 @@ void fragment() {
 			if mismatches > 0:
 				check(false, "camera phase %d frame %d has %d displaced terrain pixels" % [phase, frame, mismatches])
 				# One pair is sufficient to diagnose the failure without flooding disk.
-				actual.save_png("/tmp/endless-camera-actual.png")
-				expected.save_png("/tmp/endless-camera-expected.png")
+				actual.save_png("/tmp/ew-camera-actual.png")
+				expected.save_png("/tmp/ew-camera-expected.png")
 				break
 		check(is_equal_approx(camera.zoom.x, destination), "each rendered zoom sequence reaches its target")
 		if phase >= 2:

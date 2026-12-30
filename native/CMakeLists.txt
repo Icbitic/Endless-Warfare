@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(endless_render LANGUAGES CXX)
+project(ew_render LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(EW_SANITIZER "" CACHE STRING "address, undefined, or thread; empty for production")
@@ -38,20 +38,20 @@ if(EW_BUILD_EXTENSION)
  # concurrent terrain/coverage resource creation requires the normal TLS ABI.
  set(GODOTCPP_USE_HOT_RELOAD OFF CACHE BOOL "Non-reloadable worker-safe extension" FORCE)
  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../builds/native/deps/godot-cpp" godot-cpp)
- add_library(endless_render SHARED src/extension.cpp src/map_fields.cpp
+ add_library(ew_render SHARED src/extension.cpp src/map_fields.cpp
                                    src/water_fields.cpp src/mesh_buffer.cpp src/overview_raster.cpp
                                    src/habitat.cpp src/woodland_shade.cpp)
  set_source_files_properties(src/overview_raster.cpp src/habitat.cpp src/woodland_shade.cpp
                              PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
- add_dependencies(endless_render shared_contracts )
- target_link_libraries(endless_render PRIVATE godot-cpp Threads::Threads ${CMAKE_DL_LIBS})
- target_compile_options(endless_render PRIVATE -fexceptions)
- set_target_properties(endless_render PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${EW_BIN_DIR}" OUTPUT_NAME "endless_render")
+ add_dependencies(ew_render shared_contracts )
+ target_link_libraries(ew_render PRIVATE godot-cpp Threads::Threads ${CMAKE_DL_LIBS})
+ target_compile_options(ew_render PRIVATE -fexceptions)
+ set_target_properties(ew_render PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${EW_BIN_DIR}" OUTPUT_NAME "ew_render")
  if(APPLE)
  set(BUNDLE_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/../tools/bundle_macos.py")
- set_property(TARGET endless_render APPEND PROPERTY LINK_DEPENDS "${BUNDLE_SCRIPT}")
- add_custom_command(TARGET endless_render POST_BUILD
-  COMMAND "${Python3_EXECUTABLE}" "${BUNDLE_SCRIPT}" "$<TARGET_FILE:endless_render>" "${EW_BIN_DIR}/endless_render.framework"
+ set_property(TARGET ew_render APPEND PROPERTY LINK_DEPENDS "${BUNDLE_SCRIPT}")
+ add_custom_command(TARGET ew_render POST_BUILD
+  COMMAND "${Python3_EXECUTABLE}" "${BUNDLE_SCRIPT}" "$<TARGET_FILE:ew_render>" "${EW_BIN_DIR}/ew_render.framework"
   VERBATIM)
  endif()
 endif()

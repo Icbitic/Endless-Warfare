@@ -188,7 +188,7 @@ func _close_probe(path: String, mode: String):
 
 func _native_probe(path: String):
 	make_game(path)
-	root.title = "Endless Warfare - macOS controls check"
+	root.title = "Ebbwoven - macOS controls check"
 	var generated: WorldData = IslandFixture.create(12345).world
 	game.session.world = generated
 	game.session.world_replaced.emit(generated)

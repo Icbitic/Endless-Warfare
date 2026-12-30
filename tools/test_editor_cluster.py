@@ -99,7 +99,7 @@ def main():
             data = Path(os.environ['APPDATA'])
         else:
             data = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
-        identities = data / '.endlesswarfare' / 'identities'
+        identities = data / '.ebbwoven' / 'identities'
         homes = []
         for number in [2, 3]:
             token_path = identities / f'editor-player-{number}.identity'

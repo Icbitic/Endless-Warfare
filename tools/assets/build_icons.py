@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build pixel-preserving PNG sizes, a Windows ICO and a macOS ICNS.
+"""Build the app icon sizes, Windows ICO and macOS ICNS.
 
 Artwork is generated separately. This script only packages committed sources.
 The ICNS step requires macOS's iconutil; PNG and ICO builds work everywhere.
@@ -32,12 +32,12 @@ def main():
 
     rasters = {}
     for size in SIZES:
-        data = (STAGING / f"endless-warfare-{size}.png").read_bytes()
+        data = (STAGING / f"ebbwoven-{size}.png").read_bytes()
         if data[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", data[16:24]) != (size, size):
             raise RuntimeError(f"Invalid {size}px PNG")
         rasters[size] = data
 
-    (BRANDING / "endless-warfare-256.png").write_bytes(rasters[256])
+    (BRANDING / "ebbwoven-256.png").write_bytes(rasters[256])
 
     # Modern Windows supports lossless RGBA PNG entries in ICO containers.
     ico_sizes = (16, 24, 32, 48, 64, 128, 256)
@@ -49,15 +49,15 @@ def main():
         directory.extend(struct.pack("<BBBBHHII", edge, edge, 0, 0, 1, 32,
                                      len(data), offset))
         offset += len(data)
-    ico = BRANDING / "endless-warfare.ico"
+    ico = BRANDING / "ebbwoven.ico"
     ico.write_bytes(directory + b"".join(rasters[size] for size in ico_sizes))
     print("ICON_ICO_RESULT: PASS (7 RGBA PNG entries, 16–256px)", flush=True)
 
     iconutil = shutil.which("iconutil")
     if iconutil:
         subprocess.run([iconutil, "--convert", "icns", "--output",
-                        str(BRANDING / "endless-warfare.icns"),
-                        str(STAGING / "EndlessWarfare.iconset")], check=True)
+                        str(BRANDING / "ebbwoven.icns"),
+                        str(STAGING / "Ebbwoven.iconset")], check=True)
         print("ICON_ICNS_RESULT: PASS (16–1024px, standard and Retina)", flush=True)
     else:
         print("ICNS unchanged: rebuilding it requires macOS iconutil.", flush=True)

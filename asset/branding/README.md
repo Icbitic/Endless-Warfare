@@ -1,9 +1,9 @@
-# App icons
+# Ebbwoven icon
 
-The [selected watchtower](../../art/branding/watchtower.png) is the active
-app emblem. It was drawn with the built-in image generation tool.
+The [original artwork](../../art/branding/ebbwoven.png) shows a coastal pine,
+the sun and two intertwined tides. It was made with image generation.
 
-The window and start screen use `endless-warfare-256.png`. The macOS app uses
-`endless-warfare.icns` and Windows uses `endless-warfare.ico`. Run
+The launch screen and window use `ebbwoven-256.png`. The macOS app uses
+`ebbwoven.icns` and Windows uses `ebbwoven.ico`. Run
 `python3 tools/assets/build_icons.py --godot /path/to/godot` to package a
 new emblem. Intermediate PNG sizes go to `builds/branding/`.

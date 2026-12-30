@@ -1,19 +1,32 @@
-# Endless Warfare
+# Ebbwoven
 
-A distributed island simulation with an authoritative Rust backend, PostgreSQL and a Godot client using C++17 for rendering. A vast ocean contains distant archipelagos shaped by shared elevation: drowned highlands, volcanic arcs, skerry labyrinths and lagoon provinces, with inner seas, deep crossings and branching island groups. Beaches, pools, woodland, meadow habitats and sparse ruins decorate their islands. Clients render a bounded working set with the existing pixel artwork, dynamic foliage and shadows.
+Ebbwoven is a distributed island simulation. The [nautical chart](docs/TERRAIN_GENERATION.md#reading-the-chart)
+spans 1,572,864 × 393,216 one-metre cells. Follow a chain of islands from
+the chart down to a sheltered landing, an orchard or a ruined workshop.
+[128 local building traditions](docs/TERRAIN_GENERATION.md#regional-settlements)
+shape the settlements. As the sun moves, [shadows](docs/OBJECT_LIGHTING.md#windows-and-interior-daylight)
+follow the outlines of the trees and the openings in each wall.
 
-Dedicated hosts own simulation. Multiple host processes are part of the normal runtime; each can own many fixed island and far-ocean actors. PostgreSQL owns claims, placement epochs, construction, entity ownership and transfer recovery. External mods, embedded SQLite saves, standalone co-op and compatibility layers have been removed.
+The Rust backend generates the world and runs the simulation. Each host
+can manage many island and open-ocean actors. PostgreSQL stores claims,
+placement epochs, construction, entity ownership and transfer recovery
+state. The Godot client streams world data and uses C++17 for rendering.
+See the [architecture](docs/ARCHITECTURE.md) for process boundaries.
+
+The standalone app runs a private world for one player. Multiplayer
+uses a dedicated server. The game no longer loads external mods or
+embedded SQLite saves.
 
 ## Play from Finder on an Apple Silicon Mac
 
-Open **Endless Warfare.app** from the standalone build or your Applications folder. The app starts a private world
+Open **Ebbwoven.app** from the standalone build or your Applications folder. The app starts a private world
 and takes you directly to your island. Drag or use WASD to move, scroll to
 zoom and press Home to return. Quit with Command-Q. The game saves accepted
 changes automatically and stops its local services when you quit.
 
-The app keeps its own world and player identity in
-`~/Library/Application Support/Endless Warfare/`. To back up a world, quit
-the app and copy that entire folder. The editor's local world is separate.
+The world and player identity live in `~/Library/Application Support/Ebbwoven/`.
+To back up or transfer a world, quit the app and copy the entire folder.
+The editor's local world is separate.
 See [building the standalone app](docs/EDITOR_WORKFLOW.md#standalone-mac-app)
 to refresh the installed game after changing the project.
 
@@ -23,7 +36,7 @@ In Godot, click **Local Play** in the top toolbar. The **Local Cluster** bottom 
 
 The panel includes host/worker counts, TLS, service status, bounded logs and **Build Native**. Python/Homebrew are detected for Finder/Steam launches. It is enabled in the project and excluded from game exports. See [editor workflow](docs/EDITOR_WORKFLOW.md) for details.
 
-Local upgrades automatically discard saves whose world manifest or storage architecture differs from the current build. Compatible restarts resume the saved world.
+Compatible restarts resume the saved world. Before upgrading from generator 56, 57 or 58, stop the old hosts and let their leases expire. The gateway preserves claimed islands and existing domains. New settlements can appear on unclaimed, unmodified islands. See [save upgrades](docs/PERSISTENCE.md#expanding-an-existing-world) for the supported protocol versions and [walking routes](docs/TERRAIN_GENERATION.md#visiting-the-settlements) for places to explore.
 
 Install Godot 4.7.2 or a matching newer development build, rustup, a C++17 compiler, CMake, Ninja, Python 3 and PostgreSQL tools. Set `GODOT_BIN` and `PG_CONFIG` when needed. Cargo uses the pinned Rust toolchain. Dedicated [servers](docs/SERVERS.md) build independently of Godot.
 
@@ -39,6 +52,12 @@ Running the project by itself starts a client connecting to `127.0.0.1:24567`. F
 ## Controls
 
 Use WASD or the arrow keys to pan. Tap for a small adjustment or hold Shift for faster travel. Drag with the left or middle mouse button and release slowly to stop, or flick to glide. The wheel zooms toward the pointer. Trackpad scrolling and pinching follow your fingers directly. Use +/- to zoom around the center of the view and Home to return to your island or the map center.
+
+To visit a specific place, press **Control + backtick**, enter `tp X Y`,
+press **Enter**, then close the console. This moves only the camera. In a
+fresh standalone world (seed 12345), try `tp 2114 821` for a spring in
+the forest or `tp -576070 -36378` for the old mine. The same coordinates can
+look different on other seeds and in previously occupied regions.
 
 Five full wheel steps in one direction double or halve the size of the
 artwork until you reach a zoom limit. Each cell has 16×16 painted pixels.
@@ -58,6 +77,13 @@ seconds. The coloured strip follows the sun at your latitude. **L**, **Esc**
 or **Back to live** restores the previous clock and weather. This changes
 only your view.
 
+To see how the windows work, try `tp -496770 94467` in a fresh seed
+12345 world. Zoom in on High Meadow Porch in Chestnut Green. Set the
+local time to 07:30 and press **Play day**. Watch the two bands of
+morning light on the floor by the eastern window.
+At `tp -150268 -5061` in Tapa Close, compare the shaded interior of
+the Open Meeting House with its outdoor gathering space.
+
 Choose **Village** to visit Mill Court at 10 p.m. The top row compares
 the same hour and weather across five regions. The second row includes
 **Chart Camp** and four market towns. Try **Potters Gate** by day or
@@ -68,7 +94,8 @@ These read-only visits use separate server snapshots.
 In a new world most habitable islands have one camp. There are also wild
 islands, abandoned buildings, small workshops and a few busy trading
 centres. See [regional settlements](docs/TERRAIN_GENERATION.md#regional-settlements)
-for the placement rules. This release requires a new world.
+for the placement rules. When you resume an upgraded world, look for
+new layouts on islands outside the preserved areas.
 
 Press **M** to open the sound controls. Adjust Music, Ambience and Effects
 independently, or choose **Mute all**. Press **Esc** to close the panel.

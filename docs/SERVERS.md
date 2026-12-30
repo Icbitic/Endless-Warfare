@@ -15,7 +15,7 @@ builds/cargo/release/ew-server --server-config /private/host-a.json
 {
   "role": "control", "world": "ocean", "seed": 12345,
   "port": 24567, "bind": "0.0.0.0",
-  "dsn": "host=db.example dbname=endless user=endless password=...",
+  "dsn": "host=db.example dbname=ebbwoven user=ebbwoven password=...",
   "database_ca": "/private/db-ca.crt",
   "secret": "a shared random secret of at least 32 characters",
   "tls_certificate": "/private/gateway-chain.crt",
@@ -30,7 +30,7 @@ builds/cargo/release/ew-server --server-config /private/host-a.json
   "role": "host", "id": "host-a", "world": "ocean",
   "port": 24568, "bind": "0.0.0.0", "advertise": "host-a.example", "tls_name": "host-a.example",
   "workers": 8, "database_workers": 2, "generation_workers": 2,
-  "dsn": "host=db.example dbname=endless user=endless password=...",
+  "dsn": "host=db.example dbname=ebbwoven user=ebbwoven password=...",
   "database_ca": "/private/db-ca.crt",
   "secret": "the same cluster secret",
   "tls_certificate": "/private/host-a-chain.crt", "tls_key": "/private/host-a.key", "tls_ca": "/private/cluster-ca.crt"

@@ -37,7 +37,7 @@ are local to this player. See [audio and recording credits](AUDIO.md).
 - **Python**: the Python 3 executable. The plugin detects Homebrew Python even when Finder/Steam gives Godot a minimal PATH. It also accepts `PYTHON_BIN`; build scripts retain `PG_CONFIG` discovery.
 - Panel settings are editor project metadata under `.godot/`, rather than gameplay settings or committed machine-specific paths.
 - The editor's persistent local world is under `.cluster/editor/`, separate from the command-line launcher's `.cluster/dev/`.
-- Upgrades that change the world manifest automatically discard the incompatible local save and start fresh. Compatible restarts keep their existing world.
+- The [upgrades from generators 56, 57 and 58](PERSISTENCE.md#expanding-an-existing-world) preserve existing claims and domains. Other incompatible worlds stay in place. Select another map to start fresh.
 - The service table reports process status/PIDs. Select a log source to view its last 64 KiB. **Open Logs** opens the current session folder; PostgreSQL/gateway/host logs live in the parent world directory. Engine logs have separate paths per process.
 
 Host/worker/port/TLS changes take effect at the next start and are locked while running. Restarting immediately may briefly wait for previous host leases to expire; the launcher preserves the normal fencing rules.
@@ -80,9 +80,8 @@ Validation covers launch argument preservation, identity isolation/permissions, 
 The local-play export runs the real client, one simulation host, a gateway and
 private PostgreSQL on loopback. It uses the same server and persistence code
 as the editor. The app bundles its dependencies and needs no Godot editor,
-Python installation or PostgreSQL service at play time. It preserves an
-incompatible save and reports a startup error. The editor's automatic
-development reset does not apply.
+Python installation or PostgreSQL service at play time. The editor and app both preserve existing databases.
+An incompatible save produces a startup error.
 
 To build on Apple Silicon, use a prepared native checkout with the pinned
 Godot C++ bindings in `builds/native/deps/godot-cpp`, CMake, Ninja, Xcode
@@ -100,9 +99,20 @@ code build while editing a sheet, append `--published-art` to the build command.
 It lists the drafts left out and verifies the published PNGs, registry and Godot
 resources. Neither build writes to Aseprite files.
 
+The release builder runs `ew-server --prepare-chart` for the default seed.
+The package includes 576 compressed survey pages, one depth field and
+the directory of archipelago names.
+No chart files are written into the source tree. The client checks the
+manifest identity, coordinates, size and checksum before using each page.
+The default survey also works for saves that preserve only generator 57
+or 58 settlements. Saves with generator 56 geography and other seeds fetch
+missing pages from the gateway and cache them for later launches.
+
 The test starts and quits the packaged client twice with a disposable home
-directory. It checks scene readiness, island continuity and server shutdown.
-The builder writes an ad hoc signed `builds/standalone-macos/Endless Warfare.app`.
+directory. It checks the bundle name, complete packaged chart, scene readiness
+and shutdown of all local services. The second launch checks that the
+island and identity persist.
+The builder writes an ad hoc signed `builds/standalone-macos/Ebbwoven.app`.
 Quit the installed game before replacing it with the new app. The builder
 leaves Applications and the editor's native library untouched. The release
 framework is compiled separately with the matching Godot API. Only the client uses Godot. The Rust local supervisor and services are bundled with PostgreSQL.

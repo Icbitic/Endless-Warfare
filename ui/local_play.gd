@@ -2,7 +2,7 @@ extends Control
 
 # Only the standalone export starts a private world. Its service watches the
 # client PID so closing the window and unexpected client exits both shut it down.
-const TOWER = preload("res://asset/branding/endless-warfare-256.png")
+const EMBLEM = preload("res://asset/branding/ebbwoven-256.png")
 const PIXEL = preload("res://fonts/pixel_font.tres")
 const STAGES = {
 	"Preparing private PostgreSQL": ["Preparing your island", 1],
@@ -86,7 +86,9 @@ func _process(delta: float) -> void:
 			set_process(true)
 			_game.camera.input_enabled = not Console.is_focus
 			hide()
-			GameLogger.info("Local island ready at %s" % str(_game.session.home.get("center")))
+			GameLogger.info("Local chart pages from package %d" % _game.session.world.pages.packaged_pages)
+			GameLogger.info("Local island ready at %s after %d ms" % [
+				_game.session.home.get("center"), Time.get_ticks_msec()])
 
 
 func _frame_arrival() -> void:
@@ -126,16 +128,15 @@ func _line(text: String, y: int, points: int, colour: Color) -> void:
 func _draw() -> void:
 	var middle = Vector2i(size * 0.5)
 	var water = middle.y + 6
-	draw_rect(Rect2(Vector2.ZERO, size), Color("182a3a"))
-	draw_rect(Rect2(0, water - 54, size.x, 54), Color("20394a"))
-	draw_rect(Rect2(0, water, size.x, size.y - water), Color("163445"))
-	draw_rect(Rect2(0, water, size.x, 3), Color("45747b"))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("031238"))
+	draw_rect(Rect2(0, water, size.x, size.y - water), Color("0c263c"))
+	draw_rect(Rect2(0, water, size.x, 2), Color("26606b"))
 	for i in range(36):
 		var x = posmod(i * 353 + int(_clock * 3.0) * (1 + i % 2), int(size.x) + 80) - 80
 		var y = water + 6 + i * 31 % 84
-		draw_rect(Rect2(x, y, 12 + i * 17 % 52, 3), Color("285263"))
-	draw_texture(TOWER, Vector2(middle.x - 128, water - 230))
-	_line("Endless Warfare", water + 105, 74, Color("ffebbc"))
+		draw_rect(Rect2(x, y, 12 + i * 17 % 52, 2), Color("173f55"))
+	draw_texture(EMBLEM, Vector2(middle.x - 128, water - 245))
+	_line(ProjectSettings.get_setting("application/config/name"), water + 105, 74, Color("ffebbc"))
 	_line(_message, water + 165, 32, Color("c2ddd2"))
 	if _failed:
 		_line("Click to open the save folder", water + 214, 26, Color("ffc865"))

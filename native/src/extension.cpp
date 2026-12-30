@@ -39,7 +39,7 @@ static void initialize(ModuleInitializationLevel level) {
     ClassDB::register_class<RenderKernel>();
     ClassDB::register_class<ChunkMeshBuffer>();
 }
-extern "C" GDExtensionBool GDE_EXPORT endless_render_init(GDExtensionInterfaceGetProcAddress api,
+extern "C" GDExtensionBool GDE_EXPORT ew_render_init(GDExtensionInterfaceGetProcAddress api,
                                                          GDExtensionClassLibraryPtr library,
                                                          GDExtensionInitialization *init) {
     GDExtensionBinding::InitObject binding(api, library, init);

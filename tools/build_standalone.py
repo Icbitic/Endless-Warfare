@@ -13,7 +13,7 @@ from cluster import ROOT, godot, pg_binary
 from export_art import export_lock
 
 OUT = ROOT / 'builds/standalone-macos'
-APP = OUT / 'Endless Warfare.app'
+APP = OUT / 'Ebbwoven.app'
 
 
 def run(*args):
@@ -36,9 +36,9 @@ def release_framework():
     run('cmake', '-S', ROOT / 'native', '-B', OUT / 'release', '-G', 'Ninja',
         '-DCMAKE_BUILD_TYPE=Release', '-DGODOTCPP_TARGET=template_release',
         f'-DEW_BIN_DIR={OUT / "bin"}', f'-DEW_API_SOURCE={previous}')
-    run('cmake', '--build', OUT / 'release', '--target', 'endless_render', '-j2')
+    run('cmake', '--build', OUT / 'release', '--target', 'ew_render', '-j2')
     run('cargo', 'build', '--locked', '--release', '-j2', '-p', 'ew-server')
-    return [OUT / 'bin' / 'endless_render.framework']
+    return [OUT / 'bin' / 'ew_render.framework']
 
 
 def database(destination: Path):
@@ -95,7 +95,7 @@ def database(destination: Path):
 
 
 def export(stage: Path, app: Path):
-    shutil.copytree(ROOT / 'bin/endless_render.framework', stage / 'bin/endless_render.framework')
+    shutil.copytree(ROOT / 'bin/ew_render.framework', stage / 'bin/ew_render.framework')
     # Keep the editor's open checkout and worker settings untouched.
     for folder in ('asset','content','core','fonts','game_world','native','protocol','tilesets','ui'):
         skip = ['.DS_Store', '*.pyc']
@@ -110,7 +110,7 @@ def export(stage: Path, app: Path):
     project = (ROOT / 'project.godot').read_text()
     # The local supervisor waits for the gateway and host readiness messages.
     project = project.replace('[application]', '[application]\nrun/flush_stdout_on_print=true', 1)
-    project = project.replace('config/custom_user_dir_name=".endlesswarfare"', 'config/custom_user_dir_name="Endless Warfare"')
+    project = project.replace('config/custom_user_dir_name=".ebbwoven"', 'config/custom_user_dir_name="Ebbwoven"')
     project = project.replace('enabled=PackedStringArray("res://addons/local_cluster/plugin.cfg")', 'enabled=PackedStringArray()')
     project += '\n[threading]\nworker_pool/max_threads=2\n'
     (stage / 'project.godot').write_text(project)

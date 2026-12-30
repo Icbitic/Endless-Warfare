@@ -177,7 +177,7 @@ def resource_inputs(drawings):
 def check_assets(drawings, meshes):
     """Flag orphan paint before it reaches an all-resources Godot export."""
     allowed = set(drawings) | {
-        'asset/branding/endless-warfare-256.png',
+        'asset/branding/ebbwoven-256.png',
         'asset/terrain/meadow-coordinates.png',
         'asset/vegetation/pixelage/grass_round.png',
         'asset/vegetation/pixelage/grass_thin.png',

@@ -68,9 +68,9 @@ func _run() -> void:
 	# Rebase the settled current view, rather than the pre-layout focus.
 	home = game.camera.focus_cell()
 	var before = root.get_texture().get_image()
-	before.save_png("/tmp/endless-ocean-before-rebase.png")
+	before.save_png("/tmp/ew-ocean-before-rebase.png")
 	var spatial_before = renderer._foliage_pass.viewport.get_texture().get_image()
-	spatial_before.save_png("/tmp/endless-ocean-spatial-before.png")
+	spatial_before.save_png("/tmp/ew-ocean-spatial-before.png")
 	await process_frame
 	await process_frame
 	RenderingServer.force_draw(false)
@@ -81,9 +81,9 @@ func _run() -> void:
 	check(game.camera.focus_cell() == home, "rebasing never moves the viewed world cell")
 	await settle()
 	var after = root.get_texture().get_image()
-	after.save_png("/tmp/endless-ocean-after-rebase.png")
+	after.save_png("/tmp/ew-ocean-after-rebase.png")
 	var spatial_after = renderer._foliage_pass.viewport.get_texture().get_image()
-	spatial_after.save_png("/tmp/endless-ocean-spatial-after.png")
+	spatial_after.save_png("/tmp/ew-ocean-spatial-after.png")
 	check(spatial_before.get_data() == spatial_after.get_data(), "rebasing preserves the 3D terrain, foliage and cloud shadow image exactly")
 	var different = 0
 	for y in range(before.get_height()):

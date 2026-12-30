@@ -10,17 +10,17 @@ config_version=5
 
 [application]
 
-config/name="Endless Warfare"
+config/name="Ebbwoven"
 run/main_scene="res://Bootstrap.tscn"
 config/use_custom_user_dir=true
-config/custom_user_dir_name=".endlesswarfare"
+config/custom_user_dir_name=".ebbwoven"
 config/features=PackedStringArray("4.8", "Forward Plus")
 run/max_fps=60
 boot_splash/bg_color=Color(0.09803922, 0.12941177, 0.16470589, 1)
 boot_splash/show_image=false
-config/icon="res://asset/branding/endless-warfare-256.png"
-config/macos_native_icon="res://asset/branding/endless-warfare.icns"
-config/windows_native_icon="res://asset/branding/endless-warfare.ico"
+config/icon="res://asset/branding/ebbwoven-256.png"
+config/macos_native_icon="res://asset/branding/ebbwoven.icns"
+config/windows_native_icon="res://asset/branding/ebbwoven.ico"
 
 [audio]
 
