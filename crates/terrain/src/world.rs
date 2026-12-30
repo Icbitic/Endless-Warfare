@@ -1,9 +1,10 @@
 use crate::{
     archipelago::{BELT, Layout},
-    decoration::{self, Paint},
+    decoration::{self, Paint, Plan},
     domain::Partition,
     landscape::Landscape,
     region::*,
+    runtime::{Layer, Runtime},
     sites::commons::{DECK, PIER_REACH},
     surface::Surface,
 };
@@ -43,13 +44,17 @@ impl<K: Eq + Hash, V> Cache<K, V> {
     }
 }
 
+mod keys;
 mod map;
 mod names;
 pub use map::Page;
 pub struct World {
-    /// Reservation component of the disk chart key. Only the seabed, region
-    /// names and 256 m survey are archived. Never key local data on this.
+    /// Legacy whole-world chart identity. New archives use survey_keys.
     pub geography_id: String,
+    runtime: Runtime,
+    bed_key: [u8; 32],
+    chunk_key: sha2::Sha256,
+    survey_keys: OnceLock<Vec<String>>,
     seabed: Arc<crate::seabed::Seabed>,
     layout: Layout,
     atlas: Cache<IVec2, map::Atlas>,
@@ -59,7 +64,7 @@ pub struct World {
     regions: Cache<IVec2, Option<Arc<Region>>>,
     partitions: Cache<IVec2, Partition>,
     features: Cache<(IVec2, i32), Landscape>,
-    decoration: Cache<(IVec2, i32), Paint>,
+    decoration: Cache<(IVec2, i32), Plan>,
     signs: Cache<(IVec2, i32), Vec<map::Marker>>,
     chunks: Cache<IVec2, Chunk>,
 }
@@ -72,6 +77,9 @@ impl World {
         Self::with_saved_islands(seed, BTreeMap::new())
     }
     pub fn with_saved_islands(seed: i64, saved: BTreeMap<String, i32>) -> Self {
+        Self::with_runtime(seed, saved, Runtime::default())
+    }
+    pub fn with_runtime(seed: i64, saved: BTreeMap<String, i32>, runtime: Runtime) -> Self {
         // Only generation 56 predates the expanded geography. Replaying a
         // generation 57 port must never move a coastline or another claim.
         let original_islands = saved
@@ -95,14 +103,22 @@ impl World {
             .map(|id| format!("56:{id}"))
             .collect();
         let geography_id = format!("{:x}", Sha256::digest(pinned.join("\n")));
+        let original = !original_islands.is_empty();
+        let bed_key = keys::basin(seed, original);
         Self {
+            bed_key,
+            survey_keys: OnceLock::new(),
+            chunk_key: keys::chunks(&bed_key, &saved),
             geography_id,
             seed,
             seabed: Arc::new(crate::seabed::Seabed::new(
                 seed as i32,
                 &layout,
-                !original_islands.is_empty(),
+                original,
+                &runtime,
+                bed_key,
             )),
+            runtime,
             atlas: Cache::new(layout.homes.len().max(1)),
             layout,
             saved,
@@ -115,17 +131,25 @@ impl World {
             chunks: Cache::new(512),
         }
     }
+    pub fn disk_hits(&self) -> u64 {
+        self.runtime.cache.as_ref().map_or(0, |s| s.hits())
+    }
     pub fn stats(&self) -> Value {
         json!({"atlas":self.atlas.stats(|a|a.bytes()),"regions":self.regions.stats(|r|r.as_ref().map_or(0,|r|r.heights.len()*8+r.owners.len()*4)),
         "partitions":self.partitions.stats(|p|p.owners.len()*4),"features":self.features.stats(|f|f.heights.len()*9),
         "signs":self.signs.stats(|v| std::mem::size_of_val(v.as_slice())),
-        "decoration":self.decoration.stats(Paint::bytes),"chunks":self.chunks.stats(|_|std::mem::size_of::<Chunk>())})
+        "decoration":self.decoration.stats(Plan::bytes),"chunks":self.chunks.stats(|_|std::mem::size_of::<Chunk>())})
     }
     pub fn region(&self, addr: IVec2) -> Option<Arc<Region>> {
         self.regions
             .get(addr, || {
                 self.layout.get(addr).map(|p| {
-                    let mut region = Region::new(p, Arc::clone(&self.seabed));
+                    let mut region = Region::new(
+                        p,
+                        Arc::clone(&self.seabed),
+                        &self.runtime,
+                        keys::region(&self.bed_key, &p),
+                    );
                     for island in &mut region.islands {
                         if self.saved_version(addr, island) == Some(57) {
                             island.traditions = self.prior_routes[&identity(addr)];
@@ -182,8 +206,27 @@ impl World {
     }
     pub fn chunk(&self, coords: [i32; 2]) -> Arc<Chunk> {
         let c = IVec2::from_array(coords);
-        self.chunks
-            .get(c, || self.build_chunk(c * 32, self.near(c, 64).as_deref()))
+        self.chunks.get(c, || {
+            use sha2::Digest;
+            let build = || self.build_chunk(c * 32, self.near(c, 64).as_deref());
+            let Some(store) = &self.runtime.cache else {
+                return build();
+            };
+            let key = self
+                .chunk_key
+                .clone()
+                .chain_update(c.x.to_le_bytes())
+                .chain_update(c.y.to_le_bytes())
+                .finalize()
+                .into();
+            if let Some(bytes) = store.read(Layer::Chunk, &key, 14 * AREA + 1) {
+                return Chunk::from_cache(&bytes);
+            }
+            let chunk = build();
+            // Mutable edits are applied to a separate copy by the host.
+            store.put(Layer::Chunk, &key, &chunk.cache_bytes());
+            chunk
+        })
     }
     fn saved_version(&self, addr: IVec2, island: &Island) -> Option<i32> {
         if self.saved.is_empty() {
@@ -193,9 +236,9 @@ impl World {
             .get(&format!("{}/{}", prefix(addr), island.code - 1))
             .copied()
     }
-    fn paint(&self, region: &Region, island: &Island, landscape: &Landscape) -> Arc<Paint> {
+    fn paint(&self, region: &Region, island: &Island, landscape: &Landscape) -> Arc<Plan> {
         self.decoration.get((region.center, island.code), || {
-            Paint::build(
+            Plan::new(
                 self.seed,
                 island,
                 &landscape.heights,
@@ -223,24 +266,31 @@ impl World {
                     continue;
                 }
                 let key = (r.center, island.code);
-                let f = self
-                    .features
-                    .get(key, || Landscape::new(r, island, 1., 1., 12));
-                let mut paint = None;
+                let f = self.features.get(key, || Landscape::streamed(r, island));
                 let waterfront = crate::sites::may_have_sites(island, true);
-                for y in (-delta.y).max(0)..(island.side - delta.y).min(32) {
-                    for x in (-delta.x).max(0)..(island.side - delta.x).min(32) {
+                let lo = (-delta).max(IVec2::ZERO);
+                let hi = (IVec2::splat(island.side) - delta).min(IVec2::splat(32));
+                let needs_plan = (lo.y..hi.y).any(|y| {
+                    (lo.x..hi.x).any(|x| {
+                        let j = index(ivec2(x, y) + delta, island.side);
+                        f.ocean[j] == 0 || (waterfront && f.distance[j] <= PIER_REACH as f32)
+                    })
+                });
+                let plan = needs_plan.then(|| self.paint(r, island, &f));
+                let patch = plan.as_ref().map(|p| p.area(lo + delta, hi + delta));
+                for y in lo.y..hi.y {
+                    for x in lo.x..hi.x {
                         let v = ivec2(x, y);
                         let j = index(v + delta, island.side);
                         let i = index(v, 32);
-                        let z = f.heights[j];
                         if f.ocean[j] != 0 {
                             if out.cells[i][0] == 1 && out.body[i] == 0 {
-                                out.height[i] = out.height[i].max(z);
+                                out.height[i] =
+                                    out.height[i].max(f.depth(&mut surface, island, v + delta));
                                 // A pier can end in an entirely marine chunk.
                                 // Open water beyond its reach needs no site pass.
                                 if waterfront && f.distance[j] <= PIER_REACH as f32 {
-                                    let d = paint.get_or_insert_with(|| self.paint(r, island, &f));
+                                    let d = &patch.as_ref().unwrap().terrain;
                                     if d.cells[j][1] == DECK {
                                         out.cells[i][1] = DECK;
                                     }
@@ -248,11 +298,11 @@ impl World {
                             }
                             continue;
                         }
-                        let d = paint.get_or_insert_with(|| self.paint(r, island, &f));
-                        out.height[i] = d.heights(&f.heights)[j];
+                        let d = &patch.as_ref().unwrap().terrain;
+                        out.height[i] = d.h[j];
                         out.body[i] = u8::from(out.height[i] <= 0.);
                         out.cells[i] = d.cells[j];
-                        out.tradition = d.tradition;
+                        out.tradition = plan.as_ref().unwrap().tradition;
                     }
                 }
             }
@@ -285,6 +335,26 @@ fn local(x: i32, y: i32) -> usize {
     ((y & 31) * 32 + (x & 31)) as usize
 }
 impl Chunk {
+    fn cache_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(14 * AREA + 1);
+        bytes.extend(self.height.iter().flat_map(|z| z.to_le_bytes()));
+        bytes.extend(self.body);
+        bytes.extend_from_slice(self.cells.as_flattened());
+        bytes.push(self.tradition);
+        bytes
+    }
+    fn from_cache(bytes: &[u8]) -> Self {
+        let mut out = Self::default();
+        for (v, b) in out.height.iter_mut().zip(bytes.chunks_exact(4)) {
+            *v = f32::from_le_bytes(b.try_into().unwrap());
+        }
+        out.body.copy_from_slice(&bytes[4 * AREA..5 * AREA]);
+        out.cells
+            .as_flattened_mut()
+            .copy_from_slice(&bytes[5 * AREA..14 * AREA]);
+        out.tradition = bytes[14 * AREA];
+        out
+    }
     pub fn ground(&self, x: i32, y: i32) -> usize {
         self.cells[local(x, y)][0] as usize
     }

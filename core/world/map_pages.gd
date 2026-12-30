@@ -25,6 +25,10 @@ var network: ClientNetwork
 var archive_dir = ""
 var seed_value: int
 var geography_id = ""
+# Row-major coast dependencies followed by basin and names. A connection
+# owns one immutable set, also used by the background chart reader.
+const SURVEY_GRID = Vector2i(48, 12)
+var _survey_keys := PackedStringArray()
 var received_bytes = 0
 var request_count = 0
 var hits = 0
@@ -87,9 +91,24 @@ func _path(address: Vector3i) -> String:
 	if archive_dir.is_empty() or address.z not in [BASIN, NAMES, 256]: return ""
 	return archive_dir.path_join("map_%d_%d_%d.chart" % [address.z,address.x,address.y])
 
-func _signature(address: Vector3i) -> String:
+func set_survey_keys(keys: Variant) -> bool:
+	if not keys is Array or keys.size() != SURVEY_GRID.x * SURVEY_GRID.y + 2: return false
+	for key in keys:
+		if not key is String or key.length() != 64 or not key.is_valid_hex_number(false): return false
+	_survey_keys = PackedStringArray(keys)
+	return true
+
+func _signature(address: Vector3i, legacy := false) -> String:
+	var source = geography_id
+	if not legacy and not _survey_keys.is_empty():
+		if address.z == BASIN: source = _survey_keys[-2]
+		elif address.z == NAMES: source = _survey_keys[-1]
+		elif address.z == 256:
+			var p = Vector2i(address.x,address.y) + SURVEY_GRID / 2
+			if Rect2i(Vector2i.ZERO,SURVEY_GRID).has_point(p):
+				source = _survey_keys[p.y * SURVEY_GRID.x + p.x]
 	return "%d:%d:%d:%s:%d:%d:%d" % [GameProtocol.VERSION,SURVEY_VERSION,
-		seed_value,geography_id,address.z,address.x,address.y]
+		seed_value,source,address.z,address.x,address.y]
 
 # A survey worker reads through a private cache. It has no socket or
 # mutable state in common with the camera's LRU and its pending requests.
@@ -99,6 +118,7 @@ func archive_reader() -> MapPages:
 	reader.archive_dir = archive_dir
 	reader.seed_value = seed_value
 	reader.geography_id = geography_id
+	reader._survey_keys = _survey_keys
 	return reader
 
 func archived(address: Vector3i) -> Variant:
@@ -117,7 +137,9 @@ func _read(address: Vector3i, path: String) -> bool:
 	var json := JSON.new()
 	if json.parse(file.get_as_text()) != OK: return false
 	var record = json.data
-	if not record is Dictionary or record.get("source") != _signature(address): return false
+	if not record is Dictionary: return false
+	# Earlier archives remain usable only for the exact original reservation set.
+	if record.get("source") != _signature(address) and record.get("source") != _signature(address,true): return false
 	return _install(address,record)
 
 func _install(address: Vector3i, record: Variant) -> bool:

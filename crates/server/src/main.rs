@@ -119,10 +119,13 @@ async fn run(config: Config) -> anyhow::Result<()> {
     if !control {
         db.register(config.endpoint()).await?;
     }
-    let generation = Generation::new(
-        ew_terrain::World::with_saved_islands(manifest["seed"].as_i64().unwrap(), original),
+    let generation = Generation::open(
+        manifest["seed"].as_i64().unwrap(),
+        original,
         config.generation_workers.unwrap_or(1),
-    );
+        config.terrain_cache.clone(),
+    )
+    .await?;
     let state = Arc::new(State {
         config,
         manifest,

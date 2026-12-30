@@ -25,7 +25,7 @@ pub(crate) fn plain<'a>() -> Terrain<'a> {
     land[0] = 0;
     Terrain {
         pass: crate::decoration::Pass::Current,
-        island: &ISLAND,
+        island: Cow::Borrowed(&ISLAND),
         seed: 12345,
         side: SIDE,
         climate: Climate::at(ivec2(0, 50000), 12345),

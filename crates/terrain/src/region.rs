@@ -154,51 +154,74 @@ pub(crate) fn square(d: i32) -> impl Iterator<Item = IVec2> {
 // Resolve shelves at 64 m and the entire shallow band at 16 m. The result
 // is the same retained lattice for chart, island geometry and simulation.
 // Generation 56 fields always use their original full survey.
-fn survey(form: &Relief, args: Parameters, seabed: &Seabed, origin: IVec2, side: i32) -> Vec<f32> {
-    let sample = |p: IVec2| {
+fn survey(
+    form: std::sync::Arc<Relief>,
+    args: Parameters,
+    seabed: std::sync::Arc<Seabed>,
+    runtime: &crate::runtime::Runtime,
+    origin: IVec2,
+    side: i32,
+) -> Vec<f32> {
+    let sample = move |p: IVec2| {
         let cell = origin + p * STEP;
         form.height((cell - args.center).as_vec2(), seabed.at(cell)) as f32
     };
-    let n = (side * side) as usize;
     if args.bearing.is_none() {
-        return (0..n).map(|i| sample(xy(i, side))).collect();
+        return runtime.rows(side as usize, move |rows| {
+            (rows.start * side as usize..rows.end * side as usize)
+                .map(|i| sample(xy(i, side)))
+                .collect()
+        });
     }
     const RATE: i32 = 4;
     let edge = (side + RATE - 1) / RATE + 1;
-    let shelf: Vec<_> = (0..(edge * edge) as usize)
-        .map(|i| sample(xy(i, edge) * RATE))
-        .collect();
-    let mut result = vec![0.; n];
-    for y in (0..side).step_by(RATE as usize) {
-        for x in (0..side).step_by(RATE as usize) {
-            let j = index(ivec2(x, y) / RATE, edge);
-            let (a, b, c, d) = (
-                shelf[j],
-                shelf[j + 1],
-                shelf[j + edge as usize],
-                shelf[j + edge as usize + 1],
-            );
-            let refine = a.max(b).max(c).max(d) > -72.;
-            for v in 0..RATE.min(side - y) {
-                let t = v as f32 / RATE as f32;
-                let lo = a + (c - a) * t;
-                let hi = b + (d - b) * t;
-                for u in 0..RATE.min(side - x) {
-                    let p = ivec2(x + u, y + v);
-                    result[index(p, side)] = if refine && (u != 0 || v != 0) {
-                        sample(p)
-                    } else {
-                        lo + (hi - lo) * (u as f32 / RATE as f32)
-                    };
+    let coarse = sample.clone();
+    let shelf = runtime.rows(edge as usize, move |rows| {
+        (rows.start * edge as usize..rows.end * edge as usize)
+            .map(|i| coarse(xy(i, edge) * RATE))
+            .collect()
+    });
+    runtime.rows((edge - 1) as usize, move |rows| {
+        let from = rows.start as i32 * RATE;
+        let to = (rows.end as i32 * RATE).min(side);
+        let mut result = vec![0.; ((to - from) * side) as usize];
+        for y in (from..to).step_by(RATE as usize) {
+            for x in (0..side).step_by(RATE as usize) {
+                let j = index(ivec2(x, y) / RATE, edge);
+                let (a, b, c, d) = (
+                    shelf[j],
+                    shelf[j + 1],
+                    shelf[j + edge as usize],
+                    shelf[j + edge as usize + 1],
+                );
+                let refine = a.max(b).max(c).max(d) > -72.;
+                for v in 0..RATE.min(side - y) {
+                    let t = v as f32 / RATE as f32;
+                    let lo = a + (c - a) * t;
+                    let hi = b + (d - b) * t;
+                    for u in 0..RATE.min(side - x) {
+                        let p = ivec2(x + u, y + v);
+                        result[index(p, side) - (from * side) as usize] =
+                            if refine && (u != 0 || v != 0) {
+                                sample(p)
+                            } else {
+                                lo + (hi - lo) * (u as f32 / RATE as f32)
+                            };
+                    }
                 }
             }
         }
-    }
-    result
+        result
+    })
 }
 
 impl Region {
-    pub(crate) fn new(args: Parameters, seabed: std::sync::Arc<Seabed>) -> Self {
+    pub(crate) fn new(
+        args: Parameters,
+        seabed: std::sync::Arc<Seabed>,
+        runtime: &crate::runtime::Runtime,
+        key_hash: [u8; 32],
+    ) -> Self {
         let Parameters {
             key,
             province,
@@ -208,12 +231,17 @@ impl Region {
             land_seed,
             ..
         } = args;
-        let form = Relief::new(&args);
+        let form = std::sync::Arc::new(Relief::new(&args));
         let origin = (center - IVec2::splat(reach)).div_euclid(IVec2::splat(STEP)) * STEP;
         let side = (reach * 2 + STEP - 1) / STEP + 2;
         let chunk_side = (side * STEP + 31) / 32 + 2;
         let chunk_origin = origin.div_euclid(IVec2::splat(32));
-        let mut heights = survey(&form, args, &seabed, origin, side);
+        let mut heights = runtime.heights(
+            crate::runtime::Layer::Survey,
+            key_hash,
+            (side * side) as usize,
+            || survey(form.clone(), args, seabed.clone(), runtime, origin, side),
+        );
         // Grow complete connected components before reserving chunks. A
         // non-habitable skerry never displaces a larger island's domain.
         let mut seen = vec![false; heights.len()];

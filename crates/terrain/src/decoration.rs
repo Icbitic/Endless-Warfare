@@ -1,6 +1,7 @@
 //! Island-wide passes. The order is part of the generator version. A grove
 //! or a settlement may cross any number of storage and rendering chunks.
 use crate::{
+    forest::Forest,
     landscape::stage,
     noise::{Noise, mix, smooth},
     random::hash,
@@ -12,6 +13,7 @@ use glam::{IVec2, Vec2};
 use std::{
     borrow::Cow,
     f64::consts::{PI, TAU},
+    sync::{Mutex, MutexGuard},
 };
 
 pub struct Paint {
@@ -45,7 +47,7 @@ pub struct Terrain<'a> {
     pub(crate) pass: Pass,
     pub seed: i64,
     pub(crate) history: Option<crate::stories::History>,
-    pub island: &'a Island,
+    pub island: Cow<'a, Island>,
     pub side: i32,
     pub h: Cow<'a, [f32]>,
     pub ocean: &'a [u8],
@@ -95,10 +97,28 @@ impl Paint {
     pub fn heights<'a>(&'a self, base: &'a [f32]) -> &'a [f32] {
         self.earthworks.as_deref().unwrap_or(base)
     }
-    pub(crate) fn bytes(&self) -> usize {
-        self.cells.len() * 9 + self.earthworks.as_ref().map_or(0, |v| v.len() * 4)
-    }
     pub(crate) fn build(seed: i64, a: &Island, h: &[f32], ocean: &[u8], pass: Pass) -> Self {
+        let (mut t, mut forest, sites, tradition) = Self::prepare(seed, a, h, ocean, pass);
+        if let Some(ref mut f) = forest {
+            f.fill(&mut t, IVec2::ZERO, IVec2::splat(a.side));
+        }
+        Self {
+            tradition,
+            sites,
+            cells: t.cells,
+            earthworks: match t.h {
+                Cow::Owned(v) => Some(v),
+                _ => None,
+            },
+        }
+    }
+    fn prepare<'a>(
+        seed: i64,
+        a: &'a Island,
+        h: &'a [f32],
+        ocean: &'a [u8],
+        pass: Pass,
+    ) -> (Terrain<'a>, Option<Forest>, Vec<sites::Site>, u8) {
         let side = a.side;
         let n = h.len();
         let dry: Vec<_> = (0..n).filter(|&i| h[i] > 0.).collect();
@@ -116,7 +136,7 @@ impl Paint {
             pass,
             history: None,
             seed,
-            island: a,
+            island: Cow::Borrowed(a),
             side,
             h: Cow::Borrowed(h),
             ocean,
@@ -171,23 +191,66 @@ impl Paint {
                 crate::traditions::prior_furnish(&mut t, &sites);
             }
         }
+        let mut forest = None;
         if !matches!(pass, Pass::Survey) {
-            crate::forest::plant(&mut t, regional && !sites.is_empty());
-            sites::details(&mut t);
+            forest = Forest::new(&mut t, regional && !sites.is_empty());
+            sites::details(&mut t, forest.as_mut());
         }
+        let tradition = if regional && sites.is_empty() {
+            0
+        } else {
+            a.traditions[0]
+        };
+        (t, forest, sites, tradition)
+    }
+}
+
+// Retain the cross-chunk decisions once. The lock protects a single island's
+// growing set of resolved cells, never the world LRU or another island.
+pub(crate) struct Plan {
+    pub sites: Vec<sites::Site>,
+    pub tradition: u8,
+    growth: Mutex<Growth>,
+    bytes: usize,
+}
+pub(crate) struct Growth {
+    pub terrain: Terrain<'static>,
+    forest: Option<Forest>,
+}
+impl Plan {
+    pub(crate) fn new(seed: i64, a: &Island, h: &[f32], ocean: &[u8], pass: Pass) -> Self {
+        let (t, forest, sites, tradition) = Paint::prepare(seed, a, h, ocean, pass);
+        let mut terrain = Terrain {
+            island: Cow::Owned(a.clone()),
+            h: Cow::Owned(t.h.into_owned()),
+            // Only used while siting roads, banks and fixtures.
+            ocean: &[],
+            dry: Vec::new(),
+            ..t
+        };
+        if forest.is_none() {
+            terrain.moisture = vec![];
+            terrain.coast = vec![];
+            terrain.pool = vec![];
+        }
+        let bytes = terrain.cells.len() * (if forest.is_some() { 26 } else { 13 });
         Self {
-            tradition: if regional && sites.is_empty() {
-                0
-            } else {
-                a.traditions[0]
-            },
-            earthworks: match t.h {
-                Cow::Owned(v) => Some(v),
-                _ => None,
-            },
-            cells: t.cells,
             sites,
+            tradition,
+            bytes,
+            growth: Mutex::new(Growth { terrain, forest }),
         }
+    }
+    pub(crate) fn bytes(&self) -> usize {
+        self.bytes
+    }
+    pub(crate) fn area(&self, lo: IVec2, hi: IVec2) -> MutexGuard<'_, Growth> {
+        let mut guard = self.growth.lock().unwrap();
+        let Growth { terrain, forest } = &mut *guard;
+        if let Some(f) = forest {
+            f.fill(terrain, lo, hi);
+        }
+        guard
     }
 }
 impl Terrain<'_> {
@@ -397,4 +460,43 @@ fn survey(p: IVec2, s: i32, h: &[f32]) -> f64 {
     (1. - smooth(1.8, 3., drop / n))
         * (1. - smooth(2., 4., depth / n))
         * (1. - smooth(0.6, 1.1, grade / n))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{World, landscape::Landscape};
+    use glam::ivec2;
+    #[test]
+    fn reverse_windows_match_complete_planting() {
+        let w = World::new(12345);
+        let r = w.region(IVec2::ZERO).unwrap();
+        let a = &r.islands[0];
+        let f = Landscape::streamed(&r, a);
+        let plan = Plan::new(12345, a, &f.heights, &f.ocean, Pass::Current);
+        let home = a.home - a.origin;
+        let area = plan.area(home - IVec2::splat(16), home + IVec2::splat(16));
+        let pending = area.forest.as_ref().unwrap().pending();
+        assert!(
+            pending > 1024,
+            "only {pending} pending offers after one chunk"
+        );
+        drop(area);
+        let full = Paint::new(12345, a, &f.heights, &f.ocean);
+        for y in (0..a.side as usize).step_by(32).rev().map(|i| i as i32) {
+            for x in (0..a.side as usize).step_by(32).rev().map(|i| i as i32) {
+                let lo = ivec2(x, y);
+                let hi = (lo + IVec2::splat(32)).min(IVec2::splat(a.side));
+                let window = plan.area(lo, hi);
+                for row in y..hi.y {
+                    let at = index(ivec2(x, row), a.side);
+                    let range = at..at + (hi.x - x) as usize;
+                    assert!(
+                        window.terrain.cells[range.clone()] == full.cells[range],
+                        "order changed row {row}"
+                    );
+                }
+            }
+        }
+    }
 }

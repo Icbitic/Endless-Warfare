@@ -43,6 +43,7 @@ pub struct Config {
     pub workers: Option<usize>,
     pub database_workers: Option<usize>,
     pub generation_workers: Option<usize>,
+    pub terrain_cache: Option<PathBuf>,
 }
 fn localhost() -> String {
     "127.0.0.1".into()
@@ -69,7 +70,9 @@ pub fn trust(path: &Path) -> Result<rustls::ClientConfig> {
 }
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
-        let c: Self = serde_json::from_slice(&std::fs::read(path)?)?;
+        let mut c: Self = serde_json::from_slice(&std::fs::read(path)?)?;
+        c.terrain_cache
+            .get_or_insert_with(|| path.with_file_name("terrain-cache"));
         ensure!(
             c.port >= 1024 && c.secret.len() >= 32 && !c.world.is_empty() && c.world.len() <= 128,
             "Invalid server settings"

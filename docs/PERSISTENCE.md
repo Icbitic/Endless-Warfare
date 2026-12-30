@@ -37,8 +37,13 @@ terrain tests replay all 252 original variants and compare their complete
 tile data with the shipped baseline.
 
 Every process reconstructs the same world from the seed and that snapshot.
-The welcome message includes a chart key derived from the sorted generator
-56 reservations. Only those reservations change the coastline and seabed.
+The welcome message carries `survey_keys` for the 576 coast pages in row-major
+order from (−24, −6) through (23, 5), then the basin and names directory.
+Each coast key hashes the contributing elevation fields in sampling order.
+Changing a reservation can affect several fields. Any page whose inputs
+stay the same can be reused, including across the date line. The original
+whole-world `geography` key still validates older archives when the entire
+set of generation 56 reservations matches.
 With the same seed and chart version, worlds preserving only generator
 57, 58 or 59 settlements can reuse the default survey. Generation 60
 keeps survey version 59, so saves with earlier coastlines can also reuse

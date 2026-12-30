@@ -531,3 +531,27 @@ fn existing_farm_keeps_its_generation_59_headland() {
     assert!(beds >= 8);
     assert_eq!(old.geography_id, new.geography_id);
 }
+
+#[test]
+fn page_dependencies_track_local_changes_and_ignore_settlement_versions() {
+    let version = |id: &str, v| {
+        World::with_saved_islands(12345, [("0:0/0".to_owned(), 56), (id.to_owned(), v)].into())
+    };
+    let base = version("0:0/1", 57);
+    let new_streets = version("0:0/1", 59);
+    let keys = base.survey_keys();
+    assert_eq!(keys.len(), 578);
+    assert!(keys == new_streets.survey_keys());
+    let other = version("ocean:42:18", 56);
+    let changed = other.survey_keys();
+    assert_eq!(keys[576], changed[576]);
+    let delta = (0..576).filter(|&i| keys[i] != changed[i]).count();
+    assert!((1..576).contains(&delta), "changed {delta} coasts");
+    for different in [false, true] {
+        let i = (0..576)
+            .find(|&i| (keys[i] != changed[i]) == different)
+            .unwrap() as i32;
+        let key = Page::new(256, [i % 48 - 24, i / 48 - 6]).unwrap();
+        assert_eq!(base.page(key) != other.page(key), different, "page {i}");
+    }
+}

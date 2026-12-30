@@ -411,9 +411,7 @@ impl World {
                 // Page edges frequently bisect an island. Retain the signs
                 // across scales and pages, without pinning the landscape.
                 let signs = self.signs.get(key, || {
-                    let f = self
-                        .features
-                        .get(key, || Landscape::new(&r, island, 1., 1., 12));
+                    let f = self.features.get(key, || Landscape::streamed(&r, island));
                     if saved {
                         Marker::survey(&r, island, &self.paint(&r, island, &f).sites)
                     } else {
@@ -446,27 +444,30 @@ impl World {
             let p = origin + xy(i, N) * step + IVec2::splat(step / 2);
             bin[..2].copy_from_slice(&height(surface.sample(p, 1.).0.min(-1.)).to_le_bytes());
         }
-        if let Some(r) = region {
+        if let Some(r) = region.as_deref() {
             for island in &r.islands {
                 let delta = island.origin - origin;
                 if delta.max_element() >= N * step || delta.min_element() <= -island.side {
                     continue;
                 }
                 let key = (r.center, island.code);
-                let f = self
-                    .features
-                    .get(key, || Landscape::new(&r, island, 1., 1., 12));
-                let paint = self.paint(&r, island, &f);
-                let heights = paint.heights(&f.heights);
+                let f = self.features.get(key, || Landscape::streamed(r, island));
+                let plan = self.paint(r, island, &f);
                 let lo = delta.max(IVec2::ZERO);
                 let hi = (delta + IVec2::splat(island.side)).min(IVec2::splat(N * step));
+                let patch = plan.area(lo - delta, hi - delta);
+                let paint = &patch.terrain;
                 for y in lo.y..hi.y {
                     for x in lo.x..hi.x {
                         let p = ivec2(x, y);
                         let j = index(p - delta, island.side);
                         let bin = &mut bins[index(p / step, N)];
-                        let z = heights[j];
                         if p % step == IVec2::splat(step / 2) {
+                            let z = if f.ocean[j] != 0 {
+                                f.depth(&mut surface, island, p - delta)
+                            } else {
+                                paint.h[j]
+                            };
                             let old = i16::from_le_bytes([bin[0], bin[1]]);
                             if f.ocean[j] == 0 || old < 0 && height(z) > old {
                                 bin[..2].copy_from_slice(&height(z).to_le_bytes());

@@ -18,6 +18,7 @@ pub mod noise;
 mod random;
 pub mod region;
 mod relief;
+pub mod runtime;
 mod seabed;
 
 pub mod landscape;

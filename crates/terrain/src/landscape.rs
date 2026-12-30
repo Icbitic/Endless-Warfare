@@ -6,11 +6,15 @@ use crate::{
 };
 use glam::{IVec2, Vec2, ivec2, vec2};
 
+const TILE: i32 = 32;
+const SLOPE: i32 = 4;
+
 pub struct Landscape {
     pub heights: Vec<f32>,
     pub ocean: Vec<u8>,
     pub ponds: usize,
     pub distance: Vec<f32>,
+    offshore: Vec<bool>,
 }
 pub fn stage(seed: i32, n: i32) -> i32 {
     ((seed as i64 + n as i64 * 104729) % 2147483647) as i32
@@ -24,22 +28,82 @@ impl Landscape {
         density: f64,
         clear: i32,
     ) -> Self {
+        Self::sample(region, island, complexity, density, clear, false)
+    }
+    pub(crate) fn streamed(region: &Region, island: &Island) -> Self {
+        Self::sample(region, island, 1., 1., 12, true)
+    }
+    fn sample(
+        region: &Region,
+        island: &Island,
+        complexity: f64,
+        density: f64,
+        clear: i32,
+        stream: bool,
+    ) -> Self {
         let mut sampler = Surface::new(&region.seabed, Some(region));
         let s = island.side;
-
-        let mut heights = vec![0.; (s * s) as usize];
-        for left in (0..s).step_by(16) {
-            for y in 0..s {
-                for x in left..(left + 16).min(s) {
-                    let p = ivec2(x, y);
-                    let (h, id) = sampler.sample(island.origin + p, complexity);
-                    heights[index(p, s)] = if id == island.code { h } else { h.min(-1.) };
+        let mut heights = vec![-1.; (s * s) as usize];
+        let mut offshore = Vec::new();
+        // Keep at least 24 cells of known water around deferred tiles. This
+        // exceeds the beach, berth, pond and slope stencils. Keep a four-cell
+        // rim of exact samples for the adjacent tile's grade calculation.
+        let margin = IVec2::splat(24);
+        for y in (0..s).step_by(TILE as usize) {
+            for x in (0..s).step_by(TILE as usize) {
+                let start = island.origin + ivec2(x, y);
+                let end = start + IVec2::splat(TILE - 1);
+                let deferred = stream
+                    && (island.home - island.home.clamp(start, end))
+                        .abs()
+                        .max_element()
+                        > 24 + clear
+                    && sampler.open_water(start - margin, end + margin);
+                offshore.push(deferred);
+                for j in y..(y + TILE).min(s) {
+                    for i in x..(x + TILE).min(s) {
+                        if deferred
+                            && (SLOPE..TILE - SLOPE).contains(&(i - x))
+                            && (SLOPE..TILE - SLOPE).contains(&(j - y))
+                        {
+                            continue;
+                        }
+                        let p = ivec2(i, j);
+                        let (h, id) = sampler.sample(island.origin + p, complexity);
+                        heights[index(p, s)] = if id == island.code { h } else { h.min(-1.) };
+                    }
                 }
             }
         }
-        Self::finish(island, heights, density, clear)
+        let mut field = Self::topology(island, heights, density, clear);
+        // An enclosed lagoon needs its actual depth for inland placement.
+        let stride = (s + TILE - 1) / TILE;
+        for (i, deferred) in offshore.iter_mut().enumerate() {
+            if !*deferred {
+                continue;
+            }
+            let p = xy(i, stride) * TILE;
+            if field.ocean[index(p, s)] == 0 {
+                *deferred = false;
+                for j in p.y..(p.y + TILE).min(s) {
+                    for k in p.x..(p.x + TILE).min(s) {
+                        let q = ivec2(k, j);
+                        field.heights[index(q, s)] =
+                            sampler.sample(island.origin + q, complexity).0.min(-1.);
+                    }
+                }
+            }
+        }
+        field.offshore = offshore;
+        field.profile(s);
+        field
     }
-    pub fn finish(island: &Island, mut heights: Vec<f32>, density: f64, clear: i32) -> Self {
+    pub fn finish(island: &Island, heights: Vec<f32>, density: f64, clear: i32) -> Self {
+        let mut field = Self::topology(island, heights, density, clear);
+        field.profile(island.side);
+        field
+    }
+    fn topology(island: &Island, mut heights: Vec<f32>, density: f64, clear: i32) -> Self {
         let center = island.home - island.origin;
         let s = island.side;
         let mut land: Vec<_> = heights.iter().map(|&h| u8::from(h > 0.)).collect();
@@ -95,13 +159,33 @@ impl Landscape {
             *h = if l != 0 { h.max(0.5) } else { h.min(-0.5) };
         }
         let distance = shore_distance(&land, s);
-        profile(&mut heights, &distance, s, &ocean, s / 2);
         Self {
             heights,
             ocean,
             ponds,
             distance,
+            offshore: vec![],
         }
+    }
+    fn profile(&mut self, s: i32) {
+        profile(
+            &mut self.heights,
+            &self.distance,
+            s,
+            &self.ocean,
+            &self.offshore,
+        )
+    }
+    pub(crate) fn depth(&self, sampler: &mut Surface, island: &Island, p: IVec2) -> f32 {
+        let s = island.side;
+        let i = index(p, s);
+        if !self.offshore[index(p / TILE, (s + TILE - 1) / TILE)] {
+            return self.heights[i];
+        }
+        // Beyond the coastal band the relief multiplier is exactly 1.
+        let mut read = |q| sampler.sample(island.origin + q, 1.).0.min(-1.);
+        let z = read(p);
+        water(p, s, self.distance[i], true, z, z, read)
     }
 }
 fn flood(land: &[u8], s: i32, roots: impl IntoIterator<Item = usize>, target: u8) -> Vec<u8> {
@@ -147,7 +231,7 @@ pub fn shore_distance(land: &[u8], s: i32) -> Vec<f32> {
     }
     d
 }
-pub fn profile(h: &mut [f32], distance: &[f32], s: i32, ocean: &[u8], radius: i32) {
+fn profile(h: &mut [f32], distance: &[f32], s: i32, ocean: &[u8], offshore: &[bool]) {
     let relief: Vec<_> = h
         .iter()
         .zip(distance)
@@ -159,27 +243,43 @@ pub fn profile(h: &mut [f32], distance: &[f32], s: i32, ocean: &[u8], radius: i3
             continue;
         }
         let p = xy(i, s);
-        let grade = |axis: IVec2| {
-            let a = (p - axis * 4).max(IVec2::ZERO);
-            let b = (p + axis * 4).min(IVec2::splat(s - 1));
-            (relief[index(b, s)] - relief[index(a, s)]) as f64 / (b - a).max_element().max(1) as f64
-        };
-        let slope = grade(IVec2::X).hypot(grade(IVec2::Y)).clamp(0.2, 8.);
-        let d = distance[i] as f64;
-        let shore = d - 0.5;
-        let shoal = (-relief[i] as f64).min(shore * (0.2 + slope * 0.8) + shore * shore * 0.055);
-        let border = p.min_element().min(s - 1 - p.max_element()) as f64;
-        let edge = if d <= 1.01 {
-            0.
-        } else {
-            1. - smooth(0., 12f64.min(radius as f64 * 0.12), border)
-        };
-        *v = -if ocean[i] == 0 {
-            shoal.min(4. + d * 0.18)
-        } else {
-            mix(shoal, -*v as f64, edge)
-        } as f32;
+        if !offshore.is_empty() && offshore[index(p / TILE, (s + TILE - 1) / TILE)] {
+            continue;
+        }
+        *v = water(p, s, distance[i], ocean[i] != 0, *v, relief[i], |q| {
+            relief[index(q, s)]
+        });
     }
+}
+fn water(
+    p: IVec2,
+    s: i32,
+    distance: f32,
+    ocean: bool,
+    original: f32,
+    relief: f32,
+    mut read: impl FnMut(IVec2) -> f32,
+) -> f32 {
+    let mut grade = |axis: IVec2| {
+        let a = (p - axis * SLOPE).max(IVec2::ZERO);
+        let b = (p + axis * SLOPE).min(IVec2::splat(s - 1));
+        (read(b) - read(a)) as f64 / (b - a).max_element().max(1) as f64
+    };
+    let slope = grade(IVec2::X).hypot(grade(IVec2::Y)).clamp(0.2, 8.);
+    let d = distance as f64;
+    let shore = d - 0.5;
+    let shoal = (-relief as f64).min(shore * (0.2 + slope * 0.8) + shore * shore * 0.055);
+    let border = p.min_element().min(s - 1 - p.max_element()) as f64;
+    let edge = if d <= 1.01 {
+        0.
+    } else {
+        1. - smooth(0., 12f64.min((s / 2) as f64 * 0.12), border)
+    };
+    -if !ocean {
+        shoal.min(4. + d * 0.18)
+    } else {
+        mix(shoal, -original as f64, edge)
+    } as f32
 }
 fn basins(
     island: &Island,
@@ -280,4 +380,35 @@ fn basins(
         ponds += 1;
     }
     ponds
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::World;
+
+    #[test]
+    fn deferred_water_matches_every_full_resolution_sample() {
+        let w = World::new(12345);
+        let r = w.region(IVec2::ZERO).unwrap();
+        let mut sampler = Surface::new(&r.seabed, Some(&r));
+        let mut deferred = 0;
+        for island in r.islands.iter().take(4) {
+            let full = Landscape::new(&r, island, 1., 1., 12);
+            let local = Landscape::streamed(&r, island);
+            assert_eq!(full.ponds, local.ponds);
+            assert!(full.distance == local.distance && full.ocean == local.ocean);
+            deferred += local.offshore.iter().filter(|&&flag| flag).count();
+            for (i, h) in full.heights.iter().enumerate() {
+                let p = xy(i, island.side);
+                assert_eq!(
+                    *h,
+                    local.depth(&mut sampler, island, p),
+                    "{} at {p}",
+                    island.code
+                );
+            }
+        }
+        assert!(deferred > 0);
+    }
 }

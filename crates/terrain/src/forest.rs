@@ -1,7 +1,7 @@
 use crate::{
     decoration::Terrain,
     landscape::stage,
-    noise::{mix, smooth},
+    noise::{Noise, mix, smooth},
     random::hash,
     region::*,
 };
@@ -91,103 +91,197 @@ fn district(t: &Terrain, i: usize, cover: f64, gain: f64, gap: f64) -> f64 {
     base + adjustment as f64 * if adjustment < 0. { base } else { gain - base }
 }
 
-pub fn plant(t: &mut Terrain, keep_lanes_open: bool) {
-    let wet = t.climate.wet;
-    let band = t.climate.band;
-    let forest = t.climate.forest;
-    let rain = if band < 2 {
-        smooth(0.52, 0.74, wet)
-    } else {
-        0.
-    };
-    let w = smooth(0.38, 0.68, wet);
-    let (density, bush, spacing, gain, scale) = match band {
-        0 => (
-            0.28 * mix(1.1, 1.65, wet),
-            0.0525,
-            mix(3.6, 2.8, smooth(0.5, 0.75, wet)),
-            2.4,
-            56.,
-        ),
-        1 => (
-            0.28 * mix(0.38, 1., w),
-            0.035 * mix(0.65, 1., w),
-            mix(7., 3., w),
-            mix(1.3, 2.4, rain),
-            mix(72., 56., w).round(),
-        ),
-        2 => (0.28, 0.035, 2.5, 1., 56.),
-        3 => (
-            0.28 * forest * 0.9,
-            0.035 * 0.3 * forest,
-            mix(4.2, 3., forest),
-            mix(1.1, 2., forest),
-            68.,
-        ),
-        _ => return,
-    };
-    let root = (spacing * mix(1., 0.8, rain) * mix(1., 0.38, rain)).max(1.);
-    let crown = mix(5.5, 1.75, rain);
-    let seed = stage(t.island.seed, 43) as u32;
-    let broad = t.noise(41, scale as f32, 3);
-    let stands = t.noise(47, (scale * 0.4) as f32, 2);
-    let wx = t.noise(59, (scale * 0.8) as f32, 2);
-    let wy = t.noise(61, (scale * 0.8) as f32, 2);
-    let gaps = t.noise(53, (scale * mix(0.55, 0.36, rain)) as f32, 2);
-    let mut offers = vec![];
-    let mut lanes = Vec::new();
-    let s = t.side;
-    let mut blocked = vec![false; t.cells.len()];
-    let mut tall = blocked.clone();
-    let disk = |r: f64| {
-        square(r.ceil() as i32)
-            .filter(|p| (p.length_squared() as f64) < r * r)
-            .collect::<Vec<_>>()
-    };
-    let roots = disk(root);
-    let crowns = disk(crown);
-    let emergent = disk(10.);
-    for &i in &t.dry {
-        let p = xy(i, s);
-        let delta = p - t.center;
-        let cell = t.cells[i];
-        if keep_lanes_open {
-            let equipment = t.pass.streets()
-                && (cell[3] == 8 || matches!(cell[8], 2..=121 | 229..=231 | 243 | 246 | 254));
-            if cell[1] != 255 || cell[4] == 9 || equipment {
-                lanes.push((p, equipment));
+#[derive(Clone, Copy, PartialEq)]
+enum Status {
+    Unknown,
+    Small,
+    Large,
+    Dead,
+    Done,
+}
+
+// All spacing masks are prefixes of the same radius-ordered disk.
+static DISK: std::sync::LazyLock<Vec<IVec2>> = std::sync::LazyLock::new(|| {
+    let mut offsets: Vec<_> = square(10).filter(|p| p.length_squared() < 100).collect();
+    offsets.sort_unstable_by_key(|p| p.length_squared());
+    offsets
+});
+
+/// Trees compete in (draw, cell index) order. A local request needs only
+/// its earlier competitors, recursively, even across chunk boundaries.
+pub(crate) struct Forest {
+    seed: u32,
+    rain: f64,
+    density: f64,
+    gain: f64,
+    bush: f64,
+    scale: f64,
+    broad: Noise,
+    stands: Noise,
+    wx: Noise,
+    wy: Noise,
+    gaps: Noise,
+    roots: usize,
+    crowns: usize,
+    blocked: Vec<bool>,
+    tall: Vec<bool>,
+    status: Vec<Status>,
+}
+impl Forest {
+    pub(crate) fn new(t: &mut Terrain, keep_lanes_open: bool) -> Option<Self> {
+        let wet = t.climate.wet;
+        let band = t.climate.band;
+        let forest = t.climate.forest;
+        let rain = if band < 2 {
+            smooth(0.52, 0.74, wet)
+        } else {
+            0.
+        };
+        let w = smooth(0.38, 0.68, wet);
+        let (density, bush, spacing, gain, scale) = match band {
+            0 => (
+                0.28 * mix(1.1, 1.65, wet),
+                0.0525,
+                mix(3.6, 2.8, smooth(0.5, 0.75, wet)),
+                2.4,
+                56.,
+            ),
+            1 => (
+                0.28 * mix(0.38, 1., w),
+                0.035 * mix(0.65, 1., w),
+                mix(7., 3., w),
+                mix(1.3, 2.4, rain),
+                mix(72., 56., w).round(),
+            ),
+            2 => (0.28, 0.035, 2.5, 1., 56.),
+            3 => (
+                0.28 * forest * 0.9,
+                0.035 * 0.3 * forest,
+                mix(4.2, 3., forest),
+                mix(1.1, 2., forest),
+                68.,
+            ),
+            _ => return None,
+        };
+        let root = (spacing * mix(1., 0.8, rain) * mix(1., 0.38, rain)).max(1.);
+        let crown = mix(5.5, 1.75, rain);
+        let seed = stage(t.island.seed, 43) as u32;
+        let broad = t.noise(41, scale as f32, 3);
+        let stands = t.noise(47, (scale * 0.4) as f32, 2);
+        let wx = t.noise(59, (scale * 0.8) as f32, 2);
+        let wy = t.noise(61, (scale * 0.8) as f32, 2);
+        let gaps = t.noise(53, (scale * mix(0.55, 0.36, rain)) as f32, 2);
+        let mut status = vec![Status::Done; t.cells.len()];
+        let mut lanes = Vec::new();
+        let s = t.side;
+        let mut blocked = vec![false; t.cells.len()];
+        let mut tall = blocked.clone();
+        let disk = |r: f64| DISK.partition_point(|p| (p.length_squared() as f64) < r * r);
+        let roots = disk(root);
+        let crowns = disk(crown);
+        for &i in &t.dry {
+            let p = xy(i, s);
+            let delta = p - t.center;
+            let cell = t.cells[i];
+            if keep_lanes_open {
+                let equipment = t.pass.streets()
+                    && (cell[3] == 8 || matches!(cell[8], 2..=121 | 229..=231 | 243 | 246 | 254));
+                if cell[1] != 255 || cell[4] == 9 || equipment {
+                    lanes.push((p, equipment));
+                }
             }
-        }
-        if cell[5] == 10 {
-            // Neighbouring planted groves can meet. Reserve each surviving
-            // root in dry-cell order before considering wild seedlings.
-            if blocked[i] {
-                t.cells[i][5] = 255;
+            if cell[5] == 10 {
+                // Neighbouring planted groves can meet. Reserve each surviving
+                // root in dry-cell order before considering wild seedlings.
+                if blocked[i] {
+                    t.cells[i][5] = 255;
+                    continue;
+                }
+                for &d in &DISK[..roots] {
+                    if inside(p + d, s) {
+                        blocked[index(p + d, s)] = true
+                    }
+                }
+            }
+            if cell[1..7] != [255; 6]
+                || cell[7] != 0
+                || cell[8] != 0
+                || delta.length_squared() <= t.clear * t.clear
+            {
                 continue;
             }
-            for &d in &roots {
-                if inside(p + d, s) {
-                    blocked[index(p + d, s)] = true
+            let roll = draw(i, seed) as f64 / 16777216.;
+            if roll >= density * (gain + 0.002) * 1.12 + bush * 1.85 * 1.25 {
+                continue;
+            }
+            status[i] = Status::Unknown;
+        }
+        // A crown rises above its root in the projection. Keep overhanging
+        // wild trees off the roadway and out of doors, but keep low plants
+        // and orchard rows. The back side of the street can still be wooded.
+        for (p, equipment) in lanes {
+            for y in 0..=3 {
+                for x in -2i32..=2 {
+                    let q = p + ivec2(x, y);
+                    if !inside(q, s) {
+                        continue;
+                    }
+                    let i = index(q, s);
+                    tall[i] = true;
+                    if equipment || x.abs() <= 1 && y <= 2 {
+                        blocked[i] = true;
+                    }
                 }
             }
         }
-        if cell[1..7] != [255; 6]
-            || cell[7] != 0
-            || cell[8] != 0
-            || delta.length_squared() <= t.clear * t.clear
-        {
-            continue;
-        }
+
+        Some(Self {
+            seed,
+            rain,
+            density,
+            gain,
+            bush,
+            scale,
+            broad,
+            stands,
+            wx,
+            wy,
+            gaps,
+            roots,
+            crowns,
+            blocked,
+            tall,
+            status,
+        })
+    }
+    fn offer(&self, t: &mut Terrain, i: usize) -> Status {
+        let Self {
+            seed,
+            rain,
+            density,
+            gain,
+            bush,
+            scale,
+            ref broad,
+            ref stands,
+            ref wx,
+            ref wy,
+            ref gaps,
+            ..
+        } = *self;
+        let s = t.side;
+        let p = xy(i, s);
+        let delta = p - t.center;
+        let wet = t.climate.wet;
+        let band = t.climate.band;
+        let cell = t.cells[i];
         let roll = draw(i, seed) as f64 / 16777216.;
-        if roll >= density * (gain + 0.002) * 1.12 + bush * 1.85 * 1.25 {
-            continue;
-        }
         let beach = cell[0] == 18;
         let mud = cell[0] == 13;
         let coast = t.coast[i];
         let water = coast.min(t.pool[i]);
         if beach && coast <= 2 {
-            continue;
+            return Status::Done;
         }
         let coastal = 1. - smooth(1., 9., coast as f64);
         let firm = smooth(0.5, 6., water as f64);
@@ -260,7 +354,16 @@ pub fn plant(t: &mut Terrain, keep_lanes_open: bool) {
             let mature = mangrove
                 || band == 0 && (0.16..0.36).contains(&species)
                 || band == 1 && wet >= 0.54 && (0.14..0.29).contains(&species);
-            offers.push((draw(i, seed + 2), i, mature))
+            let dead = draw(i, seed + 1) as f64 / 16777216.
+                < 0.07 * if band == 0 { mix(1., 0.45, rain) } else { 1. }
+                    + (-t.moisture[i] - 0.1).max(0.) * 0.65;
+            if dead {
+                Status::Dead
+            } else if mature {
+                Status::Large
+            } else {
+                Status::Small
+            }
         } else {
             let cover = ((broad.at(v) as f64 + 0.15) * 1.7).clamp(0., 1.);
             let shrubs = bush
@@ -268,53 +371,93 @@ pub fn plant(t: &mut Terrain, keep_lanes_open: bool) {
                 * bw
                 * if beach { 0.05 } else { 1. };
             if roll < tree + shrubs {
-                t.cells[i][5] = 12
+                t.cells[i][5] = 12;
             }
+            Status::Done
         }
     }
-    // A crown rises above its root in the projection. Keep overhanging
-    // wild trees off the roadway and out of doors, but keep low plants
-    // and orchard rows. The back side of the street can still be wooded.
-    for (p, equipment) in lanes {
-        for y in 0..=3 {
-            for x in -2i32..=2 {
-                let q = p + ivec2(x, y);
-                if !inside(q, s) {
-                    continue;
-                }
-                let i = index(q, s);
-                tall[i] = true;
-                if equipment || x.abs() <= 1 && y <= 2 {
-                    blocked[i] = true;
-                }
-            }
+    fn candidate(&mut self, t: &mut Terrain, i: usize) -> Status {
+        if self.status[i] == Status::Unknown {
+            self.status[i] = self.offer(t, i);
         }
+        self.status[i]
     }
-    offers.sort_unstable();
-    for (_, i, large) in offers {
-        if blocked[i] {
-            continue;
+    pub(crate) fn resolve(&mut self, t: &mut Terrain, i: usize) {
+        let offer = self.candidate(t, i);
+        if offer == Status::Done {
+            return;
         }
-        let dead = draw(i, seed + 1) as f64 / 16777216.
-            < 0.07 * if band == 0 { mix(1., 0.45, rain) } else { 1. }
-                + (-t.moisture[i] - 0.1).max(0.) * 0.65;
-        let large = large && !dead;
-        if large && tall[i] {
-            continue;
+        self.status[i] = Status::Done;
+        let large = offer == Status::Large;
+        if self.blocked[i] || large && self.tall[i] {
+            return;
         }
-        t.cells[i][5] = if dead { 11 } else { 10 };
+        let s = t.side;
         let p = xy(i, s);
-        for &d in if large { &crowns } else { &roots } {
-            if inside(p + d, s) {
-                blocked[index(p + d, s)] = true
+        let tropical = t.climate.band < 2;
+        let priority = (draw(i, self.seed + 2), i);
+        // All three masks are concentric disks. A large tropical tree must
+        // also yield to an earlier tree's upper canopy.
+        let (lower, upper) = if large && tropical {
+            (self.crowns.max(self.roots), DISK.len())
+        } else {
+            (self.roots, self.crowns)
+        };
+        for (n, &d) in DISK[..lower.max(upper)].iter().enumerate().skip(1) {
+            let q = p + d;
+            if !inside(q, s) {
+                continue;
             }
-        }
-        if band < 2 {
-            for &d in if large { &emergent } else { &crowns } {
-                if inside(p + d, s) {
-                    tall[index(p + d, s)] = true
+            let j = index(q, s);
+            if self.status[j] == Status::Done || (draw(j, self.seed + 2), j) >= priority {
+                continue;
+            }
+            let other = self.candidate(t, j);
+            if other == Status::Done {
+                continue;
+            }
+            let reach = if other == Status::Large { upper } else { lower };
+            if n < reach {
+                self.resolve(t, j);
+                if self.blocked[i] || large && self.tall[i] {
+                    return;
                 }
             }
         }
+        t.cells[i][5] = if offer == Status::Dead { 11 } else { 10 };
+        let radius = if large { self.crowns } else { self.roots };
+        for &d in &DISK[..radius] {
+            if inside(p + d, s) {
+                self.blocked[index(p + d, s)] = true;
+            }
+        }
+        if tropical {
+            let reach = if large { DISK.len() } else { self.crowns };
+            for &d in &DISK[..reach] {
+                if inside(p + d, s) {
+                    self.tall[index(p + d, s)] = true;
+                }
+            }
+        }
+    }
+    pub(crate) fn fill(&mut self, t: &mut Terrain, lo: IVec2, hi: IVec2) {
+        for y in lo.y..hi.y {
+            for x in lo.x..hi.x {
+                let i = index(ivec2(x, y), t.side);
+                if self.status[i] != Status::Done {
+                    self.resolve(t, i);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+impl Forest {
+    pub(crate) fn pending(&self) -> usize {
+        self.status
+            .iter()
+            .filter(|&&s| s == Status::Unknown)
+            .count()
     }
 }

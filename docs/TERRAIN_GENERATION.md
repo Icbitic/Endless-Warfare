@@ -38,6 +38,35 @@ See [save upgrades](PERSISTENCE.md#expanding-an-existing-world).
 3. Gameplay chunks and close chart pages share composed terrain and decoration. SQL stores changes separately. Cached baselines can be discarded without losing gameplay.
 4. [Spatial pages](../crates/terrain/src/world/map.rs) integrate regional samples for distant maps. Area coverage retains small islands. A distant bin is an aggregate, so use the gameplay chunk for exact interactions.
 
+## Generating the first chunk
+
+The Rust server samples independent rows of the seabed and regional relief
+on up to two available generation workers. It merges in row order before
+identifying connected components. A busy pool uses the calling worker alone.
+
+The island still needs a shared flood fill, drainage, soil, roads, farms and
+site decisions. The [landscape pass](../crates/terrain/src/landscape.rs)
+defers the interiors of 32 m open-water tiles whose interpolation controls
+are submerged throughout a 24 m margin. It keeps the four samples needed
+for adjacent slopes and resolves enclosed lagoons before placement.
+Local chunks and island charts use the same depth calculation.
+
+[Wild planting](../crates/terrain/src/forest.rs) reserves planted rows first.
+A requested window resolves earlier competing roots and crowns in their
+original priority order, including competitors across the window boundary.
+Site details resolve the small footprint they inspect. Subsequent requests
+reuse the same decisions until the island plan is evicted.
+
+The [disk cache](../crates/terrain/src/runtime.rs) stores four seabeds, 32
+regional elevation fields and 4,096 unedited chunks across all seeds per
+directory. Fixed slots use less than 171 MiB of payload at current limits,
+plus filesystem overhead and temporary writes. Each slot checks its full
+input key, exact length and SHA-256 checksum. A collision, interrupted
+write or failed read causes regeneration. Chunk keys include the content
+fingerprint, generator version and saved island versions. Hosts apply
+PostgreSQL edits to a copy after lookup. These files are disposable and
+can be omitted from save backups.
+
 ## Island identity goal
 
 Give every island a character a player can remember, and make a walk across

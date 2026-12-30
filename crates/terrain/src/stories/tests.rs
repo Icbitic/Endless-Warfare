@@ -59,7 +59,7 @@ fn every_layout_fits_its_reserved_space_and_has_valid_layers() {
         pass: crate::decoration::Pass::Current,
         history: None,
         seed: 12345,
-        island: &island,
+        island: Cow::Borrowed(&island),
         side: 32,
         h: Cow::Borrowed(&[8.; 1024]),
         ocean: &[0; 1024],

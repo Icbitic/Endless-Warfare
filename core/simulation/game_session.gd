@@ -64,7 +64,12 @@ func _receive(message: Dictionary):
 			return
 		home = message.home
 		player = str(message.player)
-		world = WorldData.new(0, int(manifest.seed), content)
+		var incoming = WorldData.new(0, int(manifest.seed), content)
+		if message.has("survey_keys") and not incoming.pages.set_survey_keys(message.survey_keys):
+			network.disconnect_game()
+			status_changed.emit("Server sent an invalid chart index.")
+			return
+		world = incoming
 		world.pages.geography_id = str(message.get("geography",""))
 		world.generation_info = {"version": manifest.generator, "profile": manifest.profile, "start": home.center, "streaming": true}
 		terrain_stream.bind_world(world, network)

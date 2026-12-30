@@ -29,7 +29,7 @@ impl State {
         }
         let home = home.ok_or(Failure::new("not_found", "No available islands"))?;
         Ok(
-            json!({"type":"welcome","player":player,"manifest":self.manifest,"home":home,"geography":self.generation.geography_id()}),
+            json!({"type":"welcome","player":player,"manifest":self.manifest,"home":home,"geography":self.generation.geography_id(),"survey_keys":self.generation.survey_keys()}),
         )
     }
     async fn route(&self, id: &str, mut q: Value) -> Result<Value> {

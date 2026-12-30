@@ -46,7 +46,9 @@ fn reject_bad_shapes_before_admission() {
 
 #[tokio::test]
 async fn concurrent_map_reads_are_bounded_and_repeatable() {
-    let g = Generation::new(ew_terrain::World::new(99), 1);
+    let g = Generation::open(99, Default::default(), 1, None)
+        .await
+        .unwrap();
     let key = Page::new(1, [4, 2]).unwrap();
     let (a, b, c) = tokio::join!(g.page(key), g.page(key), g.encode([16, 8], vec![]));
     let page = a.unwrap();
@@ -113,5 +115,57 @@ async fn concurrent_commands_and_fencing() -> anyhow::Result<()> {
     assert_eq!(pool.submit(retry, 0).await?["duplicate"], true);
     assert_eq!(db.chunk_edits(domain, 2, [-1, -2]).await?.0, 2);
     pool.drain().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn terrain_reopens_without_edits_and_rebuilds_bad_slots() -> anyhow::Result<()> {
+    use std::fs;
+    let path = std::env::temp_dir().join(format!(
+        "ew-terrain-{}-{}",
+        std::process::id(),
+        getrandom::u64().unwrap()
+    ));
+    fs::create_dir(&path)?;
+    let open = || Generation::open(12345, Default::default(), 2, Some(path.clone()));
+    let cold = open().await?;
+    let homes = cold.homes(0).await?;
+    let pos = serde_json::from_value::<[i32; 2]>(homes[0]["center"].clone())?;
+    let key = pos.map(|v| v.div_euclid(32));
+    let plain = cold.encode(key, vec![]).await?;
+    let edited = cold.encode(key, vec![[pos[0], pos[1], 3, 9]]).await?;
+    assert_ne!(plain, edited);
+    assert_eq!(cold.stats()["peak"], 2);
+    assert_eq!(cold.stats()["disk_hits"], 0);
+    drop(cold);
+    let warm = open().await?;
+    assert_eq!(warm.homes(0).await?, homes);
+    assert_eq!(warm.encode(key, vec![]).await?, plain);
+    assert_eq!(warm.stats()["disk_hits"], 3);
+    assert_eq!(warm.caches()["features"]["entries"], 0);
+    drop(warm);
+    for entry in fs::read_dir(&path)? {
+        let file = entry?.path();
+        let mut data = fs::read(&file)?;
+        if file
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("bed-")
+        {
+            data.truncate(7);
+        } else {
+            data[80] ^= 1;
+        }
+        fs::write(file, data)?;
+    }
+    let repaired = open().await?;
+    assert_eq!(repaired.encode(key, vec![]).await?, plain);
+    assert_eq!(repaired.stats()["disk_hits"], 0);
+    drop(repaired);
+    let serial = Generation::open(12345, Default::default(), 1, None).await?;
+    assert_eq!(serial.homes(0).await?, homes);
+    assert_eq!(serial.encode(key, vec![]).await?, plain);
+    fs::remove_dir_all(path)?;
     Ok(())
 }

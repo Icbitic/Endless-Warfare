@@ -437,7 +437,7 @@ pub(super) fn place(t: &mut Terrain, capacity: Settlement, regional: bool) -> Ve
     if t.island.domain == 0 || t.dry.len() < 512 || capacity == Settlement::Wild {
         return sites;
     }
-    let (mut rng, mut h) = prospects(t.island);
+    let (mut rng, mut h) = prospects(&t.island);
     if capacity == Settlement::Camp {
         h *= FIRST_PERMANENT;
     }
@@ -618,7 +618,7 @@ pub(super) fn connect(t: &mut Terrain, a: IVec2, b: IVec2, trade: bool) {
         }
     }
 }
-pub fn details(t: &mut Terrain) {
+pub(crate) fn details(t: &mut Terrain, mut forest: Option<&mut crate::forest::Forest>) {
     if t.dry.len() < 512 {
         return;
     }
@@ -645,7 +645,11 @@ pub fn details(t: &mut Terrain) {
         }
         if !inside(p - IVec2::ONE, t.side - 2)
             || square(1).any(|d| {
-                let c = t.cells[index(p + d, t.side)];
+                let j = index(p + d, t.side);
+                if let Some(f) = &mut forest {
+                    f.resolve(t, j);
+                }
+                let c = t.cells[j];
                 c[0] == 1 || c[1..6] != [255; 5] || c[7] != 0 || c[8] != 0
             })
         {

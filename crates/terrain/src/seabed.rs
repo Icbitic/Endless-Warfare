@@ -4,6 +4,7 @@ use crate::{
     archipelago::{Layout, Ridges, wrap},
     noise::{Noise, background, mix, smooth},
     region::{CIRCUMFERENCE, HALF_HEIGHT, index, xy},
+    runtime::{Layer, Runtime},
 };
 use glam::{IVec2, Vec2, ivec2};
 
@@ -18,40 +19,62 @@ pub(crate) enum Seabed {
 }
 
 impl Seabed {
-    pub fn new(seed: i32, layout: &Layout, original: bool) -> Self {
+    pub fn new(
+        seed: i32,
+        layout: &Layout,
+        original: bool,
+        runtime: &Runtime,
+        key: [u8; 32],
+    ) -> Self {
         if original {
             return Self::Original(seed);
         }
+        Self::Survey(
+            runtime.heights(Layer::Bed, key, (WIDTH * HEIGHT) as usize, || {
+                Self::generate(seed, layout, runtime)
+            }),
+        )
+    }
+
+    fn generate(seed: i32, layout: &Layout, runtime: &Runtime) -> Vec<f32> {
         let ridges = Ridges::new(seed);
         let basin = Noise::new(seed ^ 101, 61300., 3);
         let fault = Noise::new(seed ^ 307, 30900., 2);
         let shelf = Noise::new(seed ^ 803, 15800., 3);
         let rough = Noise::new(seed ^ 521, 7400., 2);
-        let mut bed = Vec::with_capacity((WIDTH * HEIGHT) as usize);
-        let mut relief = Vec::with_capacity(bed.capacity());
-        for i in 0..(WIDTH * HEIGHT) as usize {
-            let p = (ORIGIN + xy(i, WIDTH) * STEP).as_vec2();
-            // Crossfade the periodic copies once near the date line.
-            let sample = |n: &Noise| {
-                let other = p.x - p.x.signum() * (WIDTH * STEP) as f32;
-                let a = n.at(p);
-                let seam = CIRCUMFERENCE as f32 / 2.;
-                if p.x.abs() < seam - 44000. {
-                    return a;
-                }
-                let w = smooth((seam - 44000.) as f64, seam as f64, p.x.abs() as f64) as f32 * 0.5;
-                a + (n.at(Vec2::new(other, p.y)) - a) * w
-            };
-            let ridge = (1.0 - 3.2 * sample(&fault).abs()).max(0.0);
-            let grain = sample(&rough);
-            let seam = ridges.sample(p).abs();
-            let bank = 1.0 - smooth(0.04, 0.52, seam as f64) as f32;
-            bed.push(
-                (-1900. + 830. * bank + sample(&basin) * 630. + ridge * ridge * 190. + grain * 55.)
-                    .min(-300.),
-            );
-            relief.push(sample(&shelf) * 0.53 + grain * 0.24);
-        }
+        let samples = runtime.rows(HEIGHT as usize, move |rows| {
+            let range = rows.start * WIDTH as usize..rows.end * WIDTH as usize;
+            range
+                .map(|i| {
+                    let p = (ORIGIN + xy(i, WIDTH) * STEP).as_vec2();
+                    // Crossfade the periodic copies once near the date line.
+                    let sample = |n: &Noise| {
+                        let other = p.x - p.x.signum() * (WIDTH * STEP) as f32;
+                        let a = n.at(p);
+                        let seam = CIRCUMFERENCE as f32 / 2.;
+                        if p.x.abs() < seam - 44000. {
+                            return a;
+                        }
+                        let w = smooth((seam - 44000.) as f64, seam as f64, p.x.abs() as f64)
+                            as f32
+                            * 0.5;
+                        a + (n.at(Vec2::new(other, p.y)) - a) * w
+                    };
+                    let ridge = (1.0 - 3.2 * sample(&fault).abs()).max(0.0);
+                    let grain = sample(&rough);
+                    let seam = ridges.sample(p).abs();
+                    let bank = 1.0 - smooth(0.04, 0.52, seam as f64) as f32;
+                    let z = (-1900.
+                        + 830. * bank
+                        + sample(&basin) * 630.
+                        + ridge * ridge * 190.
+                        + grain * 55.)
+                        .min(-300.);
+                    (z, sample(&shelf) * 0.53 + grain * 0.24)
+                })
+                .collect()
+        });
+        let (mut bed, relief): (Vec<_>, Vec<_>) = samples.into_iter().unzip();
 
         // Shelves follow the direction of the exposed ridges. Nearby
         // island groups can share a bank but isolated outliers stay steep.
@@ -92,7 +115,7 @@ impl Seabed {
                 }
             }
         }
-        Self::Survey(bed)
+        bed
     }
 
     // Only distant depth washes use these 10 m increments. Keep the full

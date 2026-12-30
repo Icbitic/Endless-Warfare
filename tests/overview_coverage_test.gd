@@ -122,6 +122,22 @@ func check_archive() -> void:
 	pages.geography_id = "new"
 	check(not pages._read(key+Vector3i.RIGHT,path), "a page must match its address")
 	check(pages._read(key,path) and pages.fetch(key) == bytes, "matching survey is accepted")
+	var stamps = []
+	stamps.resize(578)
+	stamps.fill("a".repeat(64))
+	check(pages.set_survey_keys(stamps) and pages._read(key,path), "exact old archive remains readable")
+	var reader = pages.archive_reader()
+	var neighbor = key + Vector3i.RIGHT
+	record.source = reader._signature(key)
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(record))
+	file.close()
+	stamps[11*48] = "b".repeat(64)
+	pages.geography_id = "changed"
+	check(pages.set_survey_keys(stamps) and not pages._read(key,path), "changed region rejects stale chart")
+	check(reader._read(key,path) and reader._signature(neighbor) == pages._signature(neighbor),
+		"neighbor reuses its archive and worker keeps its own snapshot")
+	check(not pages.set_survey_keys(["bad"]), "partial index rejected")
 	DirAccess.remove_absolute(path)
 
 func check_partial_archive() -> void:

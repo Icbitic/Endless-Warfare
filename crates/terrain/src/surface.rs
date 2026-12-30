@@ -87,6 +87,13 @@ impl<'a> Surface<'a> {
         }
         self.seabed.at(p)
     }
+    /// Monotone interpolation between wholly submerged controls cannot
+    /// create land. The 4x4 stencil also rules out coastal displacement.
+    pub(crate) fn open_water(&self, lo: IVec2, hi: IVec2) -> bool {
+        let start = lo.div_euclid(IVec2::splat(STEP)) - IVec2::ONE;
+        let end = hi.div_euclid(IVec2::splat(STEP)) + IVec2::splat(2);
+        (start.y..=end.y).all(|y| (start.x..=end.x).all(|x| self.at(ivec2(x, y) * STEP) < 0.))
+    }
     fn patch(&mut self, q: IVec2) -> Patch {
         let slot = ((q.x & 3) + 4 * (q.y & 3)) as usize;
         if let Some(p) = self.patches[slot]

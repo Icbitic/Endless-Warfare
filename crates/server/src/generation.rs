@@ -2,7 +2,10 @@
 //! separately so a camera sweep cannot turn into an unbounded backlog.
 use crate::error::{Failure, Result};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use ew_terrain::{Chunk, Page, World};
+use ew_terrain::{
+    Chunk, Page, World,
+    runtime::{Dispatch, Runtime},
+};
 use lru::LruCache;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -10,6 +13,7 @@ use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
+use std::{collections::BTreeMap, path::PathBuf};
 use tokio::sync::Semaphore;
 
 // Packaged chart pages and network replies use exactly the same wire data.
@@ -36,22 +40,59 @@ pub struct Generation {
     queue: Arc<Semaphore>,
     workers: Arc<Semaphore>,
     capacity: usize,
-    peak: AtomicUsize,
+    peak: Arc<AtomicUsize>,
 }
 impl Generation {
-    pub fn new(world: World, capacity: usize) -> Self {
-        Self {
+    pub async fn open(
+        seed: i64,
+        saved: BTreeMap<String, i32>,
+        capacity: usize,
+        directory: Option<PathBuf>,
+    ) -> Result<Self> {
+        let workers = Arc::new(Semaphore::new(capacity));
+        let peak = Arc::new(AtomicUsize::new(1));
+        // One permit per running job, including the caller computing the
+        // first half. A split must never queue behind a job waiting on us.
+        let dispatch: Dispatch = {
+            let workers = workers.clone();
+            let peak = peak.clone();
+            Arc::new(move |job| {
+                let Ok(slot) = workers.clone().try_acquire_owned() else {
+                    return false;
+                };
+                peak.fetch_max(capacity - workers.available_permits(), Ordering::Relaxed);
+                tokio::task::spawn_blocking(move || {
+                    let _slot = slot;
+                    job();
+                });
+                true
+            })
+        };
+        let first = workers
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| Failure::OFFLINE)?;
+        let world = tokio::task::spawn_blocking(move || {
+            let _slot = first;
+            let world = World::with_runtime(seed, saved, Runtime::new(directory, Some(dispatch)));
+            world.survey_keys();
+            world
+        })
+        .await
+        .map_err(|_| Failure::new("internal", "Terrain startup failed"))?;
+        Ok(Self {
             pages: tokio::sync::Mutex::new(LruCache::new(256.try_into().unwrap())),
             page_jobs: Arc::new(Semaphore::new(capacity.min(2))),
             world: Arc::new(world),
             capacity,
             queue: Arc::new(Semaphore::new(256)),
-            workers: Arc::new(Semaphore::new(capacity)),
-            peak: AtomicUsize::new(0),
-        }
+            workers,
+            peak,
+        })
     }
     pub fn stats(&self) -> Value {
-        json!({"capacity":self.capacity,"peak":self.peak.load(Ordering::Relaxed),"active":self.capacity-self.workers.available_permits(),"pending":256-self.queue.available_permits()})
+        json!({"capacity":self.capacity,"peak":self.peak.load(Ordering::Relaxed),"active":self.capacity-self.workers.available_permits(),"pending":256-self.queue.available_permits(),"disk_hits":self.world.disk_hits()})
     }
     pub fn caches(&self) -> Value {
         self.world.stats()
@@ -61,6 +102,14 @@ impl Generation {
         job: impl FnOnce(&World) -> T + Send + 'static,
     ) -> Result<T> {
         let queued = self.queue.try_acquire().map_err(|_| Failure::BUSY)?;
+        self.admitted(queued, job).await
+    }
+
+    async fn admitted<T: Send + 'static>(
+        &self,
+        queued: tokio::sync::SemaphorePermit<'_>,
+        job: impl FnOnce(&World) -> T + Send + 'static,
+    ) -> Result<T> {
         let permit = self
             .workers
             .clone()
@@ -80,8 +129,7 @@ impl Generation {
         .await
         .map_err(|_| Failure::new("internal", "Terrain job failed"))
     }
-    // Keep speculative atlas work out of the simulation queue. Waiting
-    // clients share one immutable, compressed copy per spatial key.
+    // Admit at most two chart jobs to the shared CPU pool, even during a sweep.
     pub async fn page(&self, key: Page) -> Result<Value> {
         if let Some(hit) = self.pages.lock().await.get(&key) {
             return Ok(hit.clone());
@@ -93,18 +141,19 @@ impl Generation {
             .acquire_owned()
             .await
             .map_err(|_| Failure::OFFLINE)?;
-        drop(queued);
         if let Some(hit) = self.pages.lock().await.get(&key) {
             return Ok(hit.clone());
         }
-        let world = self.world.clone();
-        let (value, _permit) = tokio::task::spawn_blocking(move || {
-            encode_page(&world, key).map(|value| (value, permit))
-        })
-        .await
-        .map_err(|_| Failure::OFFLINE)??;
+        let (value, _permit) = self
+            .admitted(queued, move |world| {
+                encode_page(world, key).map(|value| (value, permit))
+            })
+            .await??;
         self.pages.lock().await.put(key, value.clone());
         Ok(value)
+    }
+    pub fn survey_keys(&self) -> &[String] {
+        self.world.survey_keys()
     }
     pub fn geography_id(&self) -> &str {
         &self.world.geography_id
