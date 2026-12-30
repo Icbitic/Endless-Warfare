@@ -54,6 +54,19 @@ recolouring artwork. Their channels store rendering data.
 
 ## Which sheet to edit
 
+For a full tree pass, check [trees](trees/) **and** these six mixed sheets.
+Keep the [tree pipeline](../tools/art/pipelines/pixel-trees/README.md) colours
+on the tree layers so the other drawings keep their existing swatches.
+
+| Tree artwork | Aseprite family |
+| --- | --- |
+| Apple and pear | [Island stories](settlements/island-stories.aseprite) |
+| Potted citrus | [Gardens](settlements/gardens.aseprite) |
+| Old growth and broken snag | [Island relics](settlements/island-relics.aseprite) |
+| Tree fern | [Landmarks](plants/landmarks.aseprite) |
+| Fir saplings, mangrove and broadleaf seedlings | [Seedlings](plants/seedlings.aseprite) |
+| Creeping willows | [Tundra](plants/tundra.aseprite) |
+
 Edit island bushes, brambles and flowering shrubs in
 [shrubs](plants/shrubs.aseprite). The optional bush layer shares the
 two 16×16 drawings from this sheet. **Placed** marks bridge tiles, cement

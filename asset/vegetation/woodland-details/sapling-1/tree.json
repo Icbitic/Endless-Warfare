@@ -30,8 +30,8 @@
       -32
     ]
   },
-  "source_sha256": "692be1ef0cea4f6ff1a57f227978bec3573456b2403663c4c9d2b3988a40ca23",
-  "native_rgba_sha256": "9350331c025ab9c99826b8f92717ab8a74b45bb251c8397c15e795285343080e",
+  "source_sha256": "d36c0aa5f6a417660fa71a747f72cee142e84fe51dab1d014107f85222892f4a",
+  "native_rgba_sha256": "ff8ae91c35e231bd672e4616d2f1781281bdb5553b3d5f94f6df23ac0bbb32f3",
   "daylight_pigment": true,
   "name": "sapling"
 }
