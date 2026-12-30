@@ -1,0 +1,22 @@
+{
+  "source": "example.png",
+  "expected_sha256": "e16ad32dca3a7d7b725e08688ccd3b71159fd0e77512c029423a04fca84c7380",
+  "prompt": "prompt.txt",
+  "art_source": "host_image",
+  "model": null,
+  "estimate_usd": null,
+  "reference": {
+    "description": "One Scribble Isle tree isolated in Aseprite, used only as a style reference.",
+    "sha256": "65c565dede49b8f4c6799c2d43cca60e10f134a2ec34611385a7cd4ecfa2f6a8"
+  },
+  "colors": 22,
+  "columns": 3,
+  "ids": [
+    "temperate-conifer-windswept",
+    "temperate-conifer-narrow",
+    "temperate-conifer-full",
+    "temperate-conifer-arm",
+    "temperate-conifer-shelf",
+    "temperate-conifer-balsam"
+  ]
+}

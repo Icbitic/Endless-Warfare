@@ -7,6 +7,7 @@ world preview. Run them from the repository root.
 | Directory | Purpose |
 | --- | --- |
 | `export_art.py`, `art/` | [Aseprite export](../art/README.md), slice registry and Godot resources |
+| [`art/pipelines/`](art/pipelines/README.md) | Drawing recipes and the [shared sprite snapper](art/snapper/README.md) |
 | `assets/` | Branding and optional source measurements |
 | `preview/` | Production-renderer inspection scripts and maintained browser UI |
 | `benchmarks/` | Repeatable generation, streaming and native weather-render measurements |
