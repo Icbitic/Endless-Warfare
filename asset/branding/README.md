@@ -1,7 +1,7 @@
 # Ebbwoven icon
 
-The [original artwork](../../art/branding/ebbwoven.png) shows a coastal pine,
-the sun and two intertwined tides. It was made with image generation.
+The [original artwork](../../art/branding/ebbwoven.png) shows a curling tide
+and a gold sun. It was made with image generation.
 
 The launch screen and window use `ebbwoven-256.png`. The macOS app uses
 `ebbwoven.icns` and Windows uses `ebbwoven.ico`. Run
