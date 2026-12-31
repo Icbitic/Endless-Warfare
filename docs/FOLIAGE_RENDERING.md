@@ -7,8 +7,7 @@ cells. Its native painting retains its own rectangular grid and root position.
 The [temperate family](../asset/vegetation/lightloom/forest/family.json)
 sets the selection weights for 21 conifers. The [tree catalogue](../art/catalogue.html#trees/conifers)
 shows their current canvases and pivots. All 123 drawings use their own
-root and cast geometry. The overview reads both bytes of each palette
-address so colours above index 255 survive the transition to a wide view.
+root and cast geometry.
 A tree’s cell address and world seed select its crown. Removing a neighbour
 leaves the standing silhouettes and their lighting geometry stable.
 
@@ -72,7 +71,7 @@ On sheltered tropical mud, broad umbrella mangroves alternate with narrow
 forked crowns. The fork opens above the stilt roots. Small sea-purslane
 runners grow on spare mud beside seedlings, with a dusty pink bud among the
 paired leaves. At the contact with soil the root ends pick up the bark colour.
-The live sprites, contact fields, reflections and map crowns resolve the same
+The live sprites, contact fields and reflections resolve the same
 species from latitude, moisture and permanent water-body data. Save a family
 such as `art/trees/palm.aseprite` and run `python3 tools/export_art.py trees/palm`.
 See the [artist guide](../art/README.md) for slice and pivot conventions.
@@ -87,7 +86,6 @@ See [Lospec on line weight and jaggies](https://lospec.com/articles/pixel-art-ou
 and [its coloured-outline examples](https://lospec.com/articles/pixel-art-outlines-part-2-using-color/).
 All 21 temperate conifers retain their own root positions. Keep distinct
 material colours for flowers, berries, stones and fallen needles.
-The close view and the map use the same finished painting.
 
 Paint the contour in the family itself. Keep the stroke connected between
 boughs and protect single-pixel tips. The export copies the finished ink exactly.
@@ -98,10 +96,8 @@ applies the remaining pan in physical display pixels after enlargement, keeping
 the original colors intact even between two native pixels.
 The viewport raster stays anchored to the world as the camera pans.
 Magnified trees and undergrowth read the original source pixels.
-Zoomed-out views integrate pigment over the display footprint. Map views
-resolve crown labels to colours before blending. Where individual crowns
-are too small, stand coverage lets the habitat show through. Only the
-seasonal average tint applies over a continuous stand.
+Zoomed-out views integrate pigment over the display footprint.
+The chart groups planting density into four-cell plots.
 
 Each uninterrupted seedling row uses one quad. Fitted lighting is still
 evaluated at each painted pixel.
@@ -158,12 +154,12 @@ leaves the surrounding shapes intact.
 The catalog groups existing drawings by native height. Broadleaf groups
 start at 32 and 43 pixels for middle and tall crowns, palm groups at 25
 and 38. Within each group the slot advances every cell to separate
-repeated silhouettes. The chart and close camera choose the same drawing
+repeated silhouettes. Finite landscape previews and the close camera choose the same drawing
 with its original pixels, scale, material and shadow caster.
 
 A harvesting ladder on unpaved ground selects a fruiting crown on the
 tropical tree one cell above it. The three small fruit trees share their
-existing art, roots, materials, chart models and shadow casters. The
+existing art, roots, materials and shadow casters. The
 original species, saved fixtures and occupation of the cells stay the same.
 Buildings and work yards retain priority over fruiting crowns.
 
@@ -254,11 +250,11 @@ functionality is an installation error, rather than a different renderer.
 Trees use one source painting each. Their light-facing shapes are drawn into
 the leaf clusters. Sky fill, sun colour and intensity, weather, and shadows from
 other objects remain live. The direct and ambient responses use the same source
-in native, cached and overview views. `LightloomReceiverCache` batches fitted
+for live and cached receivers. `LightloomReceiverCache` batches fitted
 receiver calculations while the engine sun, shadow map, tint and weather stay
 live. `CanopyNeighbours` handles additional occlusion from other roots and
 excludes self occlusion. Closed volumes cast attached ground shadows.
-Forward+ evaluates the fitted trunk and branch lobes directly at every zoom.
+Forward+ evaluates the fitted trunk and branch lobes at every native zoom.
 Crowns keep their sculpted shadow volumes through every native zoom. Sun
 direction selects the light-facing triangles. Cached trees share a single
 upright quad. The atlas stores the root, painted bounds and source rectangle
@@ -308,15 +304,15 @@ suitability. Seeded root priorities preserve cross-chunk spacing, overlapping
 crowns inside stands, irregular openings and thin woodland edges. Living and
 dead tree generation keeps a four-cell water setback, including ponds and
 diagonal inlets. Existing saved objects are not repositioned by rendering.
-Local foliage and overview roots use the same deterministic variant selection.
+A root selects the same variant for its paint, reflection and shadow.
 The temperate meadow and canopy share the palette in `daylight_palette.gdshaderinc`.
 Seasonal colour follows the local latitude, moisture and hemisphere. Meadow
 and litter warm in autumn, with a gentler shift across open ground. At
 close range, groups of ferns and low foliage pick up stronger copper
 tones in the same places as broadleaf crowns. The field is sampled at
 each root. Evergreens and
-bark keep their pigment. The map and the native view apply the
-seasonal ground palette before snow. The effect fades at the equator.
+bark keep their pigment. The native view applies the seasonal ground
+palette before snow. The effect fades at the equator.
 Short grass uses a height multiplier of 0.72 before regional scaling. A blade samples
 the sun at its raised height up to a horizontal displacement of one tuft
 width. This keeps the lit fringe close to the edge of a long shadow. The native generator orders broad tufts first, then
@@ -364,98 +360,24 @@ land margins, and moss also gathers around broken masonry.
 
 ## Wide views
 
-`LandscapeTransition` blends the two representations over a broad 250–500-cell
-span, with earlier simplification when a cell drops below three screen pixels.
-A continuous residency/dependency margin finishes the blend before native
-chunk budgets run out. Affordable closer views retain their exact native
-rendering, including grass and cloud shadow reception. The mix depends on scale, not the
-direction of zoom. The global handoff takes 0.24 seconds of frame time. Missing
-chunks never push the whole view back to the landscape: completed coverage
-stays underneath transparent gaps, and ready chunks reveal locally over 0.16
-seconds. Brief endpoint crossings retain the native working set for 0.25
-seconds to avoid repeated cancellation during wheel reversals.
+When navigating the streamed ocean, zooming out to 200 cells across fades
+gameplay directly into the nautical chart. Zooming back inside 188 cells
+restores the native scene. The 240 ms handoff keeps the two cameras aligned
+to the same world cells. Close chart sheets use the server's surveyed
+coast and elevation, four-cell plots of sand and planting density, and
+one-cell plans of paths, floors, walls and roofs. They skip sprite readback,
+individual tree stamps, furniture, crown shadows and walking-view stencils.
+The same chart covers exposed edges while a finer survey is in flight.
 
-In the overlap, `OverviewSurface` carries the existing authored terrain tiles
-into the landscape pass. Its readonly chunk images have
-a bounded 16 MiB cache keyed by atlas identity and all nine dependency revisions.
-This keeps coasts and soil aligned while small props fade with native detail.
-`OverviewArchitecture` separately integrates the authored paths, floors, fences
-and walls at one or two samples per cell. Nearest sampling preserves their
-footprints without adding masonry colour to the filtered terrain stencil.
-Its roof mask integrates the union of actual roof parts, including broken
-corners and rafters; roofs remain invisible. This mask controls snow shelter
-and directional roof shadows, with sixteen cells of padding for low sun.
-Procedural baselines supply unloaded structures; loaded chunks and map-summary
-edits override them, including deletions. Both images share a 32 MiB retained
-cache budget. Coarser maps keep their existing aggregate structure fields.
-Tree glyphs use the original artwork. At island scale, woodland becomes filled,
-stepped regions sampled on logical world cells. Three restrained foliage tones
-follow actual planting density, using the original tree paint's colour mean and tonal
-spread. There is no gradient-derived mound normal or rounded highlight band.
-Fixed sample locations and continuous colour moments avoid light-direction
-bucket changes. Projected stand shadows still follow the sun, and both surface
-passes use linear-light sun/sky radiance.
+Village snapshots stay in native detail while they fit the chunk budget.
+Larger finite worlds and the editor use the same chart, with a gradual blend
+based on screen scale and available chunks. Broad surveys summarize districts
+by wall, floor and road coverage.
 
-Regional crown summaries follow the actual seeded roots and depth order.
-`tools/art/crown_lod.gd` records majority-voted source addresses for eight- and
-sixteen-native-pixel blocks. Only opaque fitted crown ink votes. Map workers
-compose these immutable labels at one or two samples per logical cell. The material samples the static
-tree paint at these addresses, and their
-contrast gathers toward the current regional canopy pigment. There is no
-animated noise texture or additional scene/viewport for this representation.
-As individual tree glyphs fade, regional source crowns take over directly at
-full coverage. There is no separate near-distance fade through broad stand
-paint: that produced half-visible crown patterns around 260–340 cells wide,
-especially in smaller viewports. Broad stands take over only at the distant
-end of the summary range, when screen coverage or world width makes the crowns
-too small to read.
-The regional mix tapers through the warm and cold fringes, leaving the central
-temperate band unchanged. Summary shadows use each source's mean fitted crown height. The offline bake
-groups these into at most six stable heights, with each source
-within 15% of its representative height. Groups are fixed across camera movement
-and follow live sunlight, with the source camera projection removed. Close views
-retain full native volume shadows; the broad stand representation beyond the
-crown-summary range still uses a three-metre approximation.
-
-Crown labels include a height-derived offscreen margin covering the shader's
-minimum solar elevation in every direction. Root discovery includes canopy reach
-beyond that margin, including neighbouring procedural islands and received edits.
-Only the compact crown texture grows: terrain fields and native surfaces retain
-their existing bounds. A world-aligned UV transform preserves sample density and
-shadow positions across cached views. Close views request no additional crown
-labels unless the next overview is being prewarmed.
-
-Both full glyph and compact crown labels count toward the same 64 MiB retained
-lookup budget. Provisional maps keep their broad stand coverage until exact
-root summaries arrive. Geographic edits invalidate them normally; sunlight,
-snow and rain only update presentation inputs.
-The overlap also shares native water's authored pattern masks, world phase,
-seed and animation clock. Those details fade by screen scale into the quiet
-distant sea. Temporary native holes feather across six logical cells, with
-rounded diagonal junctions. Coarse tree lookups retain the original atlas addresses for visible
-samples, even while native uploads are pending; fully
-resident close views bypass the reveal mask entirely.
-Outside a finite map's data rectangle, one reused native water mesh carries
-the same live shadows and water material as ordinary chunks. That exterior is
-complete for reveal purposes and never waits for nonexistent chunk uploads.
-Infinite streamed worlds retain their normal native residency path.
-
-Bounded semantic maps use world-aligned sampling and mip levels. Sea colour moves from green-turquoise shelf water to blue offshore with
-measured depth. Short foam crests trace the wet sand. Shallow caustics and
-open-water glints use the same pixel phase across native chunks and the map.
-Ponds retain their greener substrate. Sun uniforms update the
-map without regenerating geography.
-
-The renderer retains completed maps during handoff, warms a 400-cell map and
-caches up to six completed maps within the 64 MiB tree-lookup and 32 MiB
-architecture retention budgets.
-A new view can publish provisional geographic coverage before painted detail.
-Close coverage shares the composed island and pond geometry; distant coverage
-uses regional fields. Small finite islands keep whole-island coverage. Shallow
-positive heights remain land after byte packing, and unknown procedural
-neighbours cannot create fake shoreline stencils. Provisional maps are tagged
-and never supply simulation cells.
-Hidden detail/reflection viewports stop rendering and release chunk demand.
+Chart workers read snapshots of terrain and objects. The renderer warms a
+400-cell sheet and retains up to six completed sheets with a combined 32 MiB
+limit on architectural data. Hidden detail and reflection viewports stop
+rendering once the chart takes over.
 
 ## Validation
 
@@ -463,7 +385,7 @@ Use the registered tests, with Forward+ for visual checks:
 
 ```sh
 python3 tools/validate.py --tests tree_asset_test overview_raster_test
-python3 tools/validate.py --visual-only --visual-tests tree_paint_render_test lightloom_game_test landscape_overview_test regional_canopy_render_test landscape_transition_test weather_render_test zoom_shadow_stability_test
+python3 tools/validate.py --visual-only --visual-tests tree_paint_render_test lightloom_game_test landscape_overview_test chart_zoom_test landscape_transition_test weather_render_test zoom_shadow_stability_test
 python3 tools/preview.py
 ```
 

@@ -24,11 +24,7 @@
     "object_surface_test",
     "overview_coverage_test",
     "overview_raster_test",
-    "overview_climate_test",
-    "overview_surface_test",
     "overview_architecture_test",
-    "overview_tree_lookup_test",
-    "overview_crown_test",
     "overview_worker_test",
     "presentation_state_test",
     "protocol_test",
@@ -131,11 +127,6 @@
       "name": "landscape_overview_test",
       "resolution": "1280x800",
       "timeout_seconds": 360
-    },
-    {
-      "name": "regional_canopy_render_test",
-      "resolution": "960x600",
-      "timeout_seconds": 240
     },
     {
       "name": "lightloom_game_test",

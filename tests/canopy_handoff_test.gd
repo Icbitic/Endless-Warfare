@@ -81,53 +81,16 @@ func _run() -> void:
 	renderer.set_animation_time(0.0)
 	renderer.bind_world(IslandFixture.survey().world)
 	await settle()
-	check(renderer.overview_weight==1.0,"comparison exercises the user's landscape-only scale")
-	var material = renderer._overview._material
-	var current: float = material.get_shader_parameter("individual_trees")
-	check(current==0.0,"the noisy intermediate tree layer is already gone at the problem scale")
-	# The distant view has already released the native tree lookup. Compare the
-	# same active crown addresses in full source pigment and in map pigment.
-	renderer.set_process(false)
-	var contrast: float = RenderingServer.shader_get_parameter_default(material.shader.get_rid(), "distant_crown_contrast")
-	material.set_shader_parameter("distant_crown_contrast",1.0)
-	var before = await capture("before")
-	material.set_shader_parameter("distant_crown_contrast",contrast)
-	var after = await capture("after")
-	var tex: Texture2D = material.get_shader_parameter("crown_summary")
-	var labels = tex.get_image()
-	var mapping: Vector4 = material.get_shader_parameter("crown_summary_uv")
-	var cover: Rect2i = renderer._overview._cover
-	var inverse = renderer.get_global_transform_with_canvas().affine_inverse()
-	var bounds = Rect2i(Vector2i.ZERO,labels.get_size())
-	var changes = [0,0]
-	var samples = 0
-	var step = Vector2(inverse.basis_xform(Vector2(2,0))) / WorldTypes.CELL_SIZE / Vector2(cover.size) * Vector2(mapping.x,mapping.y)
-	for y in range(4,view.size.y-4,2):
-		for x in range(4,view.size.x-4,2):
-			var point = (inverse*Vector2(x+0.5,y+0.5))/WorldTypes.CELL_SIZE
-			var uv = (point-Vector2(cover.position))/Vector2(cover.size) * Vector2(mapping.x,mapping.y) + Vector2(mapping.z,mapping.w)
-			var a = Vector2i(uv * Vector2(labels.get_size()))
-			var b = Vector2i((uv+step) * Vector2(labels.get_size()))
-			if not bounds.has_point(a) or not bounds.has_point(b): continue
-			var first = labels.get_pixelv(a)
-			var second = labels.get_pixelv(b)
-			if first.a < .5 or second.a < .5 or first.b != second.b: continue
-			for index in range(2):
-				var image = before if index==0 else after
-				var left = image.get_pixel(x,y)
-				var right = image.get_pixel(x+2,y)
-				changes[index] += int(absf(left.r-right.r)+absf(left.g-right.g)+absf(left.b-right.b)>0.18)
-			samples += 1
-	check(samples>1000 and changes[0]>50,"comparison includes detailed crown interiors")
-	check(changes[1]<changes[0]*0.35,"map pigment removes most isolated high-contrast pixels inside forest crowns")
+	check(renderer.overview_weight==1.0,"comparison runs at full chart weight")
+	var after = await capture("chart")
 	var builds = renderer._overview.builds
-	renderer.set_process(true)
+	check(not renderer._foliage_pass.visible,"the chart stands alone at wide zoom")
 	renderer.sun_slope = Vector2(0.7,0.8)
 	renderer.sun_color = Color("ffd09b")
 	renderer.sun_energy = 0.65
 	await settle()
 	var warm = await capture("warm-opposite-sun")
-	check(warm.get_data()!=after.get_data(),"coherent canopy still follows live sun colour and direction")
+	check(warm.get_data()!=after.get_data(),"chart responds to live sun colour and direction")
 	check(renderer._overview.builds==builds,"lighting changes do not rebuild geography")
 	renderer.sun_energy = 0.0
 	renderer.ambient_fill = 0.0
@@ -135,10 +98,7 @@ func _run() -> void:
 	var dark = await capture("no-light")
 	check(dark.get_pixel(800,500).r<0.01,"canopy obeys zero sun and ambient")
 	var levels = await _canopy_levels()
-	var report = {"failures":failures,"canopy_luma":levels,"width":width,"native_ink_contrast":1.0,"map_ink_contrast":contrast,"tree_weight":current,
-		"interior_samples":samples,"high_contrast_pairs_before":changes[0],"high_contrast_pairs_after":changes[1],
-		"cell_pixels":WorldTypes.CELL_PIXELS,"canopy_low":material.get_shader_parameter("canopy_low"),
-		"canopy_high":material.get_shader_parameter("canopy_high"),"canopy_high_fraction":material.get_shader_parameter("canopy_high_fraction")}
+	var report = {"failures":failures,"canopy_luma":levels,"width":width}
 	FileAccess.open(directory.path_join("qa.json"),FileAccess.WRITE).store_string(JSON.stringify(report,"\t")+"\n")
 	print("CANOPY_HANDOFF_RESULT: ","PASS" if failures==0 else "FAIL"," ",JSON.stringify(report))
 	quit(int(failures>0))

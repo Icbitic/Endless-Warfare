@@ -826,8 +826,8 @@
       "sha256": "3a42d7fbd90d752026dc0e03a42b369662bfbf894def956a1af4566b5f30289d"
     },
     "asset/vegetation/mesh-catalog.res": {
-      "inputs": "bb48a54c87ab3afd4866f59405df23199c14b3362b886c659f3cf15cc6e7bea2",
-      "sha256": "9d32475a572c95200aaf65ff3ef84fa82a04cc644611f3efb637e4e2226b08ec"
+      "inputs": "396cfefd7f69c6115031afb8272208474d611fef7d7914758611d8fcb7d6b000",
+      "sha256": "6f9dd6a89d6d26077c258289a426bbaabd608d68d78383bd5bb699c9e5bb8092"
     }
   }
 }

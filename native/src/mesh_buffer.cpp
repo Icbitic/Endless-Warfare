@@ -1,7 +1,6 @@
 #include "extension.hpp"
 #include "coordinate_hash.hpp"
 #include "content_rules.hpp"
-#include <godot_cpp/classes/image.hpp>
 #include <godot_cpp/classes/mesh.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/packed_vector2_array.hpp>
@@ -33,8 +32,6 @@ void ChunkMeshBuffer::_bind_methods() {
                                 &ChunkMeshBuffer::tree_shadow_instances);
     ClassDB::bind_static_method("ChunkMeshBuffer", D_METHOD("facing_triangles", "surface", "toward", "cutoff"),
                                 &ChunkMeshBuffer::facing_triangles);
-    ClassDB::bind_static_method("ChunkMeshBuffer", D_METHOD("overview_surface", "chunks", "coords", "finite_size", "materials",
-                                "regions", "ink", "mask", "water", "grass"), &ChunkMeshBuffer::overview_surface);
     ClassDB::bind_method(D_METHOD("configure", "size"), &ChunkMeshBuffer::configure);
     ClassDB::bind_method(D_METHOD("quad", "rect", "texture_rect", "animation", "full_region"),
                          &ChunkMeshBuffer::quad, DEFVAL(Vector4()), DEFVAL(Rect2()));
@@ -254,67 +251,11 @@ PackedFloat32Array ChunkMeshBuffer::grass_instances(Vector2i origin, int64_t see
     return buffer;
 }
 
-// Keep the map and the near mesh on the same variant, even at negative coordinates.
 static int terrain_variant(int x, int y, int count) {
     if (count == 1) return 0;
     int64_t value = (int64_t(x) ^ (int64_t(y) * 65537)) & 0x7fffffff;
     for (int i = 0; i < 2; ++i) value = ((value ^ (value >> 16)) * 0x45d9f3b) & 0x7fffffff;
     return int((value ^ (value >> 16)) % count);
-}
-
-// Classify the 34x34 neighbourhood once. Finite islands omit chunks of
-// open sea. A missing chunk in a streamed world is still unknown.
-Array ChunkMeshBuffer::overview_surface(const Dictionary &chunks, Vector2i coords, int64_t finite_size,
-        const PackedByteArray &materials, const Dictionary &regions, const Ref<Image> &ink,
-        const Ref<Image> &mask, Color water, Color grass) {
-    ERR_FAIL_COND_V(ink.is_null() || mask.is_null() || ink->get_size() != mask->get_size(), {});
-    constexpr int pond_id = 1; // WorldTypes.WaterBody.POND
-    std::array<int, 34 * 34> field;
-    field.fill(-1);
-    const Vector2i origin = coords * 32;
-    PackedByteArray bodies;
-    for (int cy = -1; cy <= 1; ++cy) for (int cx = -1; cx <= 1; ++cx) {
-        const Dictionary chunk = chunks.get(coords + Vector2i(cx, cy), Dictionary());
-        if (chunk.is_empty() && finite_size <= 0) continue;
-        const PackedInt32Array tiles = chunk.get("terrain", PackedInt32Array());
-        ERR_FAIL_COND_V(!chunk.is_empty() && tiles.size() != 1024, {});
-        if (!cx && !cy) bodies = chunk.get("water_bodies", PackedByteArray());
-        const int left = std::max(-1, cx * 32), right = std::min(33, cx * 32 + 32);
-        const int top = std::max(-1, cy * 32), bottom = std::min(33, cy * 32 + 32);
-        for (int y = top; y < bottom; ++y) for (int x = left; x < right; ++x) {
-            const Vector2i p = origin + Vector2i(x, y);
-            if (finite_size > 0 && (p.x < 0 || p.y < 0 || p.x >= finite_size || p.y >= finite_size)) continue;
-            const int tile = tiles.is_empty() ? int(ew::Tile::WATER) : tiles[(y - cy * 32) * 32 + x - cx * 32];
-            if (tile >= 0) field[(y + 1) * 34 + x + 1] = tile < materials.size() ? materials[tile] : 0;
-        }
-    }
-    ERR_FAIL_COND_V(!bodies.is_empty() && bodies.size() != 1024, {});
-
-    // Sample four quadrants of the authored 8px tile. Tiles straddle cell
-    // centres, so the pond flag comes from the destination, not the NW corner.
-    auto colour = Image::create_empty(64, 64, false, Image::FORMAT_RGBA8);
-    auto channels = Image::create_empty(64, 64, false, Image::FORMAT_RGBA8);
-    for (int y = 0; y < 33; ++y) for (int x = 0; x < 33; ++x) {
-        const int i = y * 34 + x;
-        const int nw = field[i], ne = field[i + 1], sw = field[i + 34], se = field[i + 35];
-        if (nw < 0 || ne < 0 || sw < 0 || se < 0) continue;
-        const int key = nw | (ne << 3) | (sw << 6) | (se << 9);
-        const Array options = regions[key];
-        ERR_FAIL_COND_V(options.is_empty(), {});
-        const Rect2 region = options[terrain_variant(origin.x + x - 1, origin.y + y - 1, options.size())];
-        for (int dy = 0; dy < 2; ++dy) for (int dx = 0; dx < 2; ++dx) {
-            const int u = 2 * x + dx - 1, v = 2 * y + dy - 1;
-            if (u < 0 || u >= 64 || v < 0 || v >= 64) continue;
-            const int sx = int(region.position.x) + 4 * dx + 2, sy = int(region.position.y) + 4 * dy + 2;
-            const Color paint = ink->get_pixel(sx, sy), weights = mask->get_pixel(sx, sy);
-            const bool wet = paint.is_equal_approx(water);
-            const bool pond = wet && !bodies.is_empty() && bodies[(v / 2) * 32 + u / 2] == pond_id;
-            const bool habitat = (weights.r > .5 || weights.g > .1) && weights.a < .01;
-            colour->set_pixel(u, v, weights.r > .5 ? grass : paint);
-            channels->set_pixel(u, v, Color(wet, pond, habitat, 1));
-        }
-    }
-    return Array::make(colour->get_data(), channels->get_data());
 }
 
 Array ChunkMeshBuffer::terrain(const PackedInt32Array &tiles, const PackedByteArray &profiles,

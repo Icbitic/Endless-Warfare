@@ -135,9 +135,9 @@ uniform sampler2D deep : filter_linear,repeat_disable;
 void fragment() {
 	vec2 point = floor(UV*256.0)+vec2(0.5);
 	vec2 uv = (point/8.0+vec2(1.0))/34.0;
-	float ice = step(0.0,water_ice_grid(ramp,uv,point,8.0,false));
-	float wrapped = step(0.0,water_ice_grid(ramp,uv,point+vec2(65536.0),8.0,false));
-	float ocean = step(0.0,water_ice_grid(deep,uv,point,8.0,false));
+	float ice = step(0.0,water_ice_grid(ramp,uv,point));
+	float wrapped = step(0.0,water_ice_grid(ramp,uv,point+vec2(65536.0)));
+	float ocean = step(0.0,water_ice_grid(deep,uv,point));
 	COLOR = vec4(ice,abs(ice-wrapped),ocean,1.0);
 }
 """,Vector2i(256,256),{"ramp":ImageTexture.create_from_image(ramp),"deep":ImageTexture.create_from_image(deep)},"ice-field-data")
@@ -186,26 +186,21 @@ void fragment() {
 func ice_pack_samples() -> Dictionary:
 	var native = Image.create(1,1,false,Image.FORMAT_RGBAF)
 	native.fill(Color(1,0,0,0))
-	var overview = Image.create(1,1,false,Image.FORMAT_RGBAF)
-	overview.fill(Color(0,0,0,0.25))
 	var data = await probe_ice("""
 uniform sampler2D native : filter_nearest,repeat_disable;
-uniform sampler2D overview : filter_nearest,repeat_disable;
 void fragment() {
 	vec2 point = (floor(UV*512.0)+vec2(0.5))*8.0-vec2(2048.0);
-	float ice = step(0.0,water_ice_grid(native,UV,point,8.0,false));
-	float wrapped = step(0.0,water_ice_grid(native,UV,point+vec2(65536.0),8.0,false));
-	float far_ice = step(0.0,water_ice_grid(overview,UV,point,8.0,true));
-	COLOR = vec4(ice,abs(ice-wrapped),abs(ice-far_ice),1.0);
+	float ice = step(0.0,water_ice_grid(native,UV,point));
+	float wrapped = step(0.0,water_ice_grid(native,UV,point+vec2(65536.0)));
+	COLOR = vec4(ice,abs(ice-wrapped),0.0,1.0);
 }
-""",Vector2i(512,512),{"native":ImageTexture.create_from_image(native),"overview":ImageTexture.create_from_image(overview),
+""",Vector2i(512,512),{"native":ImageTexture.create_from_image(native),
 		"geographic_climate":true,"climate_sea_ice":0.72},"polar-ice-field")
-	var result = {"samples":512*512,"phase_mismatches":0,"overview_mismatches":0,"frozen":0}
+	var result = {"samples":512*512,"phase_mismatches":0,"frozen":0}
 	for y in range(512):
 		for x in range(512):
 			var ink = data.get_pixel(x,y)
 			result.phase_mismatches += int(ink.g>0.0)
-			result.overview_mismatches += int(ink.b>0.0)
 			result.frozen += int(ink.r>0.5)
 	return result
 
@@ -264,8 +259,8 @@ void fragment() {
 	vec2 point = floor(UV*vec2(8.0,256.0))+vec2(252.5,0.5);
 	vec2 a = (point/8.0+vec2(1.0))/34.0;
 	vec2 b = ((point-vec2(256.0,0.0))/8.0+vec2(1.0))/34.0;
-	float left = water_ice_grid(first,a,point,8.0,false);
-	float right = water_ice_grid(second,b,point,8.0,false);
+	float left = water_ice_grid(first,a,point);
+	float right = water_ice_grid(second,b,point);
 	COLOR = vec4(abs(step(0.0,left)-step(0.0,right)),abs(left-right)/8.0,step(0.0,left),1.0);
 }
 """,Vector2i(8,256),{"first":textures[0],"second":textures[1]},"ice-chunk-seam")
@@ -345,7 +340,7 @@ func _run() -> void:
 	check(span.bounds == 0 and span.errors == 0 and span.frozen > 100 and span.frozen < 65436,
 		"open sea and all rounded ice rims agree with the full four-corner field at partial freeze")
 	var pack = await ice_pack_samples()
-	check(pack.phase_mismatches==0 and pack.overview_mismatches==0,"polar pack ice closes across the world phase and agrees between native and overview depths")
+	check(pack.phase_mismatches==0,"polar pack ice closes across the world phase")
 	check(pack.frozen>100 and pack.frozen<pack.samples-100,"polar pack contains both connected ice and open water")
 	var corners = await ice_corner_samples()
 	check(corners.mismatches == 0,"all sixteen ice masks match the eight-pixel grid with rounded exposed corners and filled joins")

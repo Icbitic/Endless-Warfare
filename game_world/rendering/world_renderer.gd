@@ -12,6 +12,7 @@ var weather = preload("res://game_world/rendering/world_weather.gd").new()
 @export_range(1, 4) var max_worker_jobs: int = 2
 @export var frame_budget_usec: int = 2000
 @export var overview_enabled: bool = true
+var editing_terrain = false
 var overview_active = false
 var overview_presented = false
 var overview_weight = 0.0
@@ -22,7 +23,6 @@ var _destination_interest = ChunkInterest.new()
 var _destination_focus = Vector2i.ZERO
 var _destination_since_usec = 0
 const DETAIL_RELEASE_USEC = 1000000
-var tree_detail = 40
 var _overview: LandscapeOverview
 @export_range(0,3,1) var leaf_litter_level: int = 2:
 	set(value):
@@ -238,16 +238,6 @@ func set_animation_time(seconds: float = -1.0) -> void:
 	set_presentation_parameter("animation_time", seconds)
 	set_presentation_parameter("prop_motion_time", seconds)
 
-func set_foliage_interactors(values: Array[Vector4]) -> void:
-	# Map-local native pixels, radius and strength. Future pawn presenters can
-	# update this bounded GPU input without modifying cells or rebuilding grass.
-	var bounded: Array[Vector4] = []
-	for value in values.slice(0, 16):
-		bounded.append(Vector4(value.x, value.y, maxf(value.z, 0.01), clampf(value.w, 0.0, 1.0)))
-	set_presentation_parameter("interactor_count", bounded.size())
-	bounded.resize(16)
-	set_presentation_parameter("interactors", bounded)
-
 func chart_progress() -> float:
 	return _overview.chart_progress()
 
@@ -273,7 +263,6 @@ func bind_world(value: WorldData, chart_dir: String = "") -> void:
 	set_presentation_parameter("meadow_seed", float(world.world_seed & 65535))
 	set_presentation_parameter("mud_seed", float(world.world_seed & 65535))
 	set_presentation_parameter("water_seed", float(world.world_seed & 65535))
-	set_foliage_interactors([])
 	if _visuals == null or _visuals.registry_fingerprint != world.content.fingerprint():
 		_visuals = TileVisuals.new(world.content)
 		_set_animation_textures()
@@ -362,7 +351,10 @@ func _process(delta: float) -> void:
 	# Keep relighting the previous native view during a pending handoff. Do
 	# not allocate a continent-sized 3D target just to bridge an overview job.
 	_foliage_pass.visible = not overview_active or (overview_weight < 1.0 or not _overview.has_coverage(visible_cell_rect())) and _foliage_pass.has_native_view()
-	if not overview_active or not _foliage_pass.visible:
+	# Follow a normal wheel step with the resident meshes throughout the
+	# fade. A long jump must never allocate a map-sized native target.
+	if (not overview_active or not _foliage_pass.visible
+			or world.is_streamed() and view_width_cells() <= LandscapeTransition.CHART_ENTER * 1.2 and _detail_gap_count() == 0):
 		_foliage_pass.sync_camera()
 	else:
 		_foliage_pass.hold_native_view()
@@ -437,17 +429,18 @@ func terrain_interest() -> ChunkInterest:
 	if not overview_active or not world or not world.is_streamed():
 		_destination_since_usec = 0
 		return interest
+	# Measure the pause in cells. A pan can spend over 120 ms in one chunk.
 	# A paused map destination warms one chunk and its data halo, never its
 	# meshes or the whole wide view. Keep network slots free for zoom-in's
 	# visible dependencies rather than queuing a large speculative ring.
-	var focus = WorldData.chunk_at(view_center_cell())
+	var focus = view_center_cell()
 	var now = Time.get_ticks_usec()
 	if _destination_since_usec == 0 or focus != _destination_focus:
 		_destination_focus = focus
 		_destination_since_usec = now
 		_destination_interest.reset()
 	if now-_destination_since_usec >= DESTINATION_PAUSE_USEC:
-		_destination_interest.update(Rect2i(focus*WorldTypes.CHUNK_SIZE,Vector2i.ONE*WorldTypes.CHUNK_SIZE),world,1,9)
+		_destination_interest.update(Rect2i(WorldData.chunk_at(focus)*WorldTypes.CHUNK_SIZE,Vector2i.ONE*WorldTypes.CHUNK_SIZE),world,1,9)
 	return _destination_interest
 
 func set_origin(value: Vector2i) -> void:
@@ -538,7 +531,7 @@ func stats() -> Dictionary:
 		"overview_presented":overview_presented,
 		"overview_weight":overview_weight,"overview_target":_overview_target,
 		"built": meshes_built, "discarded": discarded_jobs, "frame_usec": last_work_usec,
-		"mode": "transition" if overview_weight > 0.0 and overview_weight < 1.0 else ("landscape" if overview_active else "detail"), "tree_detail": tree_detail, "overview": _overview.stats()}
+		"mode": "transition" if overview_weight > 0.0 and overview_weight < 1.0 else ("landscape" if overview_active else "detail"), "overview": _overview.stats()}
 
 func _update_overview_mode() -> void:
 	var cell_pixels = get_global_transform_with_canvas().x.length() * WorldTypes.CELL_SIZE
@@ -555,13 +548,18 @@ func _update_overview_mode() -> void:
 	if world:
 		fits = ChunkInterest.coverage_fits(visible_cell_rect(),world,budget,TerrainStream.MAX_DESIRED)
 	var span = get_viewport_rect().size / maxf(cell_pixels, 0.00001)
-	_overview_target = LandscapeTransition.weight(cell_pixels, span, budget, TerrainStream.MAX_DESIRED, width) if overview_enabled else 0.0
-	if overview_enabled and not fits: _overview_target = 1.0
+	if not overview_enabled:
+		_overview_target = 0.0
+	elif not fits:
+		_overview_target = 1.0
+	elif world and not world.is_ocean() and world.map_size <= 128:
+		_overview_target = 0.0
+	elif world and world.is_streamed() and not editing_terrain:
+		_overview_target = LandscapeTransition.streamed_weight(width,overview_active)
+	else:
+		_overview_target = LandscapeTransition.weight(cell_pixels, span, budget, TerrainStream.MAX_DESIRED, width)
 	overview_active = _overview_target >= 1.0
-	# Artwork resolution stays at the original 40px. Zoom only controls whether
-	# individual trees or the distant woodland field are visible.
-	tree_detail = 0 if width >= LandscapeTransition.TREE_HANDOFF_END else LightloomTreeGeometry.DISPLAY_NATIVE_SIDE
-	if _overview: _overview.individual_trees = width < LandscapeTransition.TREE_HANDOFF_END
+	if world: world.pages.map_only = overview_active
 
 func _detail_gap_count() -> int:
 	if not world: return 0

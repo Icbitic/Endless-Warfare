@@ -2,12 +2,16 @@ extends Node2D
 
 # Composition boundary for world views. Construction goes to the simulation server.
 var session: GameSession
-var is_pen_down: bool = false
+var is_pen_down: bool = false:
+	set(value):
+		is_pen_down = value
+		if renderer: renderer.editing_terrain = value
 var pen_tile: int = WorldTypes.Tile.LAND
 var _loading: Label
 @onready var renderer: WorldRenderer = $Renderer
 
 func _ready() -> void:
+	renderer.editing_terrain = is_pen_down
 	var overlay = CanvasLayer.new()
 	add_child(overlay)
 	_loading = Label.new()

@@ -406,7 +406,6 @@ func install(coords: Vector2i, ground: Array, foliage: Dictionary, plants: Array
 			material.set_shader_parameter("island_ground_available", true)
 			material.set_shader_parameter("island_pigments", island_ground.palette)
 			material.set_shader_parameter("island_ground_origin", Vector2(holder.position.x, holder.position.z / FoliageChunkBuilder.GROUND_SCALE))
-	chunk_grass.set_shader_parameter("map_origin", _render_origin)
 	chunk_grass.set_shader_parameter("contact_field", contact_texture)
 	chunk_grass.set_shader_parameter("contact_origin", Vector2(holder.position.x, holder.position.z / FoliageChunkBuilder.GROUND_SCALE))
 	var grass = _instances(grass_mesh, foliage.grass, chunk_grass)
@@ -827,8 +826,6 @@ func _sync_cloud_shade() -> void:
 
 func _sync_contact_origin(entry: Dictionary) -> void:
 	var point: Vector3 = entry.node.position
-	# Only the grass interactor compares positions in the unshifted map.
-	entry.grass_material.set_shader_parameter("map_origin", _render_origin)
 	entry.grass_material.set_shader_parameter("contact_origin", Vector2(point.x, point.z / FoliageChunkBuilder.GROUND_SCALE))
 	for material in [entry.terrain_material, entry.grass_material]:
 		material.set_shader_parameter("island_ground_origin", Vector2(point.x, point.z / FoliageChunkBuilder.GROUND_SCALE))
@@ -1109,7 +1106,7 @@ static func _raster_axis(focus: float, crop: float, cell: int, zoom: float) -> f
 	var base := cell * WorldTypes.CELL_SIZE
 	return (base + crop) * zoom - roundf((base + focus) * zoom)
 
-func _set_display_rect(rect: Rect2) -> void:
+func _set_display_rect(rect: Rect2, feather_crop := false) -> void:
 	var pitch: float = _art_stride / WorldTypes.PIXELS_PER_UNIT
 	display.transform = Transform2D(0.0, rect.position).scaled_local(Vector2.ONE * pitch)
 	var stretch := get_viewport().get_stretch_transform()
@@ -1135,11 +1132,13 @@ func _set_display_rect(rect: Rect2) -> void:
 		factor = view.get_scale()
 	var span := Vector2.ONE / (factor * pitch)
 	_output_material.set_shader_parameter("raster", Vector4(start.x, start.y, span.x, span.y))
+	_output_material.set_shader_parameter("feather_crop",feather_crop)
 
 func hold_native_view() -> void:
 	set_parameter("ground_extent", Vector2.ONE * 0.5)
 	_sync_tree_paint(_last_rect)
-	_set_display_rect(_last_rect)
+	var frame = get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	_set_display_rect(_last_rect,camera_relative and not covers_native_rect(frame))
 
 func output_visible() -> bool:
 	return display.visible

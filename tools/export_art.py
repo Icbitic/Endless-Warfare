@@ -23,7 +23,7 @@ MESH = 'asset/vegetation/mesh-catalog.res'
 TERRAIN = 'asset/terrain/temperate-atlas.res'
 TERRAIN_SCRIPT = 'core/rendering/temperate_terrain_atlas.gd'
 MESH_SOURCES = (
-    'tools/art/prepare.gd', 'tools/art/mesh_resources.gd', 'tools/art/crown_lod.gd',
+    'tools/art/prepare.gd', 'tools/art/mesh_resources.gd',
     'core/world/world_types.gd', 'core/generation/world_climate.gd', 'core/world/settlement_art.gd',
     'core/rendering/mesh_object_catalog.gd', 'core/rendering/native_pixel_geometry.gd',
     'core/rendering/sprite_shadow.gd',

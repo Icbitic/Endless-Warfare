@@ -38,7 +38,6 @@ func check_shoreline() -> void:
 		job.bounds = area
 		job.streamed = true
 		job.stride = step
-		job.seed_value = 18
 		job.preview_only = true
 		var snapshot = RegionFixture.new(18)
 		if step >= 16: job.depths = snapshot.fetch(Vector3i.ZERO)
@@ -236,7 +235,6 @@ func run() -> void:
 	job.stride = 1
 	job.streamed = true
 	job.preview_only = true
-	job.seed_value = 99
 	check(pages.collect(area, 1, job.pages), "snapshot covers the entire view")
 	job.build()
 	var soundings = RenderKernel.new().map_fields(area,1,job.pages).heights

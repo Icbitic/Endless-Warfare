@@ -50,9 +50,8 @@ shadows. The reflection pass also uses stationary vegetation. Waves and
 clouds have their own motion.
 
 At low sun, shadowed patches of meadow in the open pick up a cooler sky
-colour. Ground sheltered under the crowns retains the deeper shade. Both
-the meadow and the landscape view use this palette, separately from the
-coverage of each shadow pixel.
+colour. Ground sheltered under the crowns retains the deeper shade. The
+native meadow shader applies this palette independently of shadow coverage.
 
 ## Lighting and stability
 
@@ -83,7 +82,7 @@ have distinct depth priorities, so two overlapping blades cannot swap
 places when the camera changes its near and far planes.
 
 The native viewport keeps its center steady as its bounds expand during a
-centered zoom. Wide views match the shadow spacing to the detail raster.
+centered zoom. Shadow spacing follows the native detail raster.
 Broad coverage changes preserve geographic maps until replacements are ready.
 Water reflections use a separate camera and a bounded shared field. Its camera
 renders when visible shoreline water or rain puddles can use the result.

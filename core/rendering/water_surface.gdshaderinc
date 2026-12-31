@@ -72,7 +72,7 @@ vec3 water_surface(vec2 point, vec2 field_uv, vec2 shore_bend, vec3 ground, floa
 	float ice = 0.0;
 	float ice_edge = -8.0;
 	if (!water_debug && ((weather_ice > 0.00001 && depth < 12.0) || (geographic_climate && climate_sea_ice > 0.00001))) {
-		ice_edge = water_ice_grid(water_field,field_uv,point+vec2(0.25),8.0,false);
+		ice_edge = water_ice_grid(water_field,field_uv,point+vec2(0.25));
 		ice = step(0.0,ice_edge);
 	}
 	vec2 seed = vec2(mod(water_seed, 251.0), mod(floor(water_seed / 251.0), 241.0)) / 256.0;

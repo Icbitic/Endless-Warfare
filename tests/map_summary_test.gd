@@ -29,6 +29,13 @@ func _initialize() -> void:
 	stream.receive({"type":"result","id":second.id,"ok":true,"value":{
 		"bounds":bounds,"revision":"stable","records":[[0,0,2,WorldTypes.Tile.CLEAN_FLOOR]],"complete":true}})
 	assert(world.map_summary.records.size() == 8 and stream.has_coverage(Rect2i(-20,-20,40,40)))
+	var original = world.map_summary.bounds
+	var shifted = original.grow(128)
+	var revision = world.map_summary.revision
+	assert(not world.map_summary.install(shifted,world.map_summary.records.duplicate(),"moved"))
+	assert(world.map_summary.revision == revision and stream.has_coverage(shifted) and world.map_summary.token == "moved",
+		"panning over the same edits advances coverage without discarding cached charts")
+	world.map_summary.install(original,world.map_summary.records,"stable")
 	world.install_chunk(Vector2i(-1,-1),WorldChunkData.new())
 	world.unload_chunk(Vector2i(-1,-1))
 	assert(world.chunks.is_empty() and world.map_summary.records.size() == 8,"Terrain eviction retains authoritative map edits")

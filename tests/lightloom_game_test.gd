@@ -200,12 +200,11 @@ func _run() -> void:
 	var shadow_id: int = shape.shadow.get_instance_id()
 	var fixed_paint: Array[PackedByteArray] = []
 	for entry in library.lightloom_entries: fixed_paint.append(entry.bundle.material.get_shader_parameter("tree_art").get_image().get_data())
-	for width in [100, 200, 339, 340, 350, 500]:
+	for width in [100, 188, 199, 200, 210, 500]:
 		var zoom = float(view.size.x) / (width * 8.0)
 		renderer.scale = Vector2.ONE * zoom
 		renderer.position = Vector2(view.size) * 0.5 - Vector2(164, 256) * 8.0 * zoom
 		renderer._update_visible_chunks()
-		check(renderer.tree_detail == (40 if width < 340 else 0), "zoom preserves original resolution until the documented 340-cell tree handoff")
 		for index in range(library.lightloom_entries.size()):
 			check(library.lightloom_entries[index].bundle.material.get_shader_parameter("tree_art").get_image().get_data() == fixed_paint[index],
 				"zoom cannot replace or reprocess any tree's original artwork")
@@ -215,7 +214,7 @@ func _run() -> void:
 		"grouped_roots": grouped, "matching_pairs": same_crown, "nearby_pairs": close_pairs,
 		"shapes_used": appearances.keys(), "sun_poses": saved.size() + 3,
 		"single_tree_paint": true, "stability": true, "geometry_rebuilt": false,
-		"tree_canvases": library.lightloom_entries.map(func(entry): return entry.bundle.manifest.native_size), "adaptive_tree_resolution": false, "individual_tree_cutoff_cells": 340,
+		"tree_canvases": library.lightloom_entries.map(func(entry): return entry.bundle.manifest.native_size), "adaptive_tree_resolution": false,
 		"fixed_artwork_across_zoom": true, "cell_native": WorldTypes.CELL_PIXELS, "native_pixel_basis": LightloomTreeGeometry.DISPLAY_SCALE,
 		"overworld_radiance": true, "ambient_shared": true, "failures": failures}
 	FileAccess.open(directory.path_join("qa.json"), FileAccess.WRITE).store_string(JSON.stringify(report, "\t") + "\n")

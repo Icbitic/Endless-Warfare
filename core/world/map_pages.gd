@@ -36,6 +36,7 @@ var _cache = {}
 var _bytes = 0
 var _pending = {}
 var _waiting = {}
+var map_only = false
 var _credits = 5.0
 var _last = 0
 var _pause_until = 0
@@ -188,7 +189,10 @@ func fetch(address: Vector3i, speculative: bool = false, survey: bool = false) -
 	if _waiting.has(address): return null
 	if not network or not network.ready_for_commands or now < _pause_until: return null
 	if _pending.size() >= (1 if speculative else (SURVEY_PENDING if survey else MAX_PENDING)): return null
-	_credits = minf(MAX_PENDING, _credits + (now-_last)*0.036)
+	# Borrow the unused terrain-stream allowance only for visible island
+	# pages. Keep speculative requests and the global survey at normal pace.
+	var rate = 0.096 if map_only and address.z == 1 and not speculative else 0.036
+	_credits = minf(MAX_PENDING, _credits + (now-_last)*rate)
 	_last = now
 	if _credits < (2.0 if survey else 1.0): return null
 	request_count += 1

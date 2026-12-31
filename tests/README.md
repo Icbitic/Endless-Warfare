@@ -41,9 +41,8 @@ positions allow a rounding difference of up to 1e-12 world units. Architecture
 checks also cover typed presentation inputs, atomic map paging, stale replies,
 rendered edits after terrain eviction, scheduled activity and live TLS map reads.
 
-`overview_climate_test` compares overview habitat against the native world's
-ground fields while changing latitude, climate seed and enablement without
-changing chunk identities. `overview_surface_test` protects habitat receivers
-and masonry masks. `regional_canopy_render_test` checks that regional ground
-palette inputs change rendered pixels through the public presentation route
-without rebuilding geography.
+`overview_raster_test` compares the native chart against a reference at six
+sample spacings. `overview_architecture_test` checks building plans, district
+coverage and erased buildings. `chart_zoom_test` checks coastal continuity
+during stalled drags and zoom reversals. `landscape_transition_test` checks
+the blend between native play and the chart.

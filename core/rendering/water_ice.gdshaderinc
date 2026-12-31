@@ -102,27 +102,27 @@ float water_frozen_at_depth(vec2 point, float depth) {
 	return step(0.0,water_freeze_level(point,depth));
 }
 
-float water_ice_depth(vec4 field, bool overview) {
-	return overview ? max(0.0,(0.5-field.a)*512.0) : field.r*field.r*128.0;
+float water_ice_depth(vec4 field) {
+	return field.r*field.r*128.0;
 }
 
-float water_ice_grid(sampler2D field, vec2 uv, vec2 point, float texel_native, bool overview) {
+float water_ice_grid(sampler2D field, vec2 uv, vec2 point) {
 	if (weather_ice <= 0.00001 && (!geographic_climate || climate_sea_ice <= 0.00001)) { return -8.0; }
 	vec2 pixel = weather_texel_centre(point);
 	// Same half-cell display grid as the terrain's connected corner masks.
 	// Both renderers sample depths at world cell centres, never at the moving
 	// contour. The four nodes fit the existing one-cell chunk halo.
 	vec2 anchor = floor((pixel-vec2(4.0))/8.0)*8.0+vec2(4.0);
-	vec2 scale = vec2(textureSize(field,0))*texel_native;
+	vec2 scale = vec2(textureSize(field,0))*8.0;
 	vec2 origin = uv+(anchor-point)/scale;
 	vec2 step_uv = vec2(8.0)/scale;
 	float pack = water_ice_pack_span(anchor);
 	if (pack > 0.0) { return pack; }
 	vec4 depth = vec4(
-		water_ice_depth(texture(field,origin),overview),
-		water_ice_depth(texture(field,origin+vec2(step_uv.x,0.0)),overview),
-		water_ice_depth(texture(field,origin+vec2(0.0,step_uv.y)),overview),
-		water_ice_depth(texture(field,origin+step_uv),overview));
+		water_ice_depth(texture(field,origin)),
+		water_ice_depth(texture(field,origin+vec2(step_uv.x,0.0))),
+		water_ice_depth(texture(field,origin+vec2(0.0,step_uv.y))),
+		water_ice_depth(texture(field,origin+step_uv)));
 	vec2 p = (pixel-anchor)/8.0;
 	if (all(greaterThanEqual(depth,vec4(12.0)))) {
 		if (pack < 0.0) { return pack; }

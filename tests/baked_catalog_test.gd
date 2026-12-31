@@ -13,13 +13,8 @@ func _initialize() -> void:
 	_check_shadow_sections(loaded)
 	for variety in loaded.lightloom_entries + loaded.detail_lightloom_entries:
 		_check_painted_slots(variety.bundle)
-	assert(loaded.crown_shadows == compiled.crown_shadows,"Baking preserves physical shadow heights and source assignments")
 	assert(loaded.named_materials.grass != other.named_materials.grass,"Each renderer owns independent material state")
 	assert(loaded.lightloom_entries[0].bundle.material != other.lightloom_entries[0].bundle.material)
-	for index in range(loaded.lightloom_entries.size()):
-		var actual: Dictionary = loaded.lightloom_entries[index].overview_crowns
-		var expected: Dictionary = compiled.lightloom_entries[index].overview_crowns
-		assert(actual == expected,"Baking preserves every coarse crown label and source address")
 	var surfaces = 0
 	for index in range(loaded.batches.size()):
 		var actual: Mesh = loaded.batches[index].mesh

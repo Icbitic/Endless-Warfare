@@ -57,9 +57,9 @@ Chunk jobs solve the field in a 16-cell halo. Fourteen steps leave room for
 wall faces and shared corners. Each floor cell has four corner values, and
 each wall has four independent faces. The two bands use the spare end of
 the ground texture in both compact and full chunks. Animating a flame or
-changing the sky does not rerun this calculation. At map scale, the same
-solver feeds the green channel of the roof mask only where lights are present.
-Red retains the original shelter coverage.
+changing the sky does not rerun this calculation. The close nautical
+chart shows building footprints and roof coverage. Indoor lighting resumes
+when native detail returns.
 
 Only working lamps, stoves, forges, ovens and lanterns emit light. The
 exterior threshold picks up a thin line when direct light reaches a closed

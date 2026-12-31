@@ -13,7 +13,7 @@ browser preview honours the system's reduced-motion preference.
 | Object | Visible animation | Cast shadow |
 | --- | --- | --- |
 | Trees and seedlings | One stationary painting per tree | Fixed crown and trunk volumes projected by the sun |
-| Short meadow grass | Still in wind, responds to direct contact | Receives shadows on raised blades |
+| Short meadow grass | Fixed in place | Receives shadows on raised blades |
 | Shrub (optional) | Static native 16×16 card | Matching light-facing alpha card |
 | Crop | First authored pose of the current growth stage | Alpha card from the same pose |
 | Dead tree, fence, wall | Static artwork | Shared solid or silhouette profile |
@@ -45,8 +45,7 @@ along each shared edge use the same displacement. Heavy rain reduces the travel 
 wet cloth by up to 42% and settled snow reduces it by up to 60%. The
 same factors apply to flags, without moving their poles or shadows.
 
-Grass responds only to explicit contact points. No wind or current displaces
-vegetation. The landscape overview also keeps its grass shadow fringe fixed.
+Wind and currents leave vegetation stationary.
 Lighting can change as the sun, weather, clouds and seasons change. Water
 has a 240-second cycle. Cloud drift uses the unwrapped clock. Its projected
 shade preserves the contrast of cast shadows.
@@ -62,7 +61,7 @@ alpha caster use that same pose. The other frames stay in the artist's files.
 
 ## Artwork and provenance
 
-The imported grass quad, masks and noise retain their MIT notice and source hashes
+The imported grass quad and masks retain their MIT notice and source hashes
 in [the Pixelage asset notes](../asset/vegetation/pixelage/README.md).
 Save artwork in its [Aseprite family](../art/README.md). Each tree keeps its own
 canvas and root. The 21 temperate conifers share a foliage palette with distinct

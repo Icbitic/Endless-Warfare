@@ -3,7 +3,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, ambient_light_disabled, skip_vertex_transform;
 
-#include "res://core/rendering/grass_motion.gdshaderinc"
+#include "res://core/rendering/foliage_wind.gdshaderinc"
 #include "res://core/rendering/pixel_palette.gdshaderinc"
 #include "res://core/rendering/world_lighting.gdshaderinc"
 #include "res://core/rendering/terrain_patterns.gdshaderinc"
@@ -19,7 +19,6 @@ uniform int environment_debug = 0;
 varying flat vec4 tuft;
 varying vec2 meadow_point;
 varying float pixel_height;
-varying flat float turned_blades;
 varying float blade_snow;
 varying vec3 blade_pigment;
 varying float reference_gain;
@@ -35,14 +34,10 @@ void vertex() {
 	vec2 root = vec2(origin.x, origin.z / 1.2207745888);
 	float length_y = length(MODEL_MATRIX[1].xyz);
 	float height = 1.0 - UV.y;
-	vec2 bend = grass_bend(root);
-	// Physical contact can turn the upper surface of wide blades.
-	turned_blades = tuft.w < 0.5 ? smoothstep(0.36, 0.64, tuft.y) * smoothstep(0.13, 0.52, bend.x) : 0.0;
 	vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), MAIN_CAM_INV_VIEW_MATRIX[2].xyz));
 	float width = length(MODEL_MATRIX[0].xyz);
 	blade_rect = vec4(root.x, root.y - origin.y * 0.573576436, width, length_y * 0.573576436);
 	vec3 world = origin + right * VERTEX.x * width + vec3(0.0, VERTEX.y * length_y, 0.0);
-	world.xz += bend * height * height;
 	contact_point = vec3(world.x - contact_origin.x, world.y, world.z / 1.2207745888 - contact_origin.y);
 	// Match the pigment directly beneath each projected blade pixel. Sampling
 	// only at the root stamped conspicuous flat blobs over subtle ground art.
@@ -87,7 +82,7 @@ void fragment() {
 	}
 	// A whole five-leaf source clump shrunk to two native pixels loses its
 	// thin stems. Sample the source's tall central blade for short cover.
-	vec2 mask_uv = interactor_count == 0 ? vec2(0.5, 1.0) + (sample_at - blade_rect.xy) / blade_rect.zw : UV;
+	vec2 mask_uv = vec2(0.5, 1.0) + (sample_at - blade_rect.xy) / blade_rect.zw;
 	vec2 short_uv = vec2(mix(0.52, 0.70, mask_uv.x), mask_uv.y);
 	ALPHA = tuft.w < 0.5 ? texture(grass_round, mask_uv).r : texture(grass_thin, short_uv).r;
 	if (ALPHA < 0.75 || environment_debug == 3) { discard; }
@@ -131,8 +126,7 @@ void fragment() {
 void light() {
 	if (!foliage_lighting && environment_debug == 0) { DIFFUSE_LIGHT = vec3(0.0); } else {
 	float lit = foliage_lighting ? ground_shadow_light(ATTENUATION) : 1.0;
-	// One native-pixel shadow decision matches the ground. The actual
-	// moving blade height, rather than a soft colour ramp, supplies detail.
+	// Raised blade tips sample the same native shadow grid as the ground.
 	vec3 source_pigment = mix(blade_pigment,palette_source(weather_snow_ink(1.0)),blade_snow);
 	vec3 pigment = palette_linear(source_pigment);
 	float facing = max(dot(NORMAL, LIGHT), 0.0);
@@ -146,8 +140,6 @@ void light() {
 		vec3 snow_light = contact_illumination(pigment * vec3(0.52,0.61,0.70),pigment * gain,lit,ambient_visibility);
 		DIFFUSE_LIGHT = mix(DIFFUSE_LIGHT,snow_light,blade_snow);
 	}
-	float sheen = turned_blades * leaf_tip * lit * ambient_visibility * (1.0 - blade_snow) * (1.0 - 0.65 * weather_rain);
-	DIFFUSE_LIGHT *= vec3(1.0) + vec3(0.14, 0.105, 0.025) * sheen;
 	DIFFUSE_LIGHT *= mix(1.0, island_ground_gain(meadow_point - island_ground_origin, normalize(object_sun)), lit);
 	if (environment_debug == 0) { DIFFUSE_LIGHT = world_direct_light(DIFFUSE_LIGHT, LIGHT_COLOR, ground_exposure(world_daylight_gain, geographic_climate)); }
 	if (environment_debug == 1) { DIFFUSE_LIGHT = vec3(1.0 - step(0.55, ATTENUATION)); }

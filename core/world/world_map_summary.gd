@@ -9,7 +9,9 @@ var token: String = ""
 var revision: int = 0
 
 func install(area: Rect2i, values: PackedInt32Array, source_token: String) -> bool:
-	var changed = bounds != area or records != values
+	# Moving the query window changes its coverage and token. Only a
+	# different set of edits changes the pixels over the baseline pages.
+	var changed = records != values
 	bounds = area
 	records = values
 	token = source_token

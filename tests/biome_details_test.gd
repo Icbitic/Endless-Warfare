@@ -11,24 +11,17 @@ func _initialize() -> void:
 	var okay = library.valid and kinds.size() == library.detail_kinds.size()
 	for kind in library.detail_kinds:
 		okay = okay and kinds.has(kind) and library.presets.has("detail:" + kind)
-	# Compare a loaded root, the independent map worker, and its immutable
-	# caster preset using the same geography. A local clock cannot change it.
+	# Compare native placement with the biome's caster preset.
 	var cell = Vector2i(31,17)
 	var world = WorldData.new(64,99)
 	world.set_cell(cell.x,cell.y,WorldTypes.Layer.PLANT,WorldTypes.Tile.TREE)
 	world.climate_enabled = true
-	var job = OverviewMapJob.new()
-	job.climate = true
-	job.climate_seed = world.climate_seed
-	job.tree_preset = library.presets["woodland:tree"]
-	job.tree_families = library.presets
 	var seen = {}
 	for latitude in [-61,-25,-8,8,25,45,61,77]:
 		world.climate_offset = WorldGeography.cell_at(-40,latitude)-cell
-		var roots = {}
-		job._collect_roots(world.chunks,Vector2i.ZERO,roots,Rect2i(0,0,64,64),world.climate_offset)
 		var id = visuals.mesh_preset(WorldTypes.Tile.TREE,world,cell)
-		var actual = MeshObjectBuilder.variant_for(roots[cell],cell,world.world_seed)
+		var layout = MeshObjectBuilder.Layout.new(visuals, world, WorldData.chunk_at(cell), world.world_seed)
+		var actual = layout.plant(cell,WorldTypes.Layer.PLANT,WorldTypes.Tile.TREE).variant
 		var expected = MeshObjectBuilder.variant_for(library.presets[id],cell,world.world_seed)
 		okay = okay and actual.art == expected.art and actual.parts == expected.parts
 		seen[id] = true
@@ -93,25 +86,14 @@ func _check_front_gardens(visuals: TileVisuals) -> bool:
 	var local = seat - WorldData.chunk_at(seat) * WorldTypes.CHUNK_SIZE
 	upper.decorate(local.y * WorldTypes.CHUNK_SIZE + local.x, Art.Finish.TIMBER, Art.FIXTURES.find("well"))
 	world.chunks[WorldData.chunk_at(seat)] = upper
-	var job = OverviewMapJob.new()
-	job.tree_families = library.presets
-	job.tree_preset = library.presets["woodland:tree"]
-	job.climate_seed = world.climate_seed
-	var source = {}
-	for coord in world.chunks:
-		var chunk: WorldChunkData = world.chunks[coord]
-		source[coord] = {"objects":chunk.objects, "settlement":chunk.settlement, "terrain":chunk.terrain}
 	for latitude in [0, 8, 25, 45, 61, 77]:
 		world.climate_enabled = latitude != 0
 		world.climate_offset = WorldGeography.cell_at(0, latitude) - root
-		job.climate = world.climate_enabled
 		var family = visuals.mesh_preset(WorldTypes.Tile.TREE, world, root)
 		if not family.begins_with("yard:") or not library.presets.has(family): return false
-		var roots = {}
-		job._collect_roots(source, Vector2i.ZERO, roots, Rect2i(0,0,96,96), world.climate_offset)
 		var layout = MeshObjectBuilder.Layout.new(visuals, world, Vector2i.ONE, world.world_seed)
 		var drawing = layout.plant(root, WorldTypes.Layer.PLANT, WorldTypes.Tile.TREE).variant
-		if MeshObjectBuilder.variant_for(roots[root], root, world.world_seed).art != drawing.art: return false
+		if MeshObjectBuilder.variant_for(library.presets[family], root, world.world_seed).art != drawing.art: return false
 		if sizes[drawing.art].x > 32 or sizes[drawing.art].y > 32: return false
 	return true
 

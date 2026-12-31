@@ -211,9 +211,9 @@ See [object lighting](OBJECT_LIGHTING.md) for twilight and the room model.
   separates the settled snow from open water. Deep pack ice still uses the
   sixteen joined corner shapes with rounded edges.
   Coverage stays binary at native pixels, including the one-pixel pale rim.
-  The four depth samples fit the existing one-cell chunk halo. Native and
-  overview water share the same world-anchored cell and corner rules, closing
-  exactly across floating-origin rebases. Coast artwork remains responsible
+  The four depth samples fit the existing one-cell chunk halo. Native water
+  uses world-anchored cell and corner rules across floating-origin rebases.
+  The chart uses the regional pack ice field. Coast artwork remains responsible
   for raised banks; the lower ice sheet does not borrow its height offset.
   No extra texture, sampler, mesh or per-frame CPU work is introduced.
   Coherent blue tones, subdued pale rims, sparse swept frost marks, weak scenery reflections
@@ -284,8 +284,7 @@ work that cannot affect a finished pixel:
 - Opaque snow on ice bypasses submerged pigment and clear-ice frost. Buried
   short grass exits before terrain, contact lighting and snow-colour work.
   Shelter, exposed banks, tall plants and cast shadows retain their treatment.
-- Overview snow skips ground-pigment work on wholly open water.
-  Inactive precipitation skips view-state work;
+- Inactive precipitation skips view-state work;
   stationary batches retain their amount, fade and transform without redundant
   engine updates. The overview retains unchanged light and camera uniforms;
   changed sun direction, tint, energy, weather and view inputs still publish immediately.
@@ -353,8 +352,8 @@ continued deep-water animation, floating-origin phase closure, crisp native
 coverage, all sixteen connected corner masks, matching chunk-edge samples, final mixed-sand shoreline composition that excludes ground snow from
 open water while retaining snow on the bank, weak object reflections, snow on ice, live sun
 colour and direction, exact thaw restoration and unchanged simulation state.
-It also compares polar pack coverage across signed world phases and native
-versus overview depth encodings. `tests/ice_overview_render_test.gd` compares
+It also checks polar pack coverage across signed world phases.
+`tests/ice_overview_render_test.gd` compares
 the production map field and its ocean background at three scales, two solar
 directions and open, partial and full ice cover.
 With the preview running and idle, use

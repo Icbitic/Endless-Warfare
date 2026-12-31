@@ -116,7 +116,7 @@ static func geographic_palette(geographic: Vector2i, seed_value: int) -> PackedC
 		pigments[kind_id] = pigments[kind_id]+shift*amount
 	return pigments
 
-func _init(source: WorldData, owner: Vector2i, leaf_volume: int = 2, overview: bool = false) -> void:
+func _init(source: WorldData, owner: Vector2i, leaf_volume: int = 2) -> void:
 	world = source
 	litter_level = clampi(leaf_volume,0,3)
 	coords = owner
@@ -134,7 +134,7 @@ func _init(source: WorldData, owner: Vector2i, leaf_volume: int = 2, overview: b
 			surveyed |= 1 << ((delta.y + 1) * 3 + delta.x + 1)
 		chunks.append({"coords":point,"terrain":chunk.terrain,"objects":chunk.objects,"elevation":chunk.elevation,
 			"landform_height":chunk.landform_height,"water_bodies":chunk.water_bodies})
-	var fields = _kernel.habitat_fields(coords,chunks,world.map_size,overview)
+	var fields = _kernel.habitat_fields(coords,chunks,world.map_size)
 	land = fields.land
 	mud = fields.mud
 	heights = fields.heights

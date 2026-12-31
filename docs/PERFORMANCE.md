@@ -21,8 +21,7 @@ Disabled volumetric lighting allocates no FogVolume or fog material.
 
 Lamp and hearth transport runs on a chunk job when the floor layout changes.
 The two reflected light bands use existing space in the habitat field.
-The overview reuses the same solver and adds one byte per sample only on
-maps with light sources. See [object lighting](OBJECT_LIGHTING.md).
+See [object lighting](OBJECT_LIGHTING.md) for native indoor light transport.
 
 ## Zoom coverage
 
@@ -64,9 +63,34 @@ At strides 4 and 8 the renderer keeps the sampled depth grid alongside
 the coastal mask so depths beyond the mask's 256-unit range still affect
 the water color.
 
-While dragging, the current survey stays in world coordinates. Only uncovered
-margins expose the resident atlas. A cached coarser survey can help on arrival
-at a distant destination, but crossing a page edge keeps the detail in view.
+At a fixed zoom the visible part of a detailed survey stays in world
+coordinates at full strength. Only edges that run out of samples blend
+into the resident map, over at most 96 screen pixels. During a zoom the
+outgoing level can still fade to a wider survey when coverage drops below
+84% on either axis.
+
+At island scales the renderer can start a survey half a screen before
+the edge. It projects 40 frames of motion, keeping the trailing edge at
+or behind the camera centre. Chart margins are at most 384 × 192 cells.
+Predicted sheets include their own guard and skip extra page alignment.
+A pan trims the margin
+across the direction of movement. One speculative page can download
+while workers paint a completed survey. If the camera outruns an upload, a partial result can replace the
+current sheet when it covers the centre and improves the visible area.
+The GPU skips the atlas under opaque parts of a sheet, allowing space
+for the entire edge fade.
+
+The closest nautical sheets combine the surveyed heights with four-cell
+plots of woodland and sand. A cropped RGBA8 plan stores paths, floors,
+walls and roof cover separately at one texel per cell. The local sheet
+uses neither a tree atlas nor the detailed terrain, furnishing and shadow
+passes. Moving the map query without changing the returned edits preserves
+the cache. The destination halo waits for a pause in the same cell.
+
+The magnified atlas shares the chart's water palette and sun. Near the
+coast it interpolates the signed 16 m survey with monotone cubics to round isolated vertices without adding
+land between submerged samples. Water depth uses the physical distance to
+shore. Only the ink stroke uses the screen-space gradient.
 Adjacent scales overlap by 4% on either side of the nominal switch point.
 The next survey can load during a fade. Reversing that fade reuses both sheets
 with their current contributions to the image.
@@ -83,12 +107,13 @@ data. Beyond 40 km a landscape viewport can draw directly from the atlas.
 The local graphics test `chart_zoom_test` pauses page delivery, checks the
 island and the water channel, measures the ink across the south beach and
 compares the returned frame with the starting frame. It also pauses just
-past a page edge with a coarser chart cached and reverses an active fade.
+past a page edge with a coarser chart cached, reverses an active fade, and
+compares water colors during stalled drags with the completed island views.
+It checks for abrupt bands in a shallow channel before local pages arrive.
 
-A wider view can use the same map with its individual trees turned off.
-Returning to a closer view still requires individual trees. Terrain
-revisions invalidate both representations together. The original-pixel
-tree lookups share a 64 MiB retention budget.
+The local chart reuses the same survey across zooms within each sample
+spacing. `chart_zoom_test` checks the close street plan, the absence of a
+duplicate district texture and the pixels after a short wheel reversal.
 Intersecting jobs can finish across a continuous zoom. Cancellation invalidates
 obsolete publication; worker-owned snapshots and native resources remain valid
 until their task finishes. Partial coverage is reported separately from a
@@ -106,13 +131,13 @@ the sampling change caused another allocation on the return trip. At a
 stride of two or more the target fits the screen plus padding. The
 projected shadow grid stays anchored in the world.
 
-Native and landscape rendering overlap only during the scale transition.
-Screen coverage and a continuous chunk-budget margin determine the mix; at its
-wide endpoint the 3D/reflection viewports and detailed chunk demand stop as
-before. Original Grove stays at 40×40 pixels; other native canvases retain their
-authored dimensions. Intermediate
-terrain samples reuse a bounded 16 MiB readonly chunk-image cache, rather than
-repainting the same coast at every zoom step. `landscape_transition_test`
+During streamed navigation gameplay fades directly to the nautical chart
+at 200 cells across. Zooming back inside 188 cells restores the native view.
+The fade takes 240 ms and respects a quick reversal. Resident meshes can
+follow the first wheel step up to 240 cells while the chart takes over.
+Larger jumps feather the last native crop where it ends inside the screen.
+Editing and finite worlds keep their screen and chunk-budget blend.
+Finite terrain samples reuse a bounded 16 MiB chunk-image cache. `landscape_transition_test`
 verifies actual image composition, return handoff and live wide-view lighting.
 
 Chunk readiness never changes the global scale blend. The landscape remains
@@ -126,17 +151,12 @@ The unresolved frontier feathers over six logical cells and includes diagonal
 neighbours. The fade radius is less than half the chunk width, so only the
 two nearest edges and their shared corner can affect any one pixel. The
 shader fetches those neighbours only within reach of the fade. Its mask
-stays on the native world grid. The overview stores
-each painted pixel as a palette index, reserving zero for transparent spaces.
-Masked copies preserve overlapping silhouettes. A single palette lookup
-supplies the same pigment to the directional lighting at any time of day.
-The map uses one channel for palettes of up to 256 entries and expands for
-larger collections.
+stays on the native world grid.
 Fully resident close views bypass this mask and preserve their exact pixels.
 `streaming_boundary_test` checks the actual GPU edge/corner ramp, monotonic
 reveal, moving delayed-upload frames, live radiance on both representations
-and exact recovery; `overview_tree_lookup_test` checks the complete tree catalog
-including thin roots and distant signed coordinates.
+and exact recovery. `overview_raster_test` checks signed coordinates and
+`landscape_overview_test` checks the lifetime of chunk snapshots.
 
 The detail cache retains up to 384 completed chunks independently of the
 96-chunk active working budget. Ordinary close views still admit at most 72
@@ -237,7 +257,7 @@ original channels in both layouts. Longer native steps along the edges of
 adjacent fields are compiled once by `TerrainTransitionMasks.for_ground()`.
 The shore, floor, mud and path atlases keep their own edge pixels.
 
-New views publish geographic coverage before habitat paint and decoration.
+A provisional survey can cover a new view while the street plan loads.
 Close pages use the same signed island and pond heights as gameplay
 chunks. Distant pages aggregate the server's regional survey. Small finite
 islands retain a whole-island map so a fast local pan cannot leave its guard
@@ -247,11 +267,9 @@ restores ordinary chunk interest and rendering.
 
 The signed height encoding preserves land/water classification through the
 float-to-RGBA8 conversion, including shallow positive heights and reclaimed
-land. Partial surface stencils remain transparent where a streamed neighbour
-has not arrived; missing finite-island ocean chunks retain their distinct known
-water semantics. `overview_coverage_test` compares provisional classification
-with actual generated cells, `overview_surface_test` checks partial stencils,
-and `streaming_geography_test` captures a cross-island jump with slow uploads.
+land. `overview_coverage_test` compares provisional classification
+with actual generated cells. `overview_architecture_test` checks building edits.
+`streaming_geography_test` captures a cross-island jump with slow uploads.
 
 Native extension resource construction is guarded for worker use. The native
 build disables godot-cpp hot reload to avoid shared thread-binding lifetime
@@ -317,8 +335,36 @@ includes it. These are individual runs, not a measure of the speedup.
 Both passes kept map coverage on every measured frame. Of 3,455 frames
 per pass, 7 exceeded 16.67 ms with a fresh archive and 10 with a cached one.
 The harbour drag primes the 5.2 km and 2.6 km views before crossing a page
-edge at fixed zoom. Both passes held 8 m samples for all 275 frames. The
-benchmark fails if a drag switches scale or any route loses coverage.
+edge at fixed zoom. Both passes held 8 m samples for all 275 frames.
+The benchmark now also drags at widths of 860 m and 520 m. It fails if
+a drag switches scale, loses the detailed centre or fades the entire
+sheet, or if any route loses coverage.
+
+The optional fast pan runs six widths from 210 to 860 cells in daylight.
+Each route moves 20 logical pixels per rendered frame and reverses twice.
+The JSON includes actual window size, page traffic, coverage and frame
+times. Check the reported size because the desktop can limit window height.
+
+A paired M2 run used a 3420 × 1928 Metal window, a 1280 × 800 canvas,
+two Godot workers and a 120 FPS limit. This comparison used the default
+world clock, a warm global atlas and the same seed 18 harbour for both
+passes. Each 252-frame pan followed the fast route. The widths below are
+in traversal order. Frame times include the draw.
+
+| Cells across | Before FPS | After FPS | Before p95 ms | After p95 ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 520 | 78.4 | 93.0 | 21.05 | 13.67 |
+| 860 | 61.5 | 93.1 | 24.89 | 17.19 |
+| 360 | 74.2 | 84.2 | 20.82 | 18.51 |
+| 290 | 16.2 | 83.0 | 116.98 | 14.87 |
+| 210 | 50.1 | 107.1 | 39.71 | 10.42 |
+| 130 | 53.4 | 57.6 | 32.65 | 41.77 |
+
+At 290 cells the count above 16.67 ms fell from 251 to 7. The final
+130-cell route is a close-up control. It uses native terrain and its
+slowest frames got longer. The preceding 210-cell route now uses the map
+and no longer primes the same set of native chunks. The daytime benchmark
+also exercises 248 cells and reports misses separately from throughput.
 
 ### Local island views
 
@@ -399,6 +445,7 @@ for the chart and repeat the same command for the cached run.
 ```sh
 python3 tools/test_cluster.py --tls --visual --fps 120
 python3 tools/benchmark_chart.py --output builds/chart
+python3 tools/benchmark_chart.py --output builds/fast-pan --fast-pan --resolution 3420x2138
 python3 tools/macos_render.py histories builds/histories 240 60 clear 14.0
 ```
 

@@ -211,7 +211,7 @@ func _check_sand_wash() -> void:
 	renderer.scale = Vector2.ONE
 	renderer.position = Vector2.ZERO
 	renderer.foliage_lighting = false # Isolate swash from moving object shadows.
-	renderer.procedural_grass = false # Wind-bent tips can overlap the dry sand.
+	renderer.procedural_grass = false # Blade tips can overlap the dry sand.
 	renderer.water_effects = false
 	await settle()
 	var authored = await capture(0.0)

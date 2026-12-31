@@ -10,7 +10,6 @@
 #include <vector>
 #include <godot_cpp/variant/packed_float64_array.hpp>
 namespace godot {
-class Image;
 class RenderKernel : public RefCounted {
     GDCLASS(RenderKernel, RefCounted)
   protected:
@@ -26,7 +25,7 @@ class RenderKernel : public RefCounted {
     PackedByteArray contact_masks(const Array &templates, const Array &poses, int64_t pixels,
                                   int64_t margin, int64_t stride, double ground_scale);
     static Vector2i island_landscape(Vector2i cell, int64_t seed, double height, int64_t coast, int64_t pool);
-    Dictionary habitat_fields(Vector2i coords, const Array &chunks, int64_t map_size, bool overview);
+    Dictionary habitat_fields(Vector2i coords, const Array &chunks, int64_t map_size);
     Dictionary habitat_samples(Vector2i base, int64_t seed, int64_t leaf_volume, const Dictionary &fields);
     Dictionary habitat_layout(Vector2i base, int64_t seed, int64_t leaf_volume,
                               const Dictionary &fields, const Dictionary &samples, const PackedFloat64Array &trails);
@@ -44,8 +43,6 @@ class RenderKernel : public RefCounted {
                                const Array &known, const Dictionary &chunks, const PackedByteArray &bins,
                                const PackedFloat32Array &heights, bool streamed);
     Dictionary map_fields(Rect2i area, int64_t stride, const Dictionary &pages, bool global_chart);
-    static PackedColorArray overview_ground(const PackedInt32Array &terrain, const PackedByteArray &kinds,
-                                            const PackedVector4Array &relief, const PackedColorArray &palette, double ground_scale);
     static Dictionary overview_canopy(const Dictionary &base, const Array &roots, double scale);
     PackedByteArray overview_contours(Vector2i size, const PackedFloat32Array &heights);
 };
@@ -73,9 +70,6 @@ class ChunkMeshBuffer : public RefCounted {
     static bool upright_instances(const PackedFloat32Array &buffer, double scale, bool allow_height_offset);
     static PackedInt32Array facing_triangles(const Array &surface, Vector3 toward, double cutoff);
     void quad(Rect2 rect, Rect2 texture_rect, Vector4 animation, Rect2 full_region);
-    static Array overview_surface(const Dictionary &chunks, Vector2i coords, int64_t finite_size,
-                                  const PackedByteArray &materials, const Dictionary &regions, const Ref<Image> &ink,
-                                  const Ref<Image> &mask, Color water, Color grass);
     Array terrain(const PackedInt32Array &tiles, const PackedByteArray &profiles,
                  const PackedByteArray &materials, const PackedByteArray &land,
                  const Dictionary &regions, Vector2i origin, Vector2i size, Vector2i phase, const Dictionary &grass_masks,

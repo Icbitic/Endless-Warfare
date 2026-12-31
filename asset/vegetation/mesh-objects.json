@@ -13,8 +13,7 @@
       "shader": "res://core/rendering/volumetric_grass.gdshader",
       "textures": {
         "grass_round": "res://asset/vegetation/pixelage/grass_round.png",
-        "grass_thin": "res://asset/vegetation/pixelage/grass_thin.png",
-        "vegetation_noise": "res://asset/vegetation/pixelage/noise.tres"
+        "grass_thin": "res://asset/vegetation/pixelage/grass_thin.png"
       },
       "parameters": {}
     }

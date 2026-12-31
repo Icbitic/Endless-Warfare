@@ -7,6 +7,7 @@ var game
 var renderer: WorldRenderer
 var samples: Array[Dictionary] = []
 var misses := 0
+var fast_pan := false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -38,11 +39,17 @@ func _route(label: String, start: Vector2i, stop: Vector2i, widest: float, close
 	var times := PackedInt64Array()
 	var steps := {}
 	var uncovered := 0
+	var chart := renderer._overview
+	var initial_stride: int = chart._stride
+	var lost_detail := 0
 	var over_budget := 0
 	var begin := Time.get_ticks_usec()
 	var previous := begin
 	for i in count:
-		if drag:
+		if fast_pan:
+			var motion = Vector2(20.0,0.0).rotated(0.22*sin(i*0.031))
+			game.camera._pan_by(motion if i%240 < 120 else -motion)
+		elif drag:
 			game.camera._pan_by(Vector2(8.0*cos(i*0.024),2.9*sin(i*0.021)))
 		else:
 			var t := float(i + 1) / count
@@ -50,7 +57,10 @@ func _route(label: String, start: Vector2i, stop: Vector2i, widest: float, close
 			_aim(Vector2i(Vector2(start).lerp(Vector2(stop), t)), widest * pow(closest / widest, phase * phase))
 		await _frame()
 		if not renderer.has_complete_coverage(): uncovered += 1
-		var stride: int = renderer._overview._stride
+		var stride: int = chart._stride
+		if drag and (stride != initial_stride or not chart._cover.has_point(chart._cells.get_center())
+				or chart._material.get_shader_parameter("layer_opacity") < 0.999):
+			lost_detail += 1
 		steps[stride] = steps.get(stride, 0) + 1
 		var now := Time.get_ticks_usec()
 		times.append(now - previous)
@@ -59,14 +69,15 @@ func _route(label: String, start: Vector2i, stop: Vector2i, widest: float, close
 	times.sort()
 	samples.append({
 		"route": label, "frames": count, "fps": count * 1000000.0 / (previous - begin),
+		"p95_ms": times[ceili(count * 0.95) - 1] * 0.001,
 		"p99_ms": times[ceili(count * 0.99) - 1] * 0.001, "median_ms": times[count / 2] * 0.001,
 		"worst_ms": times[-1] * 0.001, "over_budget": over_budget, "uncovered": uncovered,
-		"strides": steps, "page_bytes": pages.received_bytes - bytes,
+		"strides": steps, "page_bytes": pages.received_bytes - bytes, "lost_detail": lost_detail,
 	})
 	misses += uncovered
-	if drag and steps.size() != 1:
-		push_error("Detail changed during a fixed-scale drag: %s" % steps)
-		misses += 1
+	if lost_detail:
+		push_error("%s lost detail for %d frames: %s" % [label,lost_detail,steps])
+		misses += lost_detail
 	print(JSON.stringify(samples.back()))
 
 func _run() -> void:
@@ -93,21 +104,22 @@ func _run() -> void:
 	var survey: Dictionary = game.session.world.pages.stats()
 	RenderingServer.render_loop_enabled = false
 	Engine.max_fps = int(args[3])
-	const SPAN = WorldGeography.CIRCUMFERENCE
-	await _route("fixed", Vector2i.ZERO, Vector2i.ZERO, SPAN, SPAN, 480)
-	await _route("whole world", Vector2i.ZERO, Vector2i(SPAN, 0), SPAN, SPAN, 800)
-	await _route("wrap and zoom", Vector2i(621000, -94000), Vector2i(961000, 90000), 720000, 52000, 540)
-	await _route("harbour zoom", HARBOR, HARBOR, 312000, 1150, 520)
-	var delta := Vector2i(14800, 5000)
-	await _route("island sweep", HARBOR - delta, HARBOR + delta, 12800, 1850, 420)
-	await _route("local refinement", HARBOR, HARBOR + Vector2i(400, 140), 4900, 780, 420)
-	# Prime a coarser neighbour before dragging across the detailed edge.
-	for width in [5200,2600]:
+	fast_pan = args.has("fast-pan")
+	if fast_pan:
+		renderer.environment.fixed_days = 10.55 - WorldGeography.longitude(HARBOR.x)/360.0
+	else:
+		await _zoom_routes()
+	# The regular route also primes a coarser neighbour before the first drag.
+	var widths = [520,860,360,290,248,210] if fast_pan else [5200,2600,860,520]
+	for width in widths:
 		if not await _settle(width):
 			push_error("Harbour did not settle at %s" % width)
 			quit(1)
 			return
-	await _route("harbour drag", HARBOR, HARBOR, 2600, 2600, 275, true)
+		if width == 5200: continue
+		var label = "harbour drag" if width == 2600 else "island drag %d" % width
+		if fast_pan: label = "fast pan %d" % width
+		await _route(label,HARBOR,HARBOR,width,width,252 if fast_pan else 275,true)
 	var result := FileAccess.open(args[1].path_join("chart.json"), FileAccess.WRITE)
 	if not result:
 		push_error("Cannot write chart report")
@@ -121,3 +133,13 @@ func _run() -> void:
 	result.close()
 	print("CHART_RESULT ", "PASS" if misses == 0 else "FAIL")
 	quit(int(misses > 0))
+
+func _zoom_routes() -> void:
+	const SPAN = WorldGeography.CIRCUMFERENCE
+	await _route("fixed", Vector2i.ZERO, Vector2i.ZERO, SPAN, SPAN, 480)
+	await _route("whole world", Vector2i.ZERO, Vector2i(SPAN, 0), SPAN, SPAN, 800)
+	await _route("wrap and zoom", Vector2i(621000, -94000), Vector2i(961000, 90000), 720000, 52000, 540)
+	await _route("harbour zoom", HARBOR, HARBOR, 312000, 1150, 520)
+	var delta := Vector2i(14800, 5000)
+	await _route("island sweep", HARBOR - delta, HARBOR + delta, 12800, 1850, 420)
+	await _route("local refinement", HARBOR, HARBOR + Vector2i(400, 140), 4900, 780, 420)

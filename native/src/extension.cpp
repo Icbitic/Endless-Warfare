@@ -15,7 +15,7 @@ void RenderKernel::_bind_methods() {
                          &RenderKernel::contact_masks);
     ClassDB::bind_static_method("RenderKernel", D_METHOD("island_landscape", "cell", "seed", "height", "coast", "pool"),
                                 &RenderKernel::island_landscape);
-    ClassDB::bind_method(D_METHOD("habitat_fields", "coords", "chunks", "map_size", "overview"), &RenderKernel::habitat_fields, DEFVAL(false));
+    ClassDB::bind_method(D_METHOD("habitat_fields", "coords", "chunks", "map_size"), &RenderKernel::habitat_fields);
     ClassDB::bind_method(D_METHOD("habitat_samples", "base", "seed", "leaf_volume", "fields"), &RenderKernel::habitat_samples);
     ClassDB::bind_method(D_METHOD("habitat_layout", "base", "seed", "leaf_volume", "fields", "samples", "trails"), &RenderKernel::habitat_layout);
     ClassDB::bind_method(D_METHOD("habitat_noise", "point", "salt", "period", "seed"), &RenderKernel::habitat_noise);
@@ -26,8 +26,6 @@ void RenderKernel::_bind_methods() {
     ClassDB::bind_method(D_METHOD("habitat_texture", "origin", "kinds", "slopes", "coverage", "compact"), &RenderKernel::habitat_texture);
     ClassDB::bind_method(D_METHOD("overview_raster", "origin", "size", "stride", "known", "chunks", "bins", "heights", "streamed"),
                          &RenderKernel::overview_raster);
-    ClassDB::bind_static_method("RenderKernel", D_METHOD("overview_ground", "terrain", "kinds", "relief", "palette", "ground_scale"),
-                                &RenderKernel::overview_ground);
     ClassDB::bind_static_method("RenderKernel", D_METHOD("overview_canopy", "base", "roots", "scale"),
                                 &RenderKernel::overview_canopy);
     ClassDB::bind_method(D_METHOD("overview_contours", "size", "heights"),

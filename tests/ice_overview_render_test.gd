@@ -38,13 +38,11 @@ func run() -> void:
 	field.fill(Color(0,0,0,0.25))
 	var empty = ImageTexture.create_from_image(Image.create(1,1,false,Image.FORMAT_RGBA8))
 	material.set_shader_parameter("fields",ImageTexture.create_from_image(field))
-	for key in ["structures","architecture","roof_coverage","native_surface","native_surface_mask","ground_pigments","ground_normals","tree_lookup","crown_summary"]:
+	for key in ["structures","architecture","map_contours"]:
 		material.set_shader_parameter(key,empty)
 	material.set_shader_parameter("backdrop_depth",(0.5-field.get_pixel(0,0).a)*512.0)
-	material.set_shader_parameter("environmental_animation",false)
 	material.set_shader_parameter("geographic_climate",true)
 	material.set_shader_parameter("climate_auto_weather",false)
-	material.set_shader_parameter("climate_sea_ice",0.72)
 	material.set_shader_parameter("weather_ice",0.72)
 	material.set_shader_parameter("weather_snow_cover",0.62)
 	material.set_shader_parameter("geography_origin",Vector2(-2000,-60000))
@@ -56,7 +54,6 @@ func run() -> void:
 		material.set_shader_parameter("geography_size",Vector2.ONE*64*stride)
 		material.set_shader_parameter("backdrop_size_native",Vector2.ONE*512*stride)
 		for cover in [0.0,0.72,1.0]:
-			material.set_shader_parameter("climate_sea_ice",cover)
 			material.set_shader_parameter("weather_ice",cover)
 			material.set_shader_parameter("weather_snow_cover",0.62 if cover>0.0 else 0.0)
 			for sun in [0,1]:

@@ -4,6 +4,7 @@ render_mode unshaded;
 // Only newly uploaded chunks fade. Loading a neighbour never changes the
 // representation or opacity of the rest of the island.
 uniform bool reveal_enabled = false;
+uniform bool feather_crop = false;
 uniform float art_stride = 1.0;
 uniform sampler2D chunk_reveal : filter_nearest, repeat_disable;
 uniform vec2 coverage_offset = vec2(0.0);
@@ -77,6 +78,12 @@ void fragment() {
 			+ texture(TEXTURE, bounds.xw) + texture(TEXTURE, bounds.zw)) * 0.25;
 	}
 	COLOR = paint * sprite_modulate;
+	// A fast wheel step can expose the edge of the last gameplay crop
+	// before its fade finishes. Keep the interior fixed in world space.
+	if (feather_crop && sprite_modulate.a < 1.0) {
+		vec2 gap = min(UV,1.0-UV);
+		COLOR.a *= smoothstep(0.0,0.10,gap.x)*smoothstep(0.0,0.10,gap.y);
+	}
 	if (environment_debug == 5 || (cloud_shade_enabled && environment_debug == 0)) {
 		// Keep the tree-shadow contrast inside the patch of cloud shade.
 		// Evaluate on the same texel centre as the native scene colour.

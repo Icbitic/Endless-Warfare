@@ -74,13 +74,30 @@ func run() -> void:
 	# Only fetch the atlas page around this coast. The real wrapped texture
 	# dimensions and server samples matter when the atlas is magnified.
 	chart._eager = true
-	var survey = chart._new_job(area(1200),LandscapeOverview.WORLD_STEP,false,false)
+	var survey = chart._new_job(area(1200),LandscapeOverview.WORLD_STEP)
 	survey.depths = pages.fetch(Vector3i.ZERO)
 	pages.collect(area(4096),survey.stride,survey.pages)
 	survey.build()
 	survey.task_id = -1
 	chart._survey = survey
 	chart._eager = false
+	# Magnify the resident atlas while the first island pages are delayed.
+	# The shallow channel used to contain a hard rectangular band.
+	pages.paused = true
+	center = HARBOR + Vector2i(-54,184)
+	await frame(860)
+	var water = capture("shallows")
+	var largest_jump = 0.0
+	# The first shoal now has an inked shoreline at (555,196). Check the
+	# pen and the water immediately offshore as separate surfaces.
+	check(water.get_pixel(555,196).g < 0.45,"the resident coastline is inked at island zoom")
+	for sample in [Vector2i(540,187),Vector2i(1057,593),Vector2i(834,739)]:
+		for x in range(sample.x-8,sample.x+9):
+			for y in range(sample.y-8,sample.y+8):
+				largest_jump = maxf(largest_jump,absf(water.get_pixel(x,y).r-water.get_pixel(x,y+1).r))
+	check(largest_jump < 0.04,"continuous shallow water on the magnified atlas")
+	center = HARBOR
+	pages.paused = false
 	await settle(1200)
 	var island = capture("island")
 	var coast = chart._display.texture
@@ -142,10 +159,70 @@ func run() -> void:
 	await frame(6000)
 	check(chart._job == null,"reversing within a level releases the unused expansion")
 	check(pages.basin_reads == 1,"regional charts reuse the uploaded world depth survey")
+	await check_partial_sheet()
+	await check_close_chart()
 	await check_names(world)
 	await cold_connection()
 	print("CHART_ZOOM_RESULT: ","PASS" if failures == 0 else "FAIL")
 	quit(int(failures>0))
+
+func check_close_chart() -> void:
+	# The first chart and the resident atlas use the same paper, even if
+	# settlement data or the next survey has not arrived yet.
+	center = HARBOR
+	for width in [520,210]:
+		await settle(width)
+		var first = capture("near_%d" % width)
+		var districts: Texture2D = chart._material.get_shader_parameter("structures")
+		check(districts.get_size() == Vector2.ONE,"close chart uses only the street plan at %d" % width)
+		var plan: Texture2D = chart._material.get_shader_parameter("architecture")
+		check(plan.get_size().x > 1 and not plan.get_image().is_invisible(),"live settlement plan at %d" % width)
+		pages.paused = true
+		await frame(width+12)
+		await frame(width)
+		check(first.get_data() == view.get_texture().get_image().get_data(),"short wheel reversal preserves the close chart")
+		pages.paused = false
+
+func check_partial_sheet() -> void:
+	# Leave the old island sheet covering only the left 39% of the screen.
+	# Exercise both metre and two-metre sheets with the resident chart.
+	pages.paused = false
+	for step in [1,2]:
+		var size = LandscapeOverview.TARGET_SIZE*step
+		var margin = LandscapeOverview.island_margin(size,step,LandscapeOverview.ISLAND_MARGIN)
+		for x in range(LandscapeOverview.GUARD*step):
+			var view_area = Rect2i(Vector2i(x,-x)-margin,size+2*margin)
+			var bounds = LandscapeOverview.sample_bounds(view_area,step)
+			check(bounds.get_area() <= 1048576*step*step,"island guard fits native raster at every alignment")
+	for width in [620,900,1040]:
+		center = HARBOR
+		await settle(width)
+		var edge = chart._cover.end.x
+		var detail = chart._display.texture
+		chart._completed.clear()
+		pages.paused = true
+		center.x = edge - width/2 + width/12
+		await frame(width)
+		var weight: float = chart._material.get_shader_parameter("layer_opacity")
+		check(weight == 1.0 and chart._display.texture == detail,"dragging retains island detail")
+		center.x = edge + width/9
+		await frame(width)
+		check(chart._display.texture == detail and chart._backdrop.visible and
+			chart._material.get_shader_parameter("layer_opacity") == 1.0,
+			"a stalled drag only uses the atlas at the exposed edge")
+		var waiting = capture("edge_%d" % width)
+		pages.paused = false
+		await settle(width)
+		var loaded = capture("loaded_%d" % width)
+		# Compare the same open channel on both sides of the old sheet edge.
+		var error = 0.0
+		for x in [445,496,520,650]:
+			for y in range(320,480,8):
+				var a = waiting.get_pixel(x,y)
+				var b = loaded.get_pixel(x,y)
+				error += maxf(absf(a.r-b.r),maxf(absf(a.g-b.g),absf(a.b-b.b)))
+		check(error/80.0 < 0.045, "no pale water band before detail arrives at %d" % width)
+	center = HARBOR
 
 func check_names(world: WorldData) -> void:
 	# Test the lettering separately. The fixture only carries a small
@@ -194,7 +271,7 @@ func cold_connection() -> void:
 	await frame(WorldGeography.CIRCUMFERENCE)
 	check(chart._job == null and chart._survey == survey, "only one job fetches the global survey")
 	center = Vector2i(5051,784)
-	var sheet = chart._new_job(area(1200),2,false,false)
+	var sheet = chart._new_job(area(1200),2)
 	center.x += 113
 	check(sheet.bounds.encloses(area(1550)), "pan and zoom retain the coast during first load")
 	chart.bind_world(ocean)

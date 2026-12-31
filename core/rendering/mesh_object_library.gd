@@ -10,8 +10,6 @@ var materials: Array[ShaderMaterial] = []
 var named_materials: Dictionary = {}
 var canopy_neighbours: CanopyNeighbours
 var lightloom_entries: Array[Dictionary] = []
-var crown_shadows: Dictionary
-# Adult tree entries stay separate for the woodland overview and asset contract.
 var detail_lightloom_entries: Array[Dictionary] = []
 var details_enabled: bool = true
 var island_details_enabled: bool = true
@@ -35,9 +33,6 @@ func _init() -> void:
 	materials.assign(data.materials)
 	named_materials = data.named_materials
 	lightloom_entries.assign(data.lightloom_entries)
-	crown_shadows = data.crown_shadows
-	GenerationCache.freeze(crown_shadows)
-	for entry in lightloom_entries: GenerationCache.freeze(entry.overview_crowns)
 	detail_lightloom_entries.assign(data.detail_lightloom_entries)
 	detail_kinds = data.detail_kinds
 	grass_mesh = data.grass_mesh

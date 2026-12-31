@@ -32,13 +32,10 @@ var directional_shadows_enabled: bool = false
 var environment_debug: int = 0
 var environmental_animation: bool = false
 var foliage_lighting: bool = false
-var interactor_count: int = 0
-var interactors: Array[Vector4] = []
 var island_ground_enabled: bool = false
 var lightloom_cached_receiving: bool = false
 var lightloom_shadow_debug: int = 0
 var lightloom_temporal_budget: bool = false
-var map_origin: Vector2 = Vector2.ZERO
 var meadow_enabled: bool = false
 var meadow_plain: bool = false
 var meadow_seed: float = 0.0
@@ -81,20 +78,14 @@ func _init() -> void:
 func accepts_value(key: StringName, value: Variant) -> bool:
 	var expected: int = _types.get(key,-1)
 	if expected == TYPE_FLOAT and typeof(value) == TYPE_INT: return true
-	if expected != typeof(value): return false
-	if key == &"interactors": return value.all(func(item): return item is Vector4)
-	return true
+	return expected == typeof(value)
 
 func assign_value(key: StringName, value: Variant) -> bool:
 	if not accepts_value(key,value):
 		push_error("Unknown or invalid presentation field: %s" % key)
 		return false
 	if typeof(get(key)) == TYPE_FLOAT: value = float(value)
-	if key == &"interactors":
-		var typed: Array[Vector4] = []
-		typed.assign(value)
-		set(key,typed)
-	else: set(key,value)
+	set(key,value)
 	_assigned[key] = true
 	revision += 1
 	return true

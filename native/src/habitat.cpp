@@ -1,6 +1,5 @@
 #include "coordinate_hash.hpp"
 #include "island_districts.hpp"
-#include "overview_ground.hpp"
 #include "extension.hpp"
 #include "content_rules.hpp"
 #include <algorithm>
@@ -163,7 +162,7 @@ Vector2i RenderKernel::island_landscape(Vector2i cell, int64_t seed, double heig
     return Vector2i(place.district, place.bedrock());
 }
 
-Dictionary RenderKernel::habitat_fields(Vector2i coords, const Array &chunks, int64_t map_size, bool overview) {
+Dictionary RenderKernel::habitat_fields(Vector2i coords, const Array &chunks, int64_t map_size) {
     const Vector2i base = coords * 32 - Vector2i(32, 32);
     PackedInt32Array tiles, plants, tree_sum, tree_disk;
     PackedFloat32Array heights, crowns;
@@ -220,7 +219,7 @@ Dictionary RenderKernel::habitat_fields(Vector2i coords, const Array &chunks, in
     auto sums = tree_sum.ptrw(), disk = tree_disk.ptrw();
     auto bank = banks.ptrw();
     // Tree counts and near-bank placement are only consumed by the walk renderer.
-    if (!overview) for (int y = 0; y < grid; ++y) for (int x = 0; x < grid; ++x) {
+    for (int y = 0; y < grid; ++y) for (int x = 0; x < grid; ++x) {
         const int i = y * grid + x, si = (y + 1) * (grid + 1) + x + 1;
         sums[si] = int(plant[i] == tree) + sums[si - 1] + sums[si - grid - 1] - sums[si - grid - 2];
         if (plant[i] == tree) for (int dy = -5; dy <= 5; ++dy) for (int dx = -5; dx <= 5; ++dx) {
@@ -249,7 +248,6 @@ Dictionary RenderKernel::habitat_fields(Vector2i coords, const Array &chunks, in
         }
     }
     Dictionary result;
-    if (overview) result["overview"] = true;
     result["land"] = land; result["mud"] = muddy; result["blocked"] = blocked;
     result["heights"] = heights; result["crowns"] = crowns; result["objects"] = objects;
     result["tiles"] = tiles; result["plants"] = plants;
@@ -283,13 +281,9 @@ Dictionary RenderKernel::habitat_samples(Vector2i base, int64_t seed, int64_t le
     const auto on_land = land.ptr(), on_mud = muddy.ptr(), occupied = blocked.ptr(), shore = coast.ptr(), pond = pools.ptr();
     const auto height = heights.ptr(), crown = crowns.ptr();
     if (std::find(on_land, on_land + cells, uint8_t(1)) != on_land + cells) {
-        // Chart bins read the central chunk. Keep its full inputs (coast,
-        // water and crowns), then shade just that chunk with a one-cell
-        // border for the slope. Walking still uses all nine chunks.
-        const int inset = fields.has("overview") ? grid / 3 : 0;
         constexpr int stride = grid + 2;
         std::array<double, stride * stride> surface;
-        for (int y = inset - 1; y <= grid - inset; ++y) for (int x = inset - 1; x <= grid - inset; ++x) {
+        for (int y = -1; y <= grid; ++y) for (int x = -1; x <= grid; ++x) {
             const double actual = x >= 0 && y >= 0 && x < grid && y < grid ? height[y * grid + x] : 0.0;
             // Compress height for lighting only. A hard cap made the higher
             // parts of a ridge completely flat with a visible contour at 32.
@@ -301,7 +295,7 @@ Dictionary RenderKernel::habitat_samples(Vector2i base, int64_t seed, int64_t le
             return t * t * (3.0 - 2.0 * t);
         };
         constexpr std::array<double, 4> volumes{0.0, .48, .86, 1.28};
-        for (int y = inset; y < grid - inset; ++y) for (int x = inset; x < grid - inset; ++x) {
+        for (int y = 0; y < grid; ++y) for (int x = 0; x < grid; ++x) {
             const int i = y * grid + x, s = (y + 1) * stride + x + 1;
             if (!on_land[i]) continue;
             const Vector2i p = base + Vector2i(x, y);
@@ -399,17 +393,15 @@ Dictionary RenderKernel::habitat_layout(Vector2i base, int64_t seed, int64_t lea
     auto selected = kinds.ptrw(), nearby = neighbours.ptrw(), clear = clearance.ptrw();
     const auto trail = trails.ptr();
     std::fill_n(clear, cells, uint8_t(15));
-    const bool overview = fields.has("overview");
     // Stamp fixed neighbourhood predicates once. Queries near the captured
     // grid boundary retain their direct checks against the source snapshot.
     for (int y = 0; y < grid; ++y) for (int x = 0; x < grid; ++x) {
         const int i = y * grid + x;
         const bool water_or_void = !ground[i];
-        if (water_or_void && !overview) clear[i] &= 1;
+        if (water_or_void) clear[i] &= 1;
         const bool obstruction = layers_at[i] != 0 || plant[i] == tree;
         const bool ruins = layers_at[i] & ((1 << int(ew::Layer::FLOOR)) | (1 << int(ew::Layer::WALL)));
         const bool path = layers_at[i] & (1 << int(ew::Layer::PATH));
-        if (overview && !path) continue;
         if (!obstruction && !ruins && !path && (!water_or_void || !shoreline(ground, i))) continue;
         for (int dy = -5; dy <= 5; ++dy) for (int dx = -5; dx <= 5; ++dx) {
             const int nx = x + dx, ny = y + dy, squared = dx * dx + dy * dy;
@@ -441,10 +433,9 @@ Dictionary RenderKernel::habitat_layout(Vector2i base, int64_t seed, int64_t lea
         return false;
     };
     // Each eight-cell soil patch fits wholly inside its owning chunk.
-    const int inset = overview ? grid / 3 : 0;
-    const Vector2i last = base + Vector2i(grid - 1 - inset, grid - 1 - inset);
-    for (int by = floor_div(base.y + inset, 8); by <= floor_div(last.y, 8); ++by) {
-        for (int bx = floor_div(base.x + inset, 8); bx <= floor_div(last.x, 8); ++bx) {
+    const Vector2i last = base + Vector2i(grid - 1, grid - 1);
+    for (int by = floor_div(base.y, 8); by <= floor_div(last.y, 8); ++by) {
+        for (int bx = floor_div(base.x, 8); bx <= floor_div(last.x, 8); ++bx) {
             const Vector2i block(bx, by), first = block * 8;
             const int64_t key = ew::coordinate_hash(bx, by, seed + 31711);
             const Vector2i size(1 + int(key % 5 == 0), 1 + int((key >> 5) % 7 == 0));
@@ -565,49 +556,6 @@ PackedInt32Array RenderKernel::habitat_sites(Vector2i base, int64_t salt, int64_
     }
     sites.resize(cursor);
     return sites;
-}
-
-// A chart texel covers 4x4 cells. Fold the exact walk pigments and normals
-// into the same arrays that receive roofs, paths and canopy cover. Sand and
-// deep water chunks don't need a habitat survey.
-PackedColorArray RenderKernel::overview_ground(const PackedInt32Array &terrain, const PackedByteArray &kinds,
-        const PackedVector4Array &relief, const PackedColorArray &palette, double ground_scale) {
-    constexpr int chunk = grid / 3, stride = 4, samples = chunk / stride, plane = samples * samples;
-    if (terrain.size() != chunk * chunk || ground_scale <= 0.0) return {};
-    const bool surveyed = kinds.size() == cells && relief.size() == cells && !palette.is_empty();
-    PackedColorArray result;
-    static_assert(plane == ew::chart::bins);
-    result.resize(ew::chart::palette + palette.size());
-    auto out = result.ptrw();
-    std::fill_n(out, ew::chart::palette, Color(0, 0, 0, 0));
-    for (int kind = 0; kind < palette.size(); ++kind) {
-        Color ink = palette[kind];
-        ink.a = ew::districts::season_weight(kind);
-        out[ew::chart::palette + kind] = ink;
-    }
-    constexpr float weight = 1.f / (stride * stride);
-    for (int y = 0; y < chunk; ++y) for (int x = 0; x < chunk; ++x) {
-        const auto tile = terrain[y * chunk + x];
-        const int index = (y / stride) * samples + x / stride;
-        if (tile == int(ew::Tile::SAND)) {
-            ew::chart::index(out, y * chunk + x) = ew::chart::sand;
-            out[index].b += weight;
-            out[index].a += weight;
-            continue;
-        }
-        if (tile != int(ew::Tile::LAND) && tile != mud) continue;
-        const int i = (y + chunk) * grid + x + chunk;
-        if (!surveyed || kinds[i] >= palette.size()) return {};
-        out[index].a += weight;
-        ew::chart::index(out, y * chunk + x) = kinds[i] + 1;
-        if (tile == mud) out[index].g += weight;
-        out[index + 2 * plane] += palette[kinds[i]] * weight;
-        const auto &v = relief[i];
-        const Vector3 n = Vector3(v.z, 1.0, v.w / ground_scale).normalized();
-        out[index + 3 * plane] += Color(n.x * .5 + .5, n.y * .5 + .5, n.z * .5 + .5,
-                                        ew::districts::season_weight(kinds[i])) * weight;
-    }
-    return result;
 }
 
 PackedByteArray RenderKernel::habitat_texture(Vector2i origin, const PackedByteArray &kinds,

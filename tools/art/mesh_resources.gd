@@ -6,13 +6,11 @@ const SCHEMA_VERSION = 3
 const PATH = "res://asset/vegetation/mesh-objects.json"
 const ShadowGeometry = preload("res://core/rendering/ellipsoid_shadow_geometry.gd")
 const LightloomGeometry = preload("res://core/rendering/lightloom_tree_geometry.gd")
-const OverviewCrowns = preload("res://tools/art/crown_lod.gd")
 var presets: Dictionary = {}
 var batches: Array[Dictionary] = []
 var materials: Array[ShaderMaterial] = []
 var named_materials: Dictionary = {}
 var lightloom_entries: Array[Dictionary] = []
-var crown_shadows: Dictionary
 # Adult tree entries stay separate for the woodland overview and asset contract.
 var detail_lightloom_entries: Array[Dictionary] = []
 var detail_kinds: PackedStringArray = []
@@ -32,7 +30,6 @@ func _init() -> void:
 		materials.append(material)
 	_install_tree_family(plan.tree_family, plan.tree)
 	_install_tree_family(plan.regional_tree_family, plan.tree)
-	crown_shadows = OverviewCrowns.shadow_plan(lightloom_entries.map(func(entry): return entry.overview_crowns))
 	_install_details(plan.woodland_details)
 	_install_details(plan.island_details)
 	_install_details(plan.biome_details)
@@ -68,7 +65,7 @@ func resource(fingerprint: String) -> MeshObjectCatalog:
 	var result := MeshObjectCatalog.new()
 	result.source_fingerprint = fingerprint
 	for key in ["presets", "batches", "materials", "named_materials",
-			"lightloom_entries", "crown_shadows", "detail_lightloom_entries", "detail_kinds",
+			"lightloom_entries", "detail_lightloom_entries", "detail_kinds",
 			"grass_mesh", "shrub_mesh"]:
 		result.data[key] = get(key)
 	result.data.shrub_atlas = ShrubMeshBuilder.build_atlas()
@@ -148,8 +145,7 @@ func _install_trees(key: String, entries: Array, definition: Dictionary, spacing
 			if size.y <= lower_limit: low.append(variants.size() - 1)
 			elif size.y < upper_limit: middle.append(variants.size() - 1)
 			else: tall.append(variants.size() - 1)
-		lightloom_entries.append({"bundle": bundle,
-			"overview_crowns": OverviewCrowns.addresses(bundle,lightloom_entries.size(),preset.anchor)})
+		lightloom_entries.append({"bundle": bundle})
 	variants.make_read_only()
 	preset.variants = variants
 	preset.distribution = _distribution(entries.map(func(entry): return entry.weight))

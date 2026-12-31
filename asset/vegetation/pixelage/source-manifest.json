@@ -26,13 +26,6 @@
       "runtime": true
     },
     {
-      "file": "noise.tres",
-      "source": "Assets/Textures/noise.tres",
-      "sha256": "108809a9d73c87989972f9ef8dabf0771648a68c1acb5fac1d189d2f85e7173c",
-      "unchanged": true,
-      "runtime": true
-    },
-    {
       "file": "LICENSE.txt",
       "source": "LICENSE",
       "sha256": "708b03d6cda4d44b1e8689ebf912bdadf3d8e3720e7eaefadc02fc5ed124fe5d",

@@ -5,7 +5,8 @@ extends RefCounted
 const MAX_FRAME = GameProtocol.FRAME_BYTES
 const MAX_QUEUED = 8 * MAX_FRAME
 # A destination can return its entire nine-chunk halo in a single read.
-# 120 decodes/s at 60 FPS covers 80 terrain and 36 chart requests/s.
+# At 60 FPS, 120 decodes/s cover 80 terrain + 36 map requests/s in
+# local play or 96 island pages/s when native terrain streaming is idle.
 const SNAPSHOTS_PER_POLL = 2
 var peer: StreamPeerTCP
 var transport: StreamPeer

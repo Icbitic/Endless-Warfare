@@ -93,24 +93,18 @@ func _run() -> void:
 	check(renderer.overview_weight == 1.0, "full landscape endpoint is exact")
 	check(renderer.interest.terrain.is_empty() and renderer._foliage_pass.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 		"wide view releases detail demand and disables full 3D rendering")
-	check(not renderer._overview.individual_trees, "no individual trees at 500 cells or beyond")
+	check(renderer.overview_active and not renderer._foliage_pass.visible, "only the chart renders at wide zoom")
 	renderer.set_weather("snowy",0.0)
 	var wide_snow = await settle("wide-snow")
 	check(wide_snow.get_data() != wide_clear.get_data(), "stationary wide-view weather invalidates retained lighting and surface inputs")
 	renderer.set_weather("clear",0.0)
 	check((await settle("wide-thawed")).get_data() == wide_clear.get_data(), "clear weather restores exact stationary overview pixels after cached-input updates")
-	var cache = renderer._overview.stats().surface_cache
-	check(cache.used <= cache.capacity and cache.hits > 0, "authored terrain reuse stays within its cache budget")
 	var builds = renderer._overview.builds
-	var first_canopy: Vector3 = renderer._overview._material.get_shader_parameter("canopy_high")
-	renderer.sun_slope = Vector2(0.7,0.8)
-	var opposite = await settle("wide-opposite-sun")
-	check(first_canopy.is_equal_approx(renderer._overview._material.get_shader_parameter("canopy_high")), "the painted canopy swatch stays fixed across directions")
-	check(opposite.get_data() != wide_clear.get_data(), "directional sunlight still moves shadows across the landscape")
 	renderer.sun_color = Color("ffb979")
 	renderer.sun_energy = 0.6
 	renderer.sun_slope = Vector2(0.9,0.2)
 	var warm = await settle("wide-warm")
+	check(warm.get_data() != wide_clear.get_data(),"chart ink responds to lighting changes")
 	check(renderer._overview.builds == builds, "live sun colour and direction do not rebuild geography")
 	renderer.sun_energy = 0.0
 	renderer.ambient_fill = 0.0
@@ -136,10 +130,6 @@ func _run() -> void:
 	await settle("return-close")
 	check(intermediate >= 3 and largest_step < 0.45, "warming completion fades in native detail across multiple frames")
 	check(renderer.overview_weight < 0.01, "close endpoint recovers native rendering")
-	# The old 500-cell boundary must not remove a visible tree layer in one step.
-	var a = LandscapeTransition.tree_weight(1280.0/499.0,499.0)
-	var b = LandscapeTransition.tree_weight(1280.0/500.0,500.0)
-	check(absf(a-b) < 0.001, "tree-to-stand handoff has no 500-cell pop")
 	if "--record" in OS.get_cmdline_user_args(): await record_zoom()
 	var ocean = WorldData.new(0,99)
 	ocean.chunks.assign(fixture.world.chunks)
